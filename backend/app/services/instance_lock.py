@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS instance_lock (
     port INTEGER
 )
 """
-_COLUMNS = "owner_id, heartbeat, host, pid, user_name, started_at, port"
+# Запрос — одна константа без подстановки (иначе bandit B608 справедливо подозревает сборку SQL из строк); порядок колонок = порядок полей LockHolder.
+_SELECT_HOLDER = "SELECT owner_id, heartbeat, host, pid, user_name, started_at, port FROM instance_lock WHERE id = 1"
 
 
 def lock_skipped_by_environment() -> bool:
@@ -315,7 +316,7 @@ class InstanceLock:
 
     @staticmethod
     def _read(conn: sqlite3.Connection) -> LockHolder | None:
-        row = conn.execute(f"SELECT {_COLUMNS} FROM instance_lock WHERE id = 1").fetchone()
+        row = conn.execute(_SELECT_HOLDER).fetchone()
         return LockHolder(*row) if row else None
 
     def _claim(self, conn: sqlite3.Connection) -> None:
