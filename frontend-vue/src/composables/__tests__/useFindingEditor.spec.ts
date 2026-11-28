@@ -14,7 +14,15 @@ beforeEach(() => {
   setActivePinia(createPinia())
   useToast().toasts.splice(0)
   // Справочники и связанные списки, которые форма читает попутно, в этих тестах не грузятся по сети: их загрузку проверяет отдельный блок ниже.
-  for (const store of [useCatalogsStore(), useVLANsStore(), useDevicesStore(), useVMsStore(), useContainersStore(), useInformationSystemsStore(), useConnectionsStore()]) {
+  for (const store of [
+    useCatalogsStore(),
+    useVLANsStore(),
+    useDevicesStore(),
+    useVMsStore(),
+    useContainersStore(),
+    useInformationSystemsStore(),
+    useConnectionsStore(),
+  ]) {
     vi.spyOn(store, 'ensureLoaded').mockResolvedValue(undefined as never)
   }
 })
@@ -141,7 +149,13 @@ describe('useFindingEditor: данные для формы', () => {
 
   it.each(CASES)('$type: окно открывается только после загрузки справочников и связанных списков', async ({ type, field, related }) => {
     const all = stores()
-    const own = { physical_device: all.devices, virtual_machine: all.vms, container: all.containers, information_system: all.systems, connection: all.connections }[type]
+    const own = {
+      physical_device: all.devices,
+      virtual_machine: all.vms,
+      container: all.containers,
+      information_system: all.systems,
+      connection: all.connections,
+    }[type]
     ;(own as { all: unknown[] }).all = [{ id: 'rec-1' }]
 
     // Каждая загрузка «висит», пока тест её не завершит: так видно, дождалось ли окно всех нужных данных.

@@ -57,7 +57,14 @@ const lastPatch = (wrapper: ReturnType<typeof mountRow>) => wrapper.emitted('upd
 describe('InterfaceRow — сводка в свёрнутой строке', () => {
   it('длинная сводка лежит в обрезаемом <span> внутри ячейки .col-summary: текст не задаёт ширину столбца', () => {
     const long = 'п'.repeat(300)
-    const connection = { peer_device_id: 'dev-2', peer_interface_id: 'p9', connection_type_id: '', description: '', peer_device_name: long, peer_interface_name: 'Gi0/48' }
+    const connection = {
+      peer_device_id: 'dev-2',
+      peer_interface_id: 'p9',
+      connection_type_id: '',
+      description: '',
+      peer_device_name: long,
+      peer_interface_name: 'Gi0/48',
+    }
     const row = makeRow({ id: 'if-1', name: 'Gi0/1', connection })
     const wrapper = mountRow({ row, rows: [row], deviceId: 'dev-1' })
 
