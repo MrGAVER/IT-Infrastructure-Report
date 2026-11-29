@@ -443,3 +443,48 @@ def test_startup_hook_rekeys_approvals_and_survives_a_failure(client, db_session
         app_main.rekey_approvals_on_startup()  # не бросает: запуск сервера из-за переноса падать не должен
     assert "Не удалось перенести одобрения" in caplog.text
     assert db_session.get(ConsistencyApproval, row.id) is not None
+
+
+# --- A-8 ----------------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a8_a_subinterface_whose_parent_port_is_missing_does_not_get_the_subinterface_id_as_a_device(db_session, monkeypatch):
+    """В согласованной БД недостижимо (каскад), но запасная ветка не должна выдавать id подинтерфейса за id устройства."""
+    from app.services.consistency import _owners
+
+    monkeypatch.setattr(_owners, "_subinterfaces", lambda session, ids: {"sub-1": ("Gi0/1.10", "ghost-port")})
+
+    holder = _owners.resolve_ip_owners(db_session, [(OwnerType.DEVICE_SUBINTERFACE, "sub-1")])[(OwnerType.DEVICE_SUBINTERFACE, "sub-1")]
+
+    assert holder.entity_type != "physical_device", "ссылка не должна вести на несуществующее устройство"
+    assert holder.entity_id == "sub-1" and holder.name == "sub-1", (
+        "владелец остаётся как есть — с id, который ловит диагностика висячих ссылок"
+    )
+
+
+def test_a8_a_subinterface_with_a_parent_port_still_resolves_to_its_device(client, db_session):
+    device = _device(db_session, system_name="srv-sub")
+    port = _port(db_session, device)
+    from app.models import VLAN, DeviceSubinterface
+    from app.services.consistency import _owners
+
+    vlan = _save(db_session, VLAN(vlan_id=10, name="v10"))
+    sub = _save(db_session, DeviceSubinterface(parent_interface_id=port.id, name="Gi0/1.10", vlan_id=vlan.id))
+
+    holder = _owners.resolve_ip_owners(db_session, [(OwnerType.DEVICE_SUBINTERFACE, sub.id)])[(OwnerType.DEVICE_SUBINTERFACE, sub.id)]
+
+    assert holder.entity_type == "physical_device" and holder.entity_id == device.id and holder.place == "Gi0/1.10"
+
+
+def test_a8_ok_is_always_true_for_the_approved_selection(client, db_session):
+    """Документированная особенность: `ok` при approval=approved всегда true — это не «проблем нет вообще»."""
+    _duplicate_ip(db_session)
+    fingerprint = _duplicate_finding(client)["fingerprint"]
+    client.post(APPROVALS, json={"fingerprint": fingerprint})
+    _device(db_session, system_name="twin")
+    _device(db_session, system_name="twin")  # вторая, неодобренная проблема
+    base = "/api/v1/integrity/consistency"
+
+    assert client.get(base, params={"approval": "approved"}).json()["ok"] is True
+    assert client.get(base, params={"approval": "active"}).json()["ok"] is False
+    assert client.get(base, params={"approval": "all"}).json()["ok"] is False
