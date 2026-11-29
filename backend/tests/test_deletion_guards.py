@@ -107,7 +107,7 @@ ALLOWED_DELETIONS = {
     ("app/services/crud/deletion.py", "delete_resource", "obj"),
     # синхронизация дочерних записей формы (интерфейсы устройства, порты, IP, источники ИС): удаляет
     # дочерние строки и сама подчищает их полиморфных потомков
-    ("app/services/crud/interfaces.py", "_replace_port_vlans", "InterfaceVLAN"),
+    ("app/services/crud/interfaces.py", "_diff_port_vlan_links", "link"),
     ("app/services/crud/interfaces.py", "_sync_port_ips", "old_ip"),
     # Открытые порты, IP-адреса и ПО — листовые записи (на них никто не ссылается), удаляются diff'ом по
     # id общей _sync_owned_rows: у порта устройства (sync_owner_open_ports) и у ВМ (sync_vm_*)
@@ -146,7 +146,7 @@ ALLOWED_DELETIONS = {
     # подинтерфейсы порта (DeviceSubinterface) и их IP/открытые порты (полиморфные, owner_type='device_subinterface'):
     # дочерние записи порта, на них не ссылается ни один FK (проверка — test_subinterface_has_no_incoming_foreign_keys), а полиморфные
     # строки удаляются здесь же, в той же функции; сам порт и VLAN не затрагиваются
-    ("app/services/crud/subinterfaces.py", "delete_subinterfaces", "DeviceSubinterface"),
+    ("app/services/crud/subinterfaces.py", "delete_subinterfaces", "sub"),
     ("app/services/crud/subinterfaces.py", "delete_subinterfaces", "model"),
     ("app/services/crud/interface_groups.py", "_delete_stale_groups", "InterfaceGroupVLAN"),
     ("app/services/crud/interface_groups.py", "_delete_stale_groups", "InterfaceGroupIP"),

@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from types import SimpleNamespace
+from typing import Any, Callable
 
 import pytest
 
@@ -313,3 +315,245 @@ def test_resaving_unchanged_information_system_details_keeps_the_version(client)
     same = {"departments": [{"id": first["departments"][0]["id"], "department_id": department["id"]}]}
     assert client.put(f"{API}/resources/information-systems/{system['id']}/details", json=same).status_code == 200
     assert _version(client, "information-systems", system["id"]) == saved
+
+
+# --- VLAN порта (код-ревью A-1) ------------------------------------------------------------------------------------------------------
+
+
+def _device_with_vlans(client, serial: str, vlan_numbers: tuple[int, ...] = (10, 20)) -> tuple[dict, list[dict]]:
+    """Устройство с собственными VLAN (порт может получить только допустимые для устройства)."""
+    device = _device(client, serial)
+    vlans = [client.post(f"{API}/resources/vlans", json={"vlan_id": number, "name": f"vlan-{number}"}).json() for number in vlan_numbers]
+    response = client.put(f"{API}/devices/{device['id']}/vlans", json={"vlans": [{"vlan_id": vlan["id"]} for vlan in vlans]})
+    assert response.status_code == 200, response.text
+    return device, vlans
+
+
+def _put_ports(client, device_id: str, interfaces: list[dict]) -> list[dict]:
+    response = client.put(f"{API}/devices/{device_id}/interfaces", json={"interfaces": interfaces})
+    assert response.status_code == 200, response.text
+    return response.json()["items"]
+
+
+def _resend_port(item: dict, *, vlan_ids: list[str]) -> dict:
+    """Повторное «Сохранить» порта как делает форма: id, имя, режим и список VLAN (список VLAN ответ PUT не содержит — задаётся явно)."""
+    return {"id": item["id"], "name": item["name"], "vlan_mode": item["vlan_mode"], "vlan_ids": vlan_ids}
+
+
+def test_a1_resaving_unchanged_port_with_vlan_keeps_the_version(client):
+    """Повторное «Сохранить» порта с VLAN без изменений не должно давать другой вкладке ложный STALE_RECORD."""
+    device, vlans = _device_with_vlans(client, "NV-A1-SAME")
+    items = _put_ports(client, device["id"], [{"name": "Gi0/1", "vlan_mode": "trunk", "vlan_ids": [vlans[0]["id"]]}])
+    saved = _version(client, "devices", device["id"])
+
+    _put_ports(client, device["id"], [_resend_port(items[0], vlan_ids=[vlans[0]["id"]])])
+    assert _version(client, "devices", device["id"]) == saved
+
+
+def test_a1_removing_all_vlans_of_a_port_moves_the_version(client):
+    """Удаление всех VLAN порта — реальная правка: устаревшая вкладка обязана получить конфликт, а не затереть её."""
+    device, vlans = _device_with_vlans(client, "NV-A1-CLEAR")
+    items = _put_ports(client, device["id"], [{"name": "Gi0/1", "vlan_mode": "trunk", "vlan_ids": [vlans[0]["id"]]}])
+    token = _version(client, "devices", device["id"])
+
+    _put_ports(client, device["id"], [_resend_port(items[0], vlan_ids=[])])
+    assert _version(client, "devices", device["id"]) != token
+    _assert_stale(_put_with_token(client, "devices", device["id"], token, {"system_name": "Устаревшая вкладка"}))
+
+
+# --- матрица вложенных изменений (код-ревью A-1, критерий 2) ----------------------------------------------------------------------
+# Для каждого вида вложенных данных устройства: настоящая правка двигает версию устройства, повторное «Сохранить» тех же данных — нет.
+# Список видов — параметры теста: новый вид вложенных данных добавляется одной строкой.
+
+
+@dataclass
+class _World:
+    """Устройство с портами всех видов вложенных данных и всё, что нужно, чтобы править их по одному."""
+
+    client: Any
+    device: dict
+    v10: str
+    v20: str
+    ssh: str
+    http: str
+    peer_port: dict
+    connection_type: dict
+
+    @property
+    def interfaces_url(self) -> str:
+        return f"{API}/devices/{self.device['id']}/interfaces"
+
+    def version(self) -> str:
+        return _version(self.client, "devices", self.device["id"])
+
+
+def _protocol_entry(client, port: int, protocol_type: str) -> dict:
+    items = client.get(f"{API}/resources/protocol-port-catalog", params={"limit": 1000}).json()["items"]
+    found = next((x for x in items if x["port"] == port and x["protocol_type"] == protocol_type), None)
+    return found or client.post(f"{API}/resources/protocol-port-catalog", json={"port": port, "protocol_type": protocol_type}).json()
+
+
+def _initial_body(world: _World) -> dict:
+    """Начальное состояние: порты с VLAN, IP, открытыми портами, подинтерфейсом, группой и подключением."""
+    return {
+        "interfaces": [
+            {
+                "name": "Gi0/1",
+                "vlan_mode": "trunk",
+                "vlan_ids": [world.v10, world.v20],
+                "ips": [{"ip_address": "10.0.0.1", "prefix_length": 24}],
+                "open_ports": [{"protocol_catalog_id": world.ssh}],
+                "subinterfaces": [{"name": "Gi0/1.10", "vlan_id": world.v10, "ips": [{"ip_address": "10.0.10.1", "prefix_length": 24}]}],
+            },
+            {"name": "Gi0/2", "vlan_mode": "trunk"},
+            {"name": "Gi0/3", "vlan_mode": "access", "vlan_ids": [world.v10]},
+            {"name": "Gi0/4", "group_key": "g1"},
+            {
+                "name": "Gi0/5",
+                "connection": {
+                    "peer_interface_id": world.peer_port["id"],
+                    "connection_type_id": world.connection_type["id"],
+                    "description": "линия",
+                },
+            },
+        ],
+        "groups": [{"key": "g1", "name": "Группа", "vlan_mode": "trunk", "vlan_ids": [world.v10]}],
+    }
+
+
+def _stored_vlan_ids(world: _World, port_id: str) -> list[str]:
+    links = world.client.get(f"{API}/resources/interface-vlans", params={"limit": 1000}).json()["items"]
+    return sorted(link["vlan_id"] for link in links if link["interface_id"] == port_id)
+
+
+def _resent_body(world: _World, response: dict) -> dict:
+    """Тело повторного «Сохранить»: форма шлёт то, что получила от сервера (id существующих строк, значения без правок)."""
+    connections = world.client.get(f"{API}/resources/connections", params={"limit": 1000}).json()["items"]
+    interfaces = []
+    for item in response["items"]:
+        port = {
+            "id": item["id"],
+            "name": item["name"],
+            "group_key": item["group_id"],
+            "vlan_mode": item["vlan_mode"],
+            "all_vlans": item["all_vlans"],
+            "vlan_ids": _stored_vlan_ids(world, item["id"]),
+            "ips": [{"id": ip["id"], "ip_address": ip["ip_address"], "prefix_length": ip["prefix_length"]} for ip in item["ips"]],
+            "open_ports": [{"id": op["id"], "protocol_catalog_id": op["protocol_catalog_id"]} for op in item["open_ports"]],
+            "subinterfaces": [
+                {
+                    "id": sub["id"],
+                    "name": sub["name"],
+                    "vlan_id": sub["vlan_id"],
+                    "ips": [{"id": ip["id"], "ip_address": ip["ip_address"], "prefix_length": ip["prefix_length"]} for ip in sub["ips"]],
+                }
+                for sub in item["subinterfaces"]
+            ],
+        }
+        link = next((c for c in connections if item["id"] in (c["source_interface_id"], c["destination_interface_id"])), None)
+        if link is not None:
+            peer_id = link["destination_interface_id"] if link["source_interface_id"] == item["id"] else link["source_interface_id"]
+            port["connection"] = {
+                "peer_interface_id": peer_id,
+                "connection_type_id": link["connection_type_id"],
+                "description": link["description"],
+            }
+        interfaces.append(port)
+    groups = [
+        {"key": g["id"], "id": g["id"], "name": g["name"], "vlan_mode": g["vlan_mode"], "vlan_ids": list(g["vlan_ids"])}
+        for g in response["groups"]
+    ]
+    return {"interfaces": interfaces, "groups": groups}
+
+
+def _port_of(body: dict, name: str) -> dict:
+    return next(port for port in body["interfaces"] if port["name"] == name)
+
+
+# Правки по одной: (идентификатор случая, функция, меняющая тело повторного «Сохранить» так, чтобы изменилось ровно одно)
+_NESTED_EDITS: list[tuple[str, Callable[[dict, _World], None]]] = [
+    ("vlan: добавить порту", lambda b, w: _port_of(b, "Gi0/2").update(vlan_ids=[w.v10])),
+    ("vlan: убрать один", lambda b, w: _port_of(b, "Gi0/1").update(vlan_ids=[w.v10])),
+    ("vlan: убрать все", lambda b, w: _port_of(b, "Gi0/3").update(vlan_ids=[])),
+    ("vlan: сменить режим", lambda b, w: _port_of(b, "Gi0/3").update(vlan_mode="trunk")),
+    ("ip: добавить", lambda b, w: _port_of(b, "Gi0/2").update(ips=[{"ip_address": "10.0.2.1", "prefix_length": 24}])),
+    ("ip: изменить", lambda b, w: _port_of(b, "Gi0/1")["ips"][0].update(ip_address="10.0.0.2")),
+    ("ip: убрать", lambda b, w: _port_of(b, "Gi0/1").update(ips=[])),
+    ("открытый порт: добавить", lambda b, w: _port_of(b, "Gi0/2").update(open_ports=[{"protocol_catalog_id": w.http}])),
+    ("открытый порт: убрать", lambda b, w: _port_of(b, "Gi0/1").update(open_ports=[])),
+    ("подинтерфейс: добавить", lambda b, w: _port_of(b, "Gi0/1")["subinterfaces"].append({"name": "Gi0/1.20", "vlan_id": w.v20})),
+    ("подинтерфейс: убрать", lambda b, w: _port_of(b, "Gi0/1").update(subinterfaces=[])),
+    ("подинтерфейс: сменить IP", lambda b, w: _port_of(b, "Gi0/1")["subinterfaces"][0]["ips"][0].update(ip_address="10.0.10.2")),
+    ("группа: переименовать", lambda b, w: b["groups"][0].update(name="Другое имя")),
+    ("группа: сменить VLAN", lambda b, w: b["groups"][0].update(vlan_ids=[w.v10, w.v20])),
+    ("группа: вывести порт", lambda b, w: _port_of(b, "Gi0/4").update(group_key=None)),
+    ("подключение: изменить описание", lambda b, w: _port_of(b, "Gi0/5")["connection"].update(description="другая линия")),
+    ("подключение: отключить", lambda b, w: _port_of(b, "Gi0/5").update(connection=None)),
+    ("порт: добавить", lambda b, w: b["interfaces"].append({"name": "Gi0/6"})),
+    ("порт: убрать", lambda b, w: b["interfaces"].remove(_port_of(b, "Gi0/2"))),
+]
+
+
+@pytest.fixture()
+def nested_world(client) -> tuple[_World, dict]:
+    """Устройство в начальном состоянии и ответ сервера на его сохранение."""
+    v10 = client.post(f"{API}/resources/vlans", json={"vlan_id": 10, "name": "vlan-10"}).json()["id"]
+    v20 = client.post(f"{API}/resources/vlans", json={"vlan_id": 20, "name": "vlan-20"}).json()["id"]
+    device = _device(client, "NV-MATRIX")
+    assert client.put(f"{API}/devices/{device['id']}/vlans", json={"vlans": [{"vlan_id": v10}, {"vlan_id": v20}]}).status_code == 200
+    peer_device = _device(client, "NV-MATRIX-PEER")
+    assert client.put(f"{API}/devices/{peer_device['id']}/interfaces", json={"interfaces": [{"name": "Gi0/1"}]}).status_code == 200
+    peer_port = client.get(f"{API}/resources/interfaces", params={"physical_device_id": peer_device["id"], "limit": 10}).json()["items"][0]
+    connection_types = client.get(f"{API}/resources/connection-types", params={"limit": 1000}).json()["items"]
+    world = _World(
+        client=client,
+        device=device,
+        v10=v10,
+        v20=v20,
+        ssh=_protocol_entry(client, 22, "SSH")["id"],
+        http=_protocol_entry(client, 80, "HTTP")["id"],
+        peer_port=peer_port,
+        connection_type=connection_types[0],
+    )
+    response = client.put(world.interfaces_url, json=_initial_body(world))
+    assert response.status_code == 200, response.text
+    return world, response.json()
+
+
+def test_nested_matrix_resaving_the_same_data_keeps_the_version(nested_world):
+    """Повтор тех же данных (как «Сохранить» без правок) версию устройства не двигает — для ВСЕХ видов вложенных данных сразу."""
+    world, response = nested_world
+    saved = world.version()
+
+    again = world.client.put(world.interfaces_url, json=_resent_body(world, response))
+    assert again.status_code == 200, again.text
+    assert world.version() == saved
+
+
+@pytest.mark.parametrize("edit", [case[1] for case in _NESTED_EDITS], ids=[case[0] for case in _NESTED_EDITS])
+def test_nested_matrix_a_real_edit_moves_the_version(nested_world, edit):
+    """Настоящая правка любого вида вложенных данных двигает версию: устаревшая вкладка получает конфликт, а не затирает правку."""
+    world, response = nested_world
+    token = world.version()
+    body = _resent_body(world, response)
+    edit(body, world)
+
+    changed = world.client.put(world.interfaces_url, json=body)
+    assert changed.status_code == 200, changed.text
+    assert world.version() != token
+    _assert_stale(_put_with_token(world.client, "devices", world.device["id"], token, {"system_name": "Устаревшая вкладка"}))
+
+
+def test_a1_port_vlan_sync_does_not_query_links_per_port(client, sql_log):
+    """Привязки VLAN портов читаются одним запросом на устройство: число SELECT из interface_vlans не растёт с числом портов."""
+    device, vlans = _device_with_vlans(client, "NV-A1-NPLUS1")
+    ports = [{"name": f"Gi0/{n}", "vlan_mode": "trunk", "vlan_ids": [vlans[0]["id"]]} for n in range(1, 25)]
+    _put_ports(client, device["id"], ports)
+
+    saved = client.get(f"{API}/resources/interfaces", params={"physical_device_id": device["id"], "limit": 100}).json()["items"]
+    resend = [{**port, "id": item["id"]} for port, item in zip(ports, sorted(saved, key=lambda x: x["sort_order"]))]
+    sql_log.clear()
+    _put_ports(client, device["id"], resend)
+
+    link_selects = [q for q in sql_log if q.lstrip().upper().startswith("SELECT") and "FROM interface_vlans" in q]
+    assert len(link_selects) <= 2, f"{len(link_selects)} запросов к interface_vlans на 24 порта — привязки читаются по порту (N+1)"

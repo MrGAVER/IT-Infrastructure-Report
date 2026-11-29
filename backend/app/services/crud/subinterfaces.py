@@ -192,7 +192,12 @@ def delete_subinterfaces(subinterface_ids: Iterable[str], session: Session) -> N
         return
     for model in (IPAddress, OpenPort):
         session.execute(delete(model).where(model.owner_type == OwnerType.DEVICE_SUBINTERFACE, model.owner_id.in_(ids)))
-    session.execute(delete(DeviceSubinterface).where(DeviceSubinterface.id.in_(ids)))
+    # Сами подинтерфейсы удаляются через ORM, а не Core-запросом: track_nested_changes (версия устройства) узнаёт об удалении только по
+    # ORM-событиям сессии, и без этого устаревшая вкладка не получала бы конфликт после удаления подинтерфейса (код-ревью A-1).
+    for sub in session.scalars(select(DeviceSubinterface).where(DeviceSubinterface.id.in_(ids))):
+        session.delete(sub)
+    # Как и прежний Core-запрос, строки уходят сразу: иначе при удалении самого порта каскад FK успел бы убрать их раньше отложенного DELETE.
+    session.flush()
 
 
 def purge_subinterfaces_of_interfaces(interface_ids: Iterable[str], session: Session) -> None:
