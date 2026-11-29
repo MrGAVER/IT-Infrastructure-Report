@@ -230,11 +230,11 @@ jobs:
           python -m pip install --require-hashes -r backend/requirements-dev.lock
           python -m pip install --require-hashes -r backend/requirements-build.lock
 
-      - name: Тесты, зависящие от платформы (резервная копия, спецификация PyInstaller, сборка .bat)
+      - name: Тесты, зависящие от платформы (резервные копии, замок базы, спецификация PyInstaller, сборка .bat)
         # Бюджет «неожиданных» пропусков (backend/tests/skip_budget.py) — 0: PyInstaller здесь установлен, spec-тест обязан выполняться.
         env:
           INFRA_REGISTRY_MAX_UNEXPECTED_SKIPS: "0"
-        run: pytest backend/tests/test_launcher_backup.py backend/tests/test_review_p2_db_backup_cli.py backend/tests/test_pyinstaller_spec.py backend/tests/test_build_windows_bat.py -v -rs -p no:cacheprovider
+        run: pytest backend/tests/test_launcher_backup.py backend/tests/test_review_p2_db_backup_cli.py backend/tests/test_review_p3_scheduled_backup.py backend/tests/test_review_b_backup_regressions.py backend/tests/test_instance_lock.py backend/tests/test_launcher_instance_lock.py backend/tests/test_review_c_lock_regressions.py backend/tests/test_pyinstaller_spec.py backend/tests/test_build_windows_bat.py -v -rs -p no:cacheprovider
 
       - name: Запуск launcher.py — миграции применяются, сервер отвечает на /api/v1/health
         # Как у пользователя без EXE: python launcher.py --no-browser на пустом каталоге данных. Собранный frontend не нужен: health его не использует.
