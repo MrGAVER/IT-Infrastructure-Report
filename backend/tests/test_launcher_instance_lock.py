@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import importlib
-import inspect
 import subprocess
 import sys
 import textwrap
@@ -158,12 +157,53 @@ class TestLockLoss:
 
 
 class TestMain:
-    def test_main_takes_the_lock_before_migrations_and_releases_it_in_finally(self, launcher):
-        source = inspect.getsource(launcher.main)
-        assert source.index("acquire_instance_lock(") < source.index("migrate_or_fail()"), (
-            "иначе вторая копия успела бы сделать копию и обновить базу, которую уже использует первая"
-        )
-        assert source.index("try:") < source.index("migrate_or_fail()") < source.index("finally:") < source.index("release()")
+    @staticmethod
+    def _run_main(launcher, monkeypatch, tmp_path, *, migrate_error: Exception | None = None, lock_is_skipped: bool = False) -> list[str]:
+        """Запускает настоящий launcher.main() с заглушками шагов запуска и возвращает порядок вызовов."""
+        from types import SimpleNamespace
+
+        calls: list[str] = []
+
+        class RecordingLock:
+            def release(self):
+                calls.append("release")
+
+        def acquire(db_path, port):
+            calls.append("acquire")
+            return None if lock_is_skipped else RecordingLock()
+
+        def migrate():
+            calls.append("migrate")
+            if migrate_error is not None:
+                raise migrate_error
+
+        settings = SimpleNamespace(port=8000, network_access=False, open_browser=False, allowed_clients=[])
+        monkeypatch.setattr(sys, "argv", ["launcher.py", "--no-browser"])
+        monkeypatch.setattr(launcher, "configure_stdio", lambda: None)
+        monkeypatch.setattr(launcher, "bundle_dir", lambda: REPO_ROOT)
+        monkeypatch.setattr(launcher, "load_exe_settings", lambda: (settings, tmp_path / "infra_registry.toml"))
+        monkeypatch.setattr(launcher, "prepare_environment", lambda *args: None)
+        monkeypatch.setattr(launcher, "data_dir", lambda: tmp_path)
+        monkeypatch.setattr(launcher, "acquire_instance_lock", acquire)
+        monkeypatch.setattr(launcher, "migrate_or_fail", migrate)
+        monkeypatch.setattr(launcher, "serve", lambda *args: calls.append("serve"))
+        if migrate_error is not None:
+            with pytest.raises(type(migrate_error)):
+                launcher.main()
+        else:
+            launcher.main()
+        return calls
+
+    def test_main_takes_the_lock_before_migrations_then_serves_and_releases(self, launcher, monkeypatch, tmp_path):
+        """Порядок «замок → миграции → сервер → освобождение»: иначе вторая копия успела бы сделать копию и обновить базу первой."""
+        assert self._run_main(launcher, monkeypatch, tmp_path) == ["acquire", "migrate", "serve", "release"]
+
+    def test_main_releases_the_lock_when_migrations_fail(self, launcher, monkeypatch, tmp_path):
+        calls = self._run_main(launcher, monkeypatch, tmp_path, migrate_error=RuntimeError("миграция упала"))
+        assert calls == ["acquire", "migrate", "release"], "сервер не запускается, замок освобождается"
+
+    def test_main_with_the_check_switched_off_has_nothing_to_release(self, launcher, monkeypatch, tmp_path):
+        assert self._run_main(launcher, monkeypatch, tmp_path, lock_is_skipped=True) == ["acquire", "migrate", "serve"]
 
     def test_a_second_real_copy_is_refused_before_it_touches_the_database(self, tmp_path):
         """Сквозной случай: настоящий launcher.main() в отдельном процессе при занятой базе. Миграции не выполнялись — базы нет."""
