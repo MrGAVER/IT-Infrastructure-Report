@@ -142,3 +142,78 @@ def test_b1_settings_page_is_200_with_a_stray_file_in_the_backup_directory(clien
 
     assert response.status_code == 200, response.text
     assert response.json()["latest"] is None
+
+
+# --- B-4: сбой ротации после успешной копии ---------------------------------------------------------------------------------------------
+
+
+def _age(path: Path, seconds: float) -> None:
+    moment = time.time() - seconds
+    os.utime(path, (moment, moment))
+
+
+def test_b4_rotation_failure_does_not_turn_a_successful_copy_into_an_error(database, backup_dir, monkeypatch, caplog):
+    """Копия создана и проверена — ошибка ротации (антивирус держит старый файл, файл исчез между iterdir и stat) не делает её «не созданной»."""
+
+    def broken_rotation(*args):
+        raise PermissionError("файл занят антивирусом")
+
+    monkeypatch.setattr(db_backup, "_rotate_auto_backups", broken_rotation)
+    with caplog.at_level("WARNING"):
+        backup = backup_scheduled(database, backup_dir)
+
+    assert backup is not None and backup.is_file(), "копия возвращена"
+    assert "старые копии убрать не удалось" in caplog.text
+
+
+def test_b4_one_locked_old_copy_does_not_stop_the_cleanup_of_the_others(database, backup_dir, distinct_timestamps, monkeypatch):
+    for number in range(1, 5):
+        old_copy = backup_dir / f"infra_registry.auto.20260101-{number:06d}.bak"
+        old_copy.write_bytes(b"x")
+        _age(old_copy, 7200)  # база новее последней копии — копия нужна
+    locked = backup_dir / "infra_registry.auto.20260101-000002.bak"
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == locked:
+            raise PermissionError("файл занят")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    backup = backup_scheduled(database, backup_dir, keep=1)
+
+    assert backup is not None
+    names = sorted(p.name for p in backup_dir.iterdir())
+    assert locked.name in names, "занятый файл остался"
+    assert "infra_registry.auto.20260101-000001.bak" not in names and "infra_registry.auto.20260101-000003.bak" not in names, (
+        "остальные убраны"
+    )
+
+
+def test_b4_a_stale_temporary_file_is_removed_by_the_next_rotation(database, backup_dir):
+    stale = backup_dir / "infra_registry.auto.20260101-000001.bak.tmp"
+    fresh = backup_dir / "infra_registry.auto.20260101-000002.bak.tmp"
+    for leftover in (stale, fresh):
+        leftover.write_bytes(b"x")
+    _age(stale, 2 * 3600)
+
+    backup_scheduled(database, backup_dir)
+
+    assert not stale.exists(), "брошенный временный файл убирается"
+    assert fresh.exists(), "свежий может быть чужой работающей копией"
+
+
+def test_b4_stale_temporary_files_of_pre_migration_copies_are_cleaned_too(tmp_path):
+    """Временные файлы копий перед миграцией (`.pre-….bak.tmp`) при обрыве процесса раньше нигде не чистились."""
+    database = _make_database(tmp_path / "infra_registry.db")
+    stale = tmp_path / "infra_registry.pre-3a7c1e5d.20260101-000001.bak.tmp"
+    stranger = tmp_path / "other.pre-3a7c1e5d.20260101-000001.bak.tmp"
+    for leftover in (stale, stranger):
+        leftover.write_bytes(b"x")
+    _age(stale, 2 * 3600)
+    _age(stranger, 2 * 3600)
+
+    db_backup._rotate_backups(database)
+
+    assert not stale.exists()
+    assert stranger.exists(), "чужие файлы рядом с базой не трогаем"

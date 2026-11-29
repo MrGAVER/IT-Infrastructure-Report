@@ -67,6 +67,11 @@ def _backup_pattern(db_path: Path) -> re.Pattern[str]:
     return re.compile(rf"^{re.escape(db_path.stem)}\.pre-[0-9a-z]{{1,8}}\.\d{{8}}-\d{{6}}\.bak$")
 
 
+def _backup_temporary_pattern(db_path: Path) -> re.Pattern[str]:
+    """Маска временных файлов копирования перед миграцией: `<имя БД>.pre-<ревизия>.<метка>.bak.tmp`."""
+    return re.compile(rf"^{re.escape(db_path.stem)}\.pre-[0-9a-z]{{1,8}}\.\d{{8}}-\d{{6}}\.bak\.tmp$")
+
+
 def _timestamp() -> str:
     return time.strftime(_TIMESTAMP_FORMAT)
 
@@ -99,9 +104,29 @@ def _remove_old(backups: list[Path], keep: int) -> None:
             logger.warning("Не удалось удалить старую резервную копию %s: %s", stale, exc)
 
 
+def _remove_stale_temporaries(directory: Path, pattern: re.Pattern[str]) -> None:
+    """Удаляет недописанные временные файлы копирования по маске, старше _STALE_TEMPORARY_SECONDS (процесс убили посреди копирования).
+    Свежий временный файл может быть чужой работающей копией — его не трогаем. Сбой с одним файлом не прерывает очистку остальных."""
+    for temporary in directory.iterdir():
+        if not pattern.match(temporary.name):
+            continue
+        try:
+            if time.time() - temporary.stat().st_mtime > _STALE_TEMPORARY_SECONDS:
+                temporary.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Не удалось удалить брошенный временный файл копии %s: %s", temporary, exc)
+
+
 def _rotate_backups(db_path: Path, keep: int = BACKUPS_TO_KEEP) -> None:
-    """Оставляет `keep` самых новых копий этой БД (по метке времени в имени), остальные удаляет; только файлы по маске."""
-    _remove_old(_matching_backups(db_path.parent, _backup_pattern(db_path)), keep)
+    """Оставляет `keep` самых новых копий этой БД (по метке времени в имени), остальные удаляет; только файлы по маске. Заодно убирает давно
+    брошенные временные файлы `.bak.tmp` (обрыв процесса посреди копирования; раньше их не чистил никто).
+
+    Копия к этому моменту уже создана, поэтому сбой очистки (каталог нечитаем, файл занят) — предупреждение в журнале, а не ошибка копирования."""
+    try:
+        _remove_old(_matching_backups(db_path.parent, _backup_pattern(db_path)), keep)
+        _remove_stale_temporaries(db_path.parent, _backup_temporary_pattern(db_path))
+    except OSError:
+        logger.warning("Копия создана, но старые копии убрать не удалось (каталог %s)", db_path.parent, exc_info=True)
 
 
 def backup_before_migration(db_path: Path, cfg) -> Path | None:
@@ -174,10 +199,7 @@ def latest_auto_backup(db_path: Path, backup_dir: Path) -> Path | None:
 def _rotate_auto_backups(db_path: Path, backup_dir: Path, keep: int) -> None:
     """Оставляет `keep` самых новых плановых копий; удаляет только файлы по маске и давно брошенные временные файлы копирования."""
     _remove_old(_auto_backups(db_path, backup_dir), keep)
-    leftovers = re.compile(rf"^{re.escape(db_path.stem)}\.auto\.\d{{8}}-\d{{6}}\.bak\.tmp$")
-    for temporary in backup_dir.iterdir():
-        if leftovers.match(temporary.name) and time.time() - temporary.stat().st_mtime > _STALE_TEMPORARY_SECONDS:
-            temporary.unlink(missing_ok=True)
+    _remove_stale_temporaries(backup_dir, re.compile(rf"^{re.escape(db_path.stem)}\.auto\.\d{{8}}-\d{{6}}\.bak\.tmp$"))
 
 
 def backup_scheduled(db_path: Path, backup_dir: Path, keep: int = AUTO_BACKUPS_TO_KEEP) -> Path | None:
@@ -221,7 +243,11 @@ def backup_scheduled(db_path: Path, backup_dir: Path, keep: int = AUTO_BACKUPS_T
                 os.replace(temporary, target)
             finally:
                 temporary.unlink(missing_ok=True)
-            _rotate_auto_backups(db_path, backup_dir, keep)
+            try:
+                _rotate_auto_backups(db_path, backup_dir, keep)
+            except OSError:
+                # Копия создана и проверена: сбой очистки старых (занят антивирусом, исчез между iterdir и stat) — предупреждение, а не «копия не создана».
+                logger.warning("Плановая копия создана, но старые копии убрать не удалось (каталог %s)", backup_dir, exc_info=True)
     except (OSError, sqlite3.Error) as exc:
         raise ScheduledBackupError(f"не удалось создать плановую копию базы {db_path} в {backup_dir}: {exc}") from exc
     return target
