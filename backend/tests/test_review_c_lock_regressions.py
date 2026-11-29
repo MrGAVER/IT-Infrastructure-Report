@@ -5,13 +5,28 @@
 
 from __future__ import annotations
 
+import importlib
+import sys
 import threading
 import time
+from pathlib import Path
+
+import pytest
 
 from app.services import instance_lock
 from app.services.instance_lock import InstanceLock, LockTiming
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 FAST = LockTiming(heartbeat_interval=0.05, self_fence_after=0.2, stale_after=0.6, poll_interval=0.02, busy_timeout=2.0)
+
+
+@pytest.fixture()
+def launcher(monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO_ROOT))
+    sys.modules.pop("launcher", None)
+    module = importlib.import_module("launcher")
+    yield module
+    sys.modules.pop("launcher", None)
 
 
 def test_c1_owner_stops_before_a_challenger_takes_over_even_if_one_heartbeat_call_hangs(tmp_path):
@@ -53,3 +68,11 @@ def test_c1_owner_stops_before_a_challenger_takes_over_even_if_one_heartbeat_cal
         hang.set()
         challenger.release()
         owner.release()
+
+
+def test_c1_force_exit_happens_before_a_challenger_may_take_over(launcher):
+    """Остаточный риск C-1: после объявления потери сервер ещё останавливается штатно. Этот срок вместе с самоотключением владельца
+    (self_fence_after + шаг сторожа) обязан уложиться в stale_after — до него претендент аренду не забирает."""
+    timing = LockTiming()
+    step = min(timing.heartbeat_interval, timing.self_fence_after) / 2
+    assert timing.self_fence_after + step + launcher.LOCK_LOST_FORCE_EXIT_SECONDS < timing.stale_after
