@@ -279,3 +279,81 @@ def test_b5_a_temporary_copy_is_never_wider_than_0600_while_data_is_being_writte
         assert mode is not None, f"к началу записи временного файла {destination.name} ещё нет: права выставляются позже данных"
         if os.name == "posix":
             assert mode & 0o077 == 0, f"временный файл {destination.name} при записи имел права {oct(mode)}"
+
+
+# --- B-2: плановая копия не блокирует запись приложения на время копирования ---------------------------------------------------------------
+
+
+class _BackupSpy:
+    """Подмена sqlite3.connect: перехватывает вызовы Connection.backup (у встроенного типа метод не подменить)."""
+
+    calls: list[dict]
+
+    def __init__(self, real: sqlite3.Connection, behaviour=None):
+        self._real, self._behaviour = real, behaviour
+
+    def backup(self, target, **kwargs):
+        _BackupSpy.calls.append(kwargs)
+        if self._behaviour is not None:
+            return self._behaviour(self._real, target, kwargs)
+        return self._real.backup(target._real if isinstance(target, _BackupSpy) else target, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+def _spy_on_backup(monkeypatch, behaviour=None) -> list[dict]:
+    _BackupSpy.calls = []
+    real_connect = sqlite3.connect
+    monkeypatch.setattr(db_backup.sqlite3, "connect", lambda path, *a, **kw: _BackupSpy(real_connect(path, *a, **kw), behaviour))
+    return _BackupSpy.calls
+
+
+def test_b2_scheduled_backup_copies_in_steps_so_that_writers_are_not_blocked(database, backup_dir, monkeypatch):
+    """Страж: одношаговый backup (pages=-1) держит блокировку чтения источника всю копию — любая запись приложения ждала бы её конца."""
+    calls = _spy_on_backup(monkeypatch)
+
+    backup_scheduled(database, backup_dir)
+
+    assert len(calls) == 1
+    assert calls[0]["pages"] == db_backup.BACKUP_PAGES_PER_STEP > 0
+    assert calls[0]["sleep"] == db_backup.BACKUP_STEP_SLEEP_SECONDS > 0
+
+
+def test_b2_a_stepwise_copy_of_a_multi_step_database_is_whole_and_consistent(tmp_path, backup_dir, monkeypatch):
+    """База из нескольких шагов копирования: копия проходит quick_check и содержит все строки, бывшие на момент начала."""
+    database = tmp_path / "infra_registry.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE blobs (id INTEGER PRIMARY KEY, payload BLOB)")
+        connection.executemany(
+            "INSERT INTO blobs (payload) VALUES (?)", [(os.urandom(2000),) for _ in range(3000)]
+        )  # ≈ 6 МБ — несколько шагов
+    connection.close()
+    monkeypatch.setattr(db_backup, "BACKUP_PAGES_PER_STEP", 16)  # шагов заведомо много
+    calls = _spy_on_backup(monkeypatch)
+
+    backup = backup_scheduled(database, backup_dir)
+
+    assert backup is not None and calls[0]["pages"] == 16
+    monkeypatch.undo()  # дальше нужен настоящий sqlite3.connect (подмена действует на весь модуль sqlite3)
+    with sqlite3.connect(backup) as copy:
+        assert copy.execute("PRAGMA quick_check").fetchone() == ("ok",)
+        assert copy.execute("SELECT COUNT(*) FROM blobs").fetchone() == (3000,)
+    assert sorted(p.name for p in backup_dir.iterdir()) == [backup.name], "временного файла не осталось"
+
+
+def test_b2_a_database_that_keeps_changing_does_not_hold_the_backup_forever(database, backup_dir, monkeypatch):
+    """Источник меняют другим соединением — SQLite перезапускает копирование с начала. Общее время ограничено: ScheduledBackupError, без файла."""
+    monkeypatch.setattr(db_backup, "BACKUP_MAX_SECONDS", 0.05)
+
+    def never_finishes(real, target, kwargs):
+        while True:  # каждый «шаг» заканчивается сообщением о ходе, а работа так и не подходит к концу
+            time.sleep(0.01)
+            kwargs["progress"](0, 500, 1000)
+
+    _spy_on_backup(monkeypatch, never_finishes)
+
+    with pytest.raises(db_backup.ScheduledBackupError, match="слишком активно"):
+        backup_scheduled(database, backup_dir)
+
+    assert list(backup_dir.iterdir()) == [], "ни копии, ни временного файла"

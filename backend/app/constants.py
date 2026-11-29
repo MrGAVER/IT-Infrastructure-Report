@@ -107,6 +107,13 @@ BACKUP_DEFAULT_KEEP = 7
 BACKUP_MIN_INTERVAL_HOURS = 1.0
 BACKUP_MAX_INTERVAL_HOURS = 24.0 * 366
 BACKUP_MAX_KEEP = 365
+# Плановая копия идёт шагами (sqlite3.Connection.backup(pages=…, sleep=…)): между шагами блокировка чтения источника снимается, и запись
+# приложения не ждёт конца всей копии (одношаговый backup держал её всё время — на базе в сотни мегабайт запись ждала секундами, а на медленном
+# каталоге-приёмнике — вплоть до «database is locked»). 256 страниц — около 1 МиБ при странице 4 КиБ. Если источник меняет другое соединение,
+# SQLite перезапускает копирование с начала: общее время ограничено, по истечении плановая копия считается неудавшейся (повтор через час).
+BACKUP_PAGES_PER_STEP = 256
+BACKUP_STEP_SLEEP_SECONDS = 0.005
+BACKUP_MAX_SECONDS = 600.0
 
 # Верхняя граница параметра offset во всех постраничных GET: int32 с запасом хватает любому реестру. Без границы offset ≥ 2**63 доходил
 # до драйвера SQLite (OverflowError: Python int too large to convert to SQLite INTEGER) и отвечал 500; на PostgreSQL такое значение

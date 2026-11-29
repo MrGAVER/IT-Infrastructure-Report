@@ -32,6 +32,8 @@ from pathlib import Path
 
 from sqlalchemy.engine import make_url
 
+from ..constants import BACKUP_MAX_SECONDS, BACKUP_PAGES_PER_STEP, BACKUP_STEP_SLEEP_SECONDS
+
 logger = logging.getLogger(__name__)
 
 BACKUPS_TO_KEEP = 5
@@ -70,6 +72,22 @@ def _backup_pattern(db_path: Path) -> re.Pattern[str]:
 def _backup_temporary_pattern(db_path: Path) -> re.Pattern[str]:
     """Маска временных файлов копирования перед миграцией: `<имя БД>.pre-<ревизия>.<метка>.bak.tmp`."""
     return re.compile(rf"^{re.escape(db_path.stem)}\.pre-[0-9a-z]{{1,8}}\.\d{{8}}-\d{{6}}\.bak\.tmp$")
+
+
+class BackupTooSlowError(sqlite3.OperationalError):
+    """Копия не завершилась за отведённое время: источник меняют так активно, что SQLite раз за разом перезапускает копирование."""
+
+
+def _deadline_check(max_seconds: float):
+    """Функция хода копирования для `Connection.backup(progress=…)`: после каждого шага проверяет общий срок. Исключение из неё прерывает
+    копирование и уходит наружу — `backup_scheduled` превращает его в ScheduledBackupError, а временный файл удаляет `finally`."""
+    deadline = time.monotonic() + max_seconds
+
+    def check(status: int, remaining: int, total: int) -> None:
+        if time.monotonic() > deadline:
+            raise BackupTooSlowError(f"база меняется слишком активно: копия не завершена за {max_seconds:g} с")
+
+    return check
 
 
 def _create_private_file(path: Path) -> None:
@@ -246,7 +264,12 @@ def backup_scheduled(db_path: Path, backup_dir: Path, keep: int = AUTO_BACKUPS_T
             try:
                 _create_private_file(temporary)
                 with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(temporary)) as destination:
-                    source.backup(destination)
+                    source.backup(
+                        destination,
+                        pages=BACKUP_PAGES_PER_STEP,
+                        sleep=BACKUP_STEP_SLEEP_SECONDS,
+                        progress=_deadline_check(BACKUP_MAX_SECONDS),
+                    )
                     verdict = destination.execute("PRAGMA quick_check").fetchone()
                     if verdict is None or verdict[0] != "ok":
                         raise sqlite3.DatabaseError(f"копия не прошла PRAGMA quick_check: {verdict[0] if verdict else 'нет ответа'}")
