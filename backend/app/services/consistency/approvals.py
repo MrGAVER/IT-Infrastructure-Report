@@ -22,6 +22,7 @@ from ...constants import AuditAction
 from ...models import ConsistencyApproval
 from ..actor_context import current_actor
 from ..crud import audit
+from ..timeutil import iso_utc
 from ._support import chunked
 from .engine import run_checks
 from .model import Finding
@@ -34,7 +35,7 @@ _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 
 
 def approval_to_dict(row: ConsistencyApproval) -> dict[str, Any]:
-    return {"id": row.id, "comment": row.comment, "approved_by": row.approved_by, "approved_at": row.created_at.isoformat()}
+    return {"id": row.id, "comment": row.comment, "approved_by": row.approved_by, "approved_at": iso_utc(row.created_at)}
 
 
 def load_approvals(session: Session) -> dict[str, ConsistencyApproval]:
