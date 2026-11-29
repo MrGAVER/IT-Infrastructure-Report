@@ -261,3 +261,48 @@ describe('какой список перечитывается', () => {
     expect(updateResource).toHaveBeenCalledWith(resource, 'id-1', {}, T1)
   })
 })
+
+describe('токен привязан к записи (код-ревью A-6)', () => {
+  it('форма, открытая для записи X, при сохранении записи Y токен X не отправляет', async () => {
+    let current: { id: string; updated_at: string } = { id: 'vm-x', updated_at: T1 }
+    const guard = useStaleRecordGuard({ resource: 'vms', record: () => current, close: vi.fn() })
+
+    current = { id: 'vm-y', updated_at: T3 } // форму переиспользовали для другой записи без пересоздания
+    await guard.update('vm-y', { name: 'y' })
+
+    expect(updateResource).toHaveBeenCalledWith('vms', 'vm-y', { name: 'y' }, T3)
+    expect(updateResource).not.toHaveBeenCalledWith('vms', 'vm-y', { name: 'y' }, T1)
+  })
+
+  it('у другой записи нет в record() своей версии — проверки нет, а токен прежней записи не уходит', async () => {
+    let current: { id: string; updated_at: string } | null = { id: 'vm-x', updated_at: T1 }
+    const guard = useStaleRecordGuard({ resource: 'vms', record: () => current, close: vi.fn() })
+
+    current = null
+    await guard.update('vm-y', { name: 'y' })
+
+    expect(updateResource).toHaveBeenCalledWith('vms', 'vm-y', { name: 'y' })
+  })
+
+  it('фоновая перезагрузка списка (та же запись, свежий updated_at) токен не подменяет — защита работает', async () => {
+    let current = { id: 'vm-x', updated_at: T1 }
+    const guard = useStaleRecordGuard({ resource: 'vms', record: () => current, close: vi.fn() })
+
+    current = { id: 'vm-x', updated_at: T3 } // кто-то другой сохранил запись, список перечитан в фоне
+    await guard.update('vm-x', { name: 'x' })
+
+    expect(updateResource).toHaveBeenCalledWith('vms', 'vm-x', { name: 'x' }, T1)
+  })
+
+  it('после переключения на другую запись токен идёт по ответам сервера как обычно', async () => {
+    let current = { id: 'vm-x', updated_at: T1 }
+    const guard = useStaleRecordGuard({ resource: 'vms', record: () => current, close: vi.fn() })
+    current = { id: 'vm-y', updated_at: T3 }
+
+    await guard.update('vm-y', { name: 'a' })
+    await guard.update('vm-y', { name: 'b' })
+
+    expect(updateResource).toHaveBeenNthCalledWith(1, 'vms', 'vm-y', { name: 'a' }, T3)
+    expect(updateResource).toHaveBeenNthCalledWith(2, 'vms', 'vm-y', { name: 'b' }, T2)
+  })
+})
