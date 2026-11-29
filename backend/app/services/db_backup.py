@@ -149,21 +149,31 @@ def _auto_backup_pattern(db_path: Path) -> re.Pattern[str]:
     return re.compile(rf"^{re.escape(db_path.stem)}\.auto\.\d{{8}}-\d{{6}}\.bak$")
 
 
+def auto_backup_time(backup: Path) -> float | None:
+    """Время создания плановой копии (секунды с эпохи) — по метке в имени: время изменения файла несёт состояние БД, а не момент копирования
+    (см. backup_scheduled). None — имя подходит под маску («8 цифр, дефис, 6 цифр»), но датой не является (`99999999-999999`): это посторонний файл,
+    а не плановая копия (код-ревью B-1)."""
+    try:
+        return time.mktime(time.strptime(backup.name.split(".")[-2], _TIMESTAMP_FORMAT))
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _auto_backups(db_path: Path, backup_dir: Path) -> list[Path]:
+    """Плановые копии этой БД от новых к старым: файлы по маске, метка которых — настоящая дата. Посторонний файл с похожим именем не копия:
+    он не считается последней копией и не вытесняет настоящие при ротации (и ротация его не удаляет)."""
+    return [b for b in _matching_backups(backup_dir, _auto_backup_pattern(db_path)) if auto_backup_time(b) is not None]
+
+
 def latest_auto_backup(db_path: Path, backup_dir: Path) -> Path | None:
     """Самая новая плановая копия этой БД в каталоге или None."""
-    backups = _matching_backups(backup_dir, _auto_backup_pattern(db_path))
+    backups = _auto_backups(db_path, backup_dir)
     return backups[0] if backups else None
-
-
-def auto_backup_time(backup: Path) -> float:
-    """Время создания плановой копии (секунды с эпохи) — по метке в имени: время изменения файла несёт состояние БД, а не момент копирования
-    (см. backup_scheduled)."""
-    return time.mktime(time.strptime(backup.name.split(".")[-2], _TIMESTAMP_FORMAT))
 
 
 def _rotate_auto_backups(db_path: Path, backup_dir: Path, keep: int) -> None:
     """Оставляет `keep` самых новых плановых копий; удаляет только файлы по маске и давно брошенные временные файлы копирования."""
-    _remove_old(_matching_backups(backup_dir, _auto_backup_pattern(db_path)), keep)
+    _remove_old(_auto_backups(db_path, backup_dir), keep)
     leftovers = re.compile(rf"^{re.escape(db_path.stem)}\.auto\.\d{{8}}-\d{{6}}\.bak\.tmp$")
     for temporary in backup_dir.iterdir():
         if leftovers.match(temporary.name) and time.time() - temporary.stat().st_mtime > _STALE_TEMPORARY_SECONDS:

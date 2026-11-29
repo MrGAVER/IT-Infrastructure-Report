@@ -251,9 +251,10 @@ def latest_backup(directory: Path) -> Optional[LatestBackup]:
         return None
     try:
         latest = latest_auto_backup(db_path, directory)
-        if latest is None:
+        taken_at = auto_backup_time(latest) if latest is not None else None
+        if latest is None or taken_at is None:
             return None
-        created = datetime.fromtimestamp(auto_backup_time(latest), timezone.utc)
+        created = datetime.fromtimestamp(taken_at, timezone.utc)
         return LatestBackup(latest.name, latest.stat().st_size, to_naive_utc(created))
     except OSError:
         logger.warning("Каталог плановых копий %s недоступен для чтения", directory, exc_info=True)
