@@ -72,6 +72,16 @@ def _backup_temporary_pattern(db_path: Path) -> re.Pattern[str]:
     return re.compile(rf"^{re.escape(db_path.stem)}\.pre-[0-9a-z]{{1,8}}\.\d{{8}}-\d{{6}}\.bak\.tmp$")
 
 
+def _create_private_file(path: Path) -> None:
+    """Создаёт пустой временный файл копии с правами `0600` ДО записи в него данных (SQLite открывает пустой файл как новую базу).
+
+    В копиях — хэши паролей и весь журнал аудита: права, выставленные уже после записи (или унаследованные от umask, как `0644`), оставляли бы
+    окно, когда данные читаемы другим пользователям. Оставшийся от оборванной копии файл с тем же именем заменяется. На Windows режим
+    игнорируется (доступ там задаёт ACL каталога) — это безвредно."""
+    path.unlink(missing_ok=True)
+    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+
+
 def _timestamp() -> str:
     return time.strftime(_TIMESTAMP_FORMAT)
 
@@ -156,6 +166,7 @@ def backup_before_migration(db_path: Path, cfg) -> Path | None:
             has_data, current = _database_state(source)
             if not has_data or current == heads:
                 return None
+            _create_private_file(temporary)
             with closing(sqlite3.connect(temporary)) as destination:
                 source.backup(destination)
         os.replace(temporary, target)
@@ -233,12 +244,12 @@ def backup_scheduled(db_path: Path, backup_dir: Path, keep: int = AUTO_BACKUPS_T
             target = backup_dir / f"{db_path.stem}.auto.{_timestamp()}.bak"
             temporary = target.with_name(target.name + ".tmp")
             try:
+                _create_private_file(temporary)
                 with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(temporary)) as destination:
                     source.backup(destination)
                     verdict = destination.execute("PRAGMA quick_check").fetchone()
                     if verdict is None or verdict[0] != "ok":
                         raise sqlite3.DatabaseError(f"копия не прошла PRAGMA quick_check: {verdict[0] if verdict else 'нет ответа'}")
-                os.chmod(temporary, 0o600)
                 os.utime(temporary, ns=(database_mtime_ns, database_mtime_ns))
                 os.replace(temporary, target)
             finally:

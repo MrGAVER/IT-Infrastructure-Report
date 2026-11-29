@@ -217,3 +217,65 @@ def test_b4_stale_temporary_files_of_pre_migration_copies_are_cleaned_too(tmp_pa
 
     assert not stale.exists()
     assert stranger.exists(), "чужие файлы рядом с базой не трогаем"
+
+
+# --- B-5: права копий ----------------------------------------------------------------------------------------------------------------------
+
+
+def _mode(path: Path) -> int:
+    return path.stat().st_mode & 0o777
+
+
+def test_b5_pre_migration_copy_is_private_like_the_scheduled_one(tmp_path):
+    """В копиях — хэши паролей и весь журнал аудита: копия перед миграцией не может быть открытее плановой."""
+    database = _make_database(tmp_path / "infra_registry.db")  # есть данные, но нет alembic_version — значит, нужна копия перед миграцией
+    previous_umask = os.umask(0o022)
+    try:
+        backup = db_backup.backup_before_migration(database, db_backup._alembic_config())
+    finally:
+        os.umask(previous_umask)
+
+    assert backup is not None and backup.is_file()
+    if os.name == "posix":
+        assert _mode(backup) == 0o600
+
+
+class _SpyConnection:
+    """Обёртка над соединением SQLite: перед backup() записывает, существует ли файл-приёмник и какие у него права."""
+
+    def __init__(self, real: sqlite3.Connection, path: Path, log: list[tuple[Path, int | None]]):
+        self._real, self._path, self._log = real, path, log
+
+    def backup(self, target, **kwargs):
+        destination = target._path if isinstance(target, _SpyConnection) else None
+        if destination is not None:
+            self._log.append((destination, _mode(destination) if destination.exists() else None))
+        return self._real.backup(target._real if isinstance(target, _SpyConnection) else target, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+@pytest.mark.parametrize("kind", ["scheduled", "pre_migration"])
+def test_b5_a_temporary_copy_is_never_wider_than_0600_while_data_is_being_written(tmp_path, monkeypatch, kind):
+    """Приватным должен быть уже временный файл — до записи в него данных, а не после (иначе хэши паролей какое-то время читаемы)."""
+    database = _make_database(tmp_path / "infra_registry.db")
+    log: list[tuple[Path, int | None]] = []
+    real_connect = sqlite3.connect
+    monkeypatch.setattr(db_backup.sqlite3, "connect", lambda path, *a, **kw: _SpyConnection(real_connect(path, *a, **kw), Path(path), log))
+    previous_umask = os.umask(0o022)
+    try:
+        if kind == "scheduled":
+            existing_wide = tmp_path / "backups"
+            existing_wide.mkdir(mode=0o755)  # каталог уже существует с широкими правами: mkdir(mode=0o700, exist_ok=True) их не сужает
+            backup_scheduled(database, existing_wide)
+        else:
+            db_backup.backup_before_migration(database, db_backup._alembic_config())
+    finally:
+        os.umask(previous_umask)
+
+    assert log, "запись копии не перехвачена"
+    for destination, mode in log:
+        assert mode is not None, f"к началу записи временного файла {destination.name} ещё нет: права выставляются позже данных"
+        if os.name == "posix":
+            assert mode & 0o077 == 0, f"временный файл {destination.name} при записи имел права {oct(mode)}"
