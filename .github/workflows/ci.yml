@@ -197,7 +197,7 @@ jobs:
               git -c core.quotepath=false diff --name-only HEAD^1 HEAD > "$changed"
               while IFS= read -r file; do
                 case "$file" in
-                  launcher.py | infra_registry.spec | installer/* | backend/* | frontend-vue/* | .github/workflows/ci.yml) windows=true ;;
+                  launcher.py | infra_registry.spec | pyproject.toml | pytest.ini | installer/* | backend/* | frontend-vue/* | .github/workflows/ci.yml) windows=true ;;
                 esac
               done < "$changed"
             fi
