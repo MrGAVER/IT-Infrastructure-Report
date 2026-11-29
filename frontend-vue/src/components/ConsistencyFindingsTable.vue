@@ -47,7 +47,8 @@ const sheetLabel = (sheet: number) => SHEET_LABELS[sheet] ?? `Лист ${sheet}`
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(item, index) in items" :key="`${item.rule}:${item.entity_id}:${index}`" :class="{ approved: item.approved }">
+        <!-- Ключ — отпечаток: он стабилен и уникален у каждой находки (ключ с индексом после одобрения или смены фильтра отдавал DOM-узлы не за теми данными). -->
+        <tr v-for="item in items" :key="item.fingerprint" :class="{ approved: item.approved }">
           <td>
             <span class="severity-badge" :class="item.severity">{{ SEVERITY_LABELS[item.severity] }}</span>
             <span v-if="item.approved" class="approved-badge">Одобрено</span>

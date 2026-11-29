@@ -181,6 +181,16 @@ describe('ConsistencyView', () => {
     expect(wrapper.find('[data-kind="incomplete"]').exists()).toBe(true)
   })
 
+  it('при усечении подпись счётчиков говорит, что они по загруженным «из N»; без усечения подписи нет', async () => {
+    stubServer(() => reportOf(MIXED, { total: 7000, returned: 3, truncated: true }))
+    const truncated = await mountView()
+    expect(truncated.find('[data-testid="counts-note"]').text()).toContain(`из 7000`)
+
+    stubServer(() => reportOf(MIXED))
+    const whole = await mountView()
+    expect(whole.find('[data-testid="counts-note"]').exists()).toBe(false)
+  })
+
   it('разбивает находки на страницы по 10 и листает их', async () => {
     const many = Array.from({ length: 25 }, (_, index) => finding({ entity_id: `10.0.0.${index}`, entity_name: `10.0.0.${index}` }))
     stubServer(() => reportOf(many))
