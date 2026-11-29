@@ -24,7 +24,7 @@ from ..actor_context import current_actor
 from ..crud import audit
 from ..timeutil import iso_utc
 from ._support import chunked
-from .engine import run_checks
+from .engine import RULES, run_checks
 from .model import Finding
 
 AUDIT_ENTITY = "consistency-approvals"
@@ -227,3 +227,44 @@ def revoke_approvals(session: Session, ids: object) -> dict[str, Any]:
             session.delete(row)
     session.commit()
     return {"revoked": len(rows), "missing": [approval_id for approval_id in wanted if approval_id not in rows]}
+
+
+def rekey_legacy_approvals(session: Session) -> int:
+    """Переносит одобрения, выданные до введения `Finding.identity`, на новые отпечатки; возвращает число перенесённых.
+
+    До этого в отпечаток входили и показанный текст (названия зданий, русские подписи полей), и счётчики, поэтому у части правил формула
+    изменилась. Одобрение переносится, только если его отпечаток — это прежний (`Finding.legacy_fingerprint`) отпечаток ТЕКУЩЕЙ находки:
+    то есть человек одобрил ровно то, что сейчас лежит перед ним. Одобрения, которые уже потеряли силу по прежним правилам (проблема
+    изменилась), не оживают, а двусмысленные случаи (один прежний отпечаток у нескольких находок, новый отпечаток уже одобрен) остаются
+    как есть и видны как устаревшие.
+
+    Идемпотентно: перенесённое одобрение уже не совпадает с прежним отпечатком, повторный вызов ничего не меняет. Проверки запускаются только
+    для правил, по которым есть одобрения, — при пустой таблице запросов к данным нет.
+    """
+    approvals = load_approvals(session)
+    rules = {row.rule for row in approvals.values()} & RULES.keys()
+    if not rules:
+        return 0
+    by_legacy: dict[str, list[Finding]] = {}
+    for finding in run_checks(session, rules=rules):
+        if finding.fingerprint != finding.legacy_fingerprint:
+            by_legacy.setdefault(finding.legacy_fingerprint, []).append(finding)
+    moved = 0
+    for legacy, candidates in by_legacy.items():
+        row = approvals.get(legacy)
+        if row is None or len(candidates) != 1 or candidates[0].fingerprint in approvals:
+            continue
+        target = candidates[0].fingerprint
+        row.fingerprint = target
+        approvals[target] = approvals.pop(legacy)
+        audit(
+            session,
+            AUDIT_ENTITY,
+            row.id,
+            AuditAction.UPDATE,
+            f"Одобрение проблемы проверки данных перенесено на новый отпечаток (изменилась формула отпечатка): {row.message}",
+        )
+        moved += 1
+    if moved:
+        session.commit()
+    return moved

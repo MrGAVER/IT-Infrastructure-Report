@@ -38,9 +38,11 @@ class RuleSpec:
         message: str,
         *,
         severity: Severity | None = None,
+        identity: dict[str, Any] | None = None,
         **details: Any,
     ) -> Finding:
-        """Находка этого правила; `severity` переопределяет важность правила для отдельного случая."""
+        """Находка этого правила; `severity` переопределяет важность правила для отдельного случая. `identity` — суть дефекта для отпечатка
+        (коды и ссылки на объекты, см. Finding.identity); остальные именованные аргументы — `details` для показа."""
         return Finding(
             rule=self.code,
             severity=severity or self.severity,
@@ -51,6 +53,7 @@ class RuleSpec:
             entity_name=entity_name,
             message=message,
             details=details,
+            identity=identity,
         )
 
     def describe(self) -> dict[str, Any]:
