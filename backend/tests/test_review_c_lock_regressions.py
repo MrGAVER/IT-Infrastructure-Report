@@ -5,8 +5,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import functools
 import importlib
+import os
 import sys
 import threading
 import time
@@ -169,3 +171,25 @@ def test_c2_stop_after_lock_loss_returns_the_timer_so_that_it_can_be_cancelled(l
     timer.cancel()
     time.sleep(0.5)
     assert forced == [], "отменённый таймер всё равно сработал"
+
+
+@pytest.mark.parametrize(
+    "last_error", [0, 1, 31, 1450]
+)  # неизвестные ошибки OpenProcess, НЕ «неверный параметр» (87) и НЕ «нет доступа» (5)
+def test_c4_unknown_openprocess_error_is_treated_as_process_exists(monkeypatch, last_error):
+    """Принцип модуля (docstring process_exists): сомнение трактуется как «процесс есть» — ошибка ведёт к отказу запуска, а не к захвату.
+
+    Сейчас _windows_process_exists возвращает «нет такого процесса» при ЛЮБОЙ ошибке OpenProcess, кроме ERROR_ACCESS_DENIED, —
+    и претендент забирает аренду немедленно, не дожидаясь stale_after.
+    """
+
+    class FakeKernel32:
+        OpenProcess = staticmethod(lambda *args: 0)  # дескриптор не получен
+        GetExitCodeProcess = staticmethod(lambda *args: 1)
+        CloseHandle = staticmethod(lambda *args: 1)
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *args, **kwargs: FakeKernel32, raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: last_error, raising=False)
+    monkeypatch.setattr(os, "kill", lambda *args: pytest.fail("os.kill на Windows завершил бы чужой процесс"))
+    assert instance_lock.process_exists(4242) is True

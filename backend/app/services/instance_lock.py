@@ -154,7 +154,7 @@ def _posix_process_exists(pid: int) -> bool:
 
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _STILL_ACTIVE = 259
-_ERROR_ACCESS_DENIED = 5
+_ERROR_INVALID_PARAMETER = 87  # OpenProcess так отвечает на PID, которого нет
 
 
 def _windows_process_exists(pid: int) -> bool:
@@ -169,7 +169,9 @@ def _windows_process_exists(pid: int) -> bool:
     kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
     handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not handle:
-        return ctypes.get_last_error() == _ERROR_ACCESS_DENIED  # «нет доступа» — процесс есть; «неверный параметр» — нет
+        # Процесса нет только при «неверный параметр». «Нет доступа» (процесс чужой) и любая неизвестная ошибка — «есть»: принцип модуля —
+        # сомнение трактуется как «процесс есть», ошибка ведёт к отказу запуска, а не к захвату аренды раньше stale_after.
+        return ctypes.get_last_error() != _ERROR_INVALID_PARAMETER
     try:
         exit_code = wintypes.DWORD()
         if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
