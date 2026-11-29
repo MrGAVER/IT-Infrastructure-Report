@@ -9,6 +9,7 @@ import ctypes
 import functools
 import importlib
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -193,3 +194,77 @@ def test_c4_unknown_openprocess_error_is_treated_as_process_exists(monkeypatch, 
     monkeypatch.setattr(ctypes, "get_last_error", lambda: last_error, raising=False)
     monkeypatch.setattr(os, "kill", lambda *args: pytest.fail("os.kill на Windows завершил бы чужой процесс"))
     assert instance_lock.process_exists(4242) is True
+
+
+def _lock_failure_message(launcher, monkeypatch, make_error) -> str:
+    """Текст, с которым запуск отказывается из-за сбоя файла блокировки (fail подменён: возвращает сообщение вместо выхода)."""
+
+    class FailingLock:
+        path = Path("/data/infra_registry.lock")
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def acquire(self):
+            raise make_error()
+
+    monkeypatch.setattr(instance_lock, "InstanceLock", FailingLock)
+    monkeypatch.delenv(instance_lock.SKIP_LOCK_ENV, raising=False)
+    messages: list[str] = []
+
+    def fail(message, code=2):
+        messages.append(message)
+        raise SystemExit(code)
+
+    monkeypatch.setattr(launcher, "fail", fail)
+    with pytest.raises(SystemExit):
+        launcher.acquire_instance_lock(Path("/data/infra_registry.db"), 8000)
+    return messages[0]
+
+
+def _lock_error(cause: Exception | None, text: str = "Не удалось работать с файлом блокировки"):
+    error = instance_lock.InstanceLockError(f"{text}: {cause}" if cause else text)
+    error.__cause__ = cause
+    return error
+
+
+def test_c8_a_permission_problem_gets_the_permission_advice_and_not_the_delete_advice(launcher, monkeypatch):
+    message = _lock_failure_message(launcher, monkeypatch, lambda: _lock_error(sqlite3.OperationalError("unable to open database file")))
+
+    assert "права на каталог данных" in message and "сетевой папки" in message
+    assert "удалите файл" not in message, "удаление файла при проблеме с правами не поможет"
+    assert message.index("права на каталог") < message.index(instance_lock.SKIP_LOCK_ENV), "обход — после совета по причине"
+    assert "опасно" in message
+    assert "Traceback" not in message
+
+
+def test_c8_a_read_only_directory_is_a_permission_problem_too(launcher, monkeypatch):
+    message = _lock_failure_message(
+        launcher, monkeypatch, lambda: _lock_error(sqlite3.OperationalError("attempt to write a readonly database"))
+    )
+
+    assert "права на каталог данных" in message and "удалите файл" not in message
+
+
+def test_c8_a_busy_lock_file_asks_to_retry_instead_of_deleting_it(launcher, monkeypatch):
+    message = _lock_failure_message(launcher, monkeypatch, lambda: _lock_error(sqlite3.OperationalError("database is locked")))
+
+    assert "Повторите запуск" in message and "удалите файл" not in message
+
+
+@pytest.mark.parametrize(
+    "make_error",
+    [
+        lambda: _lock_error(None, "Не удалось захватить блокировку: запись о владельце постоянно меняется"),
+        lambda: _lock_error(sqlite3.DatabaseError("file is not a database")),
+    ],
+    ids=["record_keeps_changing", "broken_content"],
+)
+def test_c8_a_changing_record_or_broken_content_keeps_the_delete_advice_and_warns_about_the_bypass(launcher, monkeypatch, make_error):
+    message = _lock_failure_message(launcher, monkeypatch, make_error)
+
+    assert "удалите файл /data/infra_registry.lock" in message.replace("\\", "/")
+    assert message.index("удалите файл") < message.index(instance_lock.SKIP_LOCK_ENV), (
+        "совет про переменную окружения — после совета про файл"
+    )
+    assert "опасно" in message

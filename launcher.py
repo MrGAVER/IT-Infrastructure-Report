@@ -4,6 +4,7 @@ import argparse
 import logging
 import multiprocessing
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -107,6 +108,28 @@ def migrate_or_fail() -> None:
         fail(exc.describe(SKIP_BACKUP_ENV))
 
 
+_LOCK_FILE_UNREACHABLE_MARKERS = ("unable to open", "readonly", "read-only", "permission", "disk i/o")
+
+
+def lock_error_advice(exc: Exception, lock_path: Path, skip_env: str) -> str:
+    """Что делать при сбое работы с файлом блокировки — по причине (`exc.__cause__`), а не один совет на все случаи.
+
+    Сначала совет, который лечит именно эту причину: при проблеме с правами удалять файл блокировки бесполезно. Совет отключить проверку
+    всегда идёт после него и с оговоркой о риске: две копии на одной базе могут испортить данные."""
+    cause = exc.__cause__
+    reason = str(cause).lower() if isinstance(cause, sqlite3.Error) else ""
+    if any(marker in reason for marker in _LOCK_FILE_UNREACHABLE_MARKERS):
+        primary = f"Проверьте права на каталог данных ({lock_path.parent}) и доступность сетевой папки, в которой лежит файл блокировки."
+    elif "locked" in reason:
+        primary = "Файл блокировки занят другой программой или сетевая папка отвечает слишком медленно. Повторите запуск через минуту."
+    else:
+        primary = f"Если других копий программы нет, закройте её на всех компьютерах и удалите файл {lock_path}."
+    return (
+        f"{primary} Если это не помогло, проверку можно отключить, но это опасно — две копии на одной базе могут испортить данные: "
+        f"переменная окружения {skip_env}=1."
+    )
+
+
 def acquire_instance_lock(db_path: Path, port: int):
     """Берёт «аренду» базы: на одной базе SQLite работает только одна копия приложения — на этом и на других компьютерах.
 
@@ -138,10 +161,7 @@ def acquire_instance_lock(db_path: Path, port: int):
             f"{LockTiming().stale_after:g} с."
         )
     except InstanceLockError as exc:
-        fail(
-            f"{exc}\nЕсли других копий программы нет, закройте её на всех компьютерах и удалите файл {lock.path}. "
-            f"Проверку можно отключить на свой риск: переменная окружения {SKIP_LOCK_ENV}=1."
-        )
+        fail(f"{exc}\n{lock_error_advice(exc, lock.path, SKIP_LOCK_ENV)}")
     return lock
 
 
