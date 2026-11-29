@@ -220,7 +220,7 @@ const lastShown = computed(() => (state.page.value - 1) * state.pageSize.value +
 <style scoped>
 .counts-note {
   margin: 0 0 12px;
-  color: var(--text-muted, #6b7280);
+  color: var(--ink-muted);
   font-size: 13px;
 }
 
