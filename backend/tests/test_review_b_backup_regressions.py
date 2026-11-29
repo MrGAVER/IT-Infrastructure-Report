@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import os
 import sqlite3
 import time
@@ -45,7 +46,7 @@ def backup_dir(tmp_path) -> Path:
 def distinct_timestamps(monkeypatch):
     """Имя копии содержит секунды: две копии за одну секунду получили бы одно имя."""
     counter = iter(range(1, 1000))
-    monkeypatch.setattr(db_backup, "_timestamp", lambda: f"20261124-{next(counter):06d}")
+    monkeypatch.setattr(db_backup, "_utc_timestamp", lambda: f"20261124-{next(counter):06d}")
 
 
 def _run_scheduler(monkeypatch, db_path: Path, backup_dir: Path, *, interval_hours: float = 24, copy_result=None):
@@ -361,3 +362,83 @@ def test_b2_a_database_that_keeps_changing_does_not_hold_the_backup_forever(data
         backup_scheduled(database, backup_dir)
 
     assert list(backup_dir.iterdir()) == [], "ни копии, ни временного файла"
+
+
+# --- B-6: метка времени в имени плановой копии — UTC -----------------------------------------------------------------------------------
+
+
+def _set_timezone(monkeypatch, name: str) -> None:
+    """Часовой пояс процесса. На Windows tzset нет — там тест проверяет то же без подмены (метка в UTC не зависит от пояса)."""
+    monkeypatch.setenv("TZ", name)
+    if hasattr(time, "tzset"):
+        time.tzset()
+
+
+@pytest.fixture()
+def restore_timezone(monkeypatch):
+    yield
+    monkeypatch.undo()
+    if hasattr(time, "tzset"):
+        time.tzset()
+
+
+def _stamp(backup: Path) -> str:
+    return backup.name.split(".")[-2]
+
+
+def test_b6_scheduled_copy_name_uses_utc(database, backup_dir, monkeypatch, restore_timezone):
+    """В часовом поясе UTC+14 (Pacific/Kiritimati) локальная метка отличалась бы от UTC на 14 часов."""
+    _set_timezone(monkeypatch, "Pacific/Kiritimati")
+    before = calendar.timegm(time.gmtime())
+
+    backup = backup_scheduled(database, backup_dir)
+
+    after = calendar.timegm(time.gmtime())
+    assert backup is not None
+    stamped = calendar.timegm(time.strptime(_stamp(backup), "%Y%m%d-%H%M%S"))
+    assert before - 1 <= stamped <= after + 1, f"метка {_stamp(backup)} не равна текущему времени UTC"
+
+
+@pytest.mark.parametrize("zone", ["Pacific/Kiritimati", "America/Los_Angeles", "UTC", "Asia/Kolkata"])
+def test_b6_the_backup_time_does_not_depend_on_the_time_zone(monkeypatch, restore_timezone, zone):
+    _set_timezone(monkeypatch, zone)
+    path = Path("infra_registry.auto.20261124-120000.bak")
+
+    assert auto_backup_time(path) == calendar.timegm((2026, 11, 24, 12, 0, 0))
+
+
+def test_b6_the_due_time_does_not_depend_on_the_time_zone(database, backup_dir, monkeypatch, restore_timezone):
+    taken = calendar.timegm(time.gmtime()) - 3600  # копия сделана час назад по UTC
+    (backup_dir / f"infra_registry.auto.{time.strftime('%Y%m%d-%H%M%S', time.gmtime(taken))}.bak").write_bytes(b"x")
+    delays = []
+    for zone in ("Pacific/Kiritimati", "America/Los_Angeles", "UTC"):
+        _set_timezone(monkeypatch, zone)
+        delays.append(backup_scheduler.seconds_until_due(database, backup_dir, 24 * 3600))
+
+    assert max(delays) - min(delays) < 5, f"срок следующей копии зависит от пояса: {delays}"
+    assert abs(delays[0] - 23 * 3600) < 5, "интервал считается от настоящего момента копии (час назад)"
+
+
+def test_b6_copies_made_after_a_time_zone_change_get_increasing_names(database, backup_dir, monkeypatch, restore_timezone):
+    """Ноутбук в командировке: пояс сменился, а метки копий по-прежнему возрастают (по локальному времени «после» оказалось бы «раньше»)."""
+    names = []
+    for zone, later in (("Pacific/Kiritimati", 10), ("America/Los_Angeles", 20)):
+        _set_timezone(monkeypatch, zone)
+        moment = time.time() + later
+        os.utime(database, (moment, moment))  # база изменилась — следующая копия нужна
+        monkeypatch.setattr(
+            db_backup, "_utc_timestamp", lambda later=later: time.strftime("%Y%m%d-%H%M%S", time.gmtime(time.time() + later))
+        )
+        names.append(backup_scheduled(database, backup_dir).name)
+
+    assert names == sorted(names) and names[0] != names[1]
+    assert [auto_backup_time(backup_dir / name) for name in names] == sorted(auto_backup_time(backup_dir / name) for name in names)
+
+
+def test_b6_the_pre_migration_copy_name_is_not_changed(tmp_path):
+    """Формат копии перед миграцией (`.pre-…`) остаётся прежним — решение владельца."""
+    database = _make_database(tmp_path / "infra_registry.db")
+
+    backup = db_backup.backup_before_migration(database, db_backup._alembic_config())
+
+    assert backup is not None and ".pre-" in backup.name and db_backup._backup_pattern(database).match(backup.name)

@@ -20,6 +20,7 @@ INFRA_REGISTRY_SKIP_BACKUP=1 отключает копирование (на с�
 
 from __future__ import annotations
 
+import calendar
 import logging
 import os
 import re
@@ -98,6 +99,12 @@ def _create_private_file(path: Path) -> None:
     На Windows режим игнорируется (доступ там задаёт ACL каталога) — это безвредно."""
     path.unlink(missing_ok=True)
     os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+
+
+def _utc_timestamp() -> str:
+    """Метка плановой копии — UTC: по ней считается срок следующей копии, а местное время неоднозначно (час повторяется при переводе часов
+    осенью) и «плывёт» при смене часового пояса компьютера (ноутбук в командировке)."""
+    return time.strftime(_TIMESTAMP_FORMAT, time.gmtime())
 
 
 def _timestamp() -> str:
@@ -209,8 +216,8 @@ def auto_backup_time(backup: Path) -> float | None:
     (см. backup_scheduled). None — имя подходит под маску («8 цифр, дефис, 6 цифр»), но датой не является (`99999999-999999`):
     это посторонний файл, а не плановая копия."""
     try:
-        return time.mktime(time.strptime(backup.name.split(".")[-2], _TIMESTAMP_FORMAT))
-    except (ValueError, OverflowError, OSError):
+        return calendar.timegm(time.strptime(backup.name.split(".")[-2], _TIMESTAMP_FORMAT))  # метка — UTC, без неоднозначности
+    except (ValueError, OverflowError):
         return None
 
 
@@ -260,7 +267,7 @@ def backup_scheduled(db_path: Path, backup_dir: Path, keep: int = AUTO_BACKUPS_T
             latest = latest_auto_backup(db_path, backup_dir)
             if latest is not None and latest.stat().st_mtime_ns >= database_mtime_ns:
                 return None
-            target = backup_dir / f"{db_path.stem}.auto.{_timestamp()}.bak"
+            target = backup_dir / f"{db_path.stem}.auto.{_utc_timestamp()}.bak"
             temporary = target.with_name(target.name + ".tmp")
             try:
                 _create_private_file(temporary)

@@ -58,7 +58,7 @@ def backup_dir(tmp_path) -> Path:
 def distinct_timestamps(monkeypatch):
     """Имя копии содержит секунды: две копии за одну секунду получили бы одно имя. Тесту нужны разные."""
     counter = iter(range(1, 1000))
-    monkeypatch.setattr(db_backup, "_timestamp", lambda: f"20261124-{next(counter):06d}")
+    monkeypatch.setattr(db_backup, "_utc_timestamp", lambda: f"20261124-{next(counter):06d}")
 
 
 # ---------------------------------------------------------------------------
