@@ -151,17 +151,20 @@ def stop_after_lock_loss(
     *,
     force_exit_after: float = LOCK_LOST_FORCE_EXIT_SECONDS,
     exit_func=os._exit,
-) -> None:
+) -> threading.Timer:
     """Блокировка базы потеряна (её заняла другая копия или пропала сетевая папка): запись в базу нужно прекратить.
 
     Просит сервер остановиться штатно; если за ``force_exit_after`` секунд он не остановился (например, держат соединения), процесс
     завершается принудительно — продолжать писать в базу рядом с другой копией хуже, чем оборвать запросы.
+    Возвращает взведённый таймер принудительного выхода: после штатной остановки его нужно отменить (см. ``serve``), иначе он завершит
+    процесс посреди сообщения об ошибке, которое пользователь ещё читает.
     """
     logger.critical("%s Сервер останавливается.", reason)
     server.should_exit = True
     watchdog = threading.Timer(force_exit_after, exit_func, args=(EXIT_CODE_LOCK_LOST,))
     watchdog.daemon = True
     watchdog.start()
+    return watchdog
 
 
 def serve(app, settings, port: int, instance_lock) -> None:
@@ -169,11 +172,17 @@ def serve(app, settings, port: int, instance_lock) -> None:
     import uvicorn
 
     server = uvicorn.Server(uvicorn.Config(app, host=settings.listen_host, port=port, log_level="info"))
+    force_exit_timers: list[threading.Timer] = []
     if instance_lock is not None:
-        instance_lock.set_on_lost(lambda reason: stop_after_lock_loss(server, reason))
+        instance_lock.set_on_lost(lambda reason: force_exit_timers.append(stop_after_lock_loss(server, reason)))
     server.run()
+    for timer in force_exit_timers:
+        timer.cancel()  # сервер остановился штатно: принудительный выход не нужен и не должен оборвать окно с сообщением об ошибке
     if instance_lock is not None and instance_lock.lost:
-        fail(f"{instance_lock.lost_reason}\nРабота остановлена, чтобы не повредить данные. Запустите программу заново.")
+        fail(
+            f"{instance_lock.lost_reason}\nРабота остановлена, чтобы не повредить данные. Запустите программу заново.",
+            code=EXIT_CODE_LOCK_LOST,  # тот же код, что и у принудительного выхода: по коду выхода видно причину остановки
+        )
 
 
 def open_browser_when_ready(port: int):
@@ -236,12 +245,14 @@ def configure_stdio() -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
-def fail(message: str) -> NoReturn:
-    """Ошибка запуска: в EXE окно консоли закрывается вместе с процессом, поэтому ждём Enter, чтобы текст прочитали."""
+def fail(message: str, code: int = 2) -> NoReturn:
+    """Ошибка запуска: в EXE окно консоли закрывается вместе с процессом, поэтому ждём Enter, чтобы текст прочитали.
+
+    Код выхода по умолчанию 2 (ошибка запуска); потеря блокировки базы выходит с EXIT_CODE_LOCK_LOST."""
     print(f"\nОШИБКА: {message}", file=sys.stderr)
     if getattr(sys, "frozen", False) and sys.stdin is not None and sys.stdin.isatty():
         input("\nНажмите Enter, чтобы закрыть окно...")
-    sys.exit(2)
+    sys.exit(code)
 
 
 def prepare_environment(settings, root: Path) -> None:

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import sys
 import threading
@@ -76,3 +77,95 @@ def test_c1_force_exit_happens_before_a_challenger_may_take_over(launcher):
     timing = LockTiming()
     step = min(timing.heartbeat_interval, timing.self_fence_after) / 2
     assert timing.self_fence_after + step + launcher.LOCK_LOST_FORCE_EXIT_SECONDS < timing.stale_after
+
+
+def test_c2_force_exit_watchdog_does_not_kill_the_process_after_a_clean_stop(launcher, monkeypatch):
+    """После штатной остановки сервера serve() вызывает fail(): в EXE она ждёт Enter, чтобы текст успели прочитать.
+
+    Но принудительный выход, взведённый в stop_after_lock_loss, никто не отменяет — через force_exit_after секунд процесс
+    завершается os._exit(3) прямо во время чтения сообщения (окно консоли закрывается вместе с процессом).
+    """
+    import uvicorn
+
+    forced: list[int] = []
+
+    class FakeServer:
+        should_exit = False
+
+        def __init__(self, config):
+            pass
+
+        def run(self):
+            handler["callback"]("потеряна")  # владение потеряно; сервер остановился штатно сразу же (run() вернулся)
+
+    class FakeLock:
+        lost = True
+        lost_reason = "Блокировка потеряна."
+
+        def set_on_lost(self, callback):
+            handler["callback"] = callback
+
+    handler: dict = {}
+    monkeypatch.setattr(uvicorn, "Config", lambda *args, **kwargs: object())
+    monkeypatch.setattr(uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(
+        launcher, "stop_after_lock_loss", functools.partial(launcher.stop_after_lock_loss, force_exit_after=0.2, exit_func=forced.append)
+    )
+
+    def fail_waiting_for_enter(message, code=2):
+        time.sleep(0.8)  # человек читает сообщение, окно ждёт Enter
+        raise SystemExit(code)
+
+    monkeypatch.setattr(launcher, "fail", fail_waiting_for_enter)
+    with pytest.raises(SystemExit):
+        launcher.serve(object(), type("S", (), {"listen_host": "127.0.0.1"})(), 8000, FakeLock())
+    assert forced == [], f"процесс принудительно завершён (код {forced}) уже после штатной остановки сервера, пока открыто окно с ошибкой"
+
+
+def test_c2_lock_loss_exits_with_the_same_code_after_a_clean_stop_and_after_a_forced_one(launcher, monkeypatch):
+    """Код выхода при потере блокировки один и тот же: и когда сервер остановился штатно, и когда пришлось завершать принудительно."""
+    import uvicorn
+
+    handler: dict = {}
+
+    class FakeServer:
+        should_exit = False
+
+        def __init__(self, config):
+            pass
+
+        def run(self):
+            handler["callback"]("потеряна")
+
+    class FakeLock:
+        lost = True
+        lost_reason = "Блокировка потеряна."
+
+        def set_on_lost(self, callback):
+            handler["callback"] = callback
+
+    monkeypatch.setattr(uvicorn, "Config", lambda *args, **kwargs: object())
+    monkeypatch.setattr(uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(
+        launcher, "stop_after_lock_loss", functools.partial(launcher.stop_after_lock_loss, force_exit_after=30, exit_func=lambda code: None)
+    )
+    with pytest.raises(SystemExit) as clean_stop:
+        launcher.serve(object(), type("S", (), {"listen_host": "127.0.0.1"})(), 8000, FakeLock())
+
+    forced: list[int] = []
+    timer = launcher.stop_after_lock_loss(
+        type("Srv", (), {"should_exit": False})(), "причина", force_exit_after=0.01, exit_func=forced.append
+    )
+    timer.join(timeout=2)
+    assert clean_stop.value.code == launcher.EXIT_CODE_LOCK_LOST
+    assert forced == [launcher.EXIT_CODE_LOCK_LOST]
+
+
+def test_c2_stop_after_lock_loss_returns_the_timer_so_that_it_can_be_cancelled(launcher):
+    forced: list[int] = []
+    server = type("Srv", (), {"should_exit": False})()
+    timer = launcher.stop_after_lock_loss(server, "причина", force_exit_after=0.3, exit_func=forced.append)
+    assert server.should_exit is True
+    timer.cancel()
+    time.sleep(0.5)
+    assert forced == [], "отменённый таймер всё равно сработал"

@@ -126,10 +126,17 @@ class TestLockLoss:
         handler: dict = {}
         monkeypatch.setattr(uvicorn, "Config", lambda *args, **kwargs: object())
         monkeypatch.setattr(uvicorn, "Server", FakeServer)
-        monkeypatch.setattr(launcher, "stop_after_lock_loss", lambda server, reason: setattr(server, "should_exit", True))
+
+        def fake_stop_after_lock_loss(server, reason):
+            server.should_exit = True
+            return threading.Timer(60, lambda: None)  # как настоящая функция, возвращает таймер принудительного выхода (не запущен)
+
+        monkeypatch.setattr(launcher, "stop_after_lock_loss", fake_stop_after_lock_loss)
         with pytest.raises(SystemExit) as exit_info:
             launcher.serve(object(), type("S", (), {"listen_host": "127.0.0.1"})(), 8000, FakeLock())
-        assert exit_info.value.code == 2
+        assert exit_info.value.code == launcher.EXIT_CODE_LOCK_LOST, (
+            "код выхода при потере блокировки — тот же, что у принудительного выхода"
+        )
         assert "Блокировка потеряна" in capsys.readouterr().err
 
     def test_serve_without_a_lock_just_runs_the_server(self, launcher, monkeypatch):
