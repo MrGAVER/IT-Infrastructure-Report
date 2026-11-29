@@ -21,7 +21,8 @@ PLATFORM_TESTS = (
     "test_launcher_backup.py",
     "test_pyinstaller_spec.py",
     "test_build_windows_bat.py",
-    # Самый платформозависимый код: плановая копия (os.replace, os.utime, блокировки файлов) и замок базы (OpenProcess, файл на общей папке).
+    # Самый платформозависимый код: плановая копия (os.replace, os.utime, блокировки файлов)
+    # и замок базы (OpenProcess, файл на общей папке).
     "test_review_p3_scheduled_backup.py",
     "test_review_b_backup_regressions.py",
     "test_instance_lock.py",

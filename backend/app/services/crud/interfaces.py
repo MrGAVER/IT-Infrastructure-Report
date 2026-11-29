@@ -88,7 +88,9 @@ def _load_port_vlan_links(device_id: str, session: Session) -> dict[str, list[In
 def _diff_port_vlan_links(
     obj: DeviceInterface, wanted_vlan_ids: list[str], vlan_mode: str, current_links: list[InterfaceVLAN], session: Session
 ) -> None:
-    """Приводит привязки порта к списку wanted_vlan_ids средствами ORM: лишние (и дубли пары «порт, VLAN») удаляются, недостающие создаются,\n    у оставшихся выравнивается режим. Всё идёт через ORM, поэтому track_nested_changes видит и удаление, и отсутствие правок (код-ревью A-1)."""
+    """Приводит привязки порта к списку wanted_vlan_ids средствами ORM: лишние (и дубли пары «порт, VLAN») удаляются,
+    недостающие создаются, у оставшихся выравнивается режим. Всё идёт через ORM, поэтому track_nested_changes видит и удаление,
+    и отсутствие правок: версия устройства двигается только от настоящей правки."""
     kept: dict[str, InterfaceVLAN] = {}
     for link in current_links:
         if link.vlan_id in wanted_vlan_ids and link.vlan_id not in kept:
@@ -182,7 +184,8 @@ def _sync_single_interface(
 
     allowed_vlans приходит готовым от вызывающей стороны: набор допустимых VLAN одинаков для всех
     интерфейсов одного device, поэтому вычисляется один раз в sync_interfaces(), а не запросом на
-    каждый интерфейс здесь (было N+1 при синхронизации устройства с несколькими портами). По той же причине current_vlan_links —\n    привязки именно этого порта из одного запроса на всё устройство."""
+    каждый интерфейс здесь (было N+1 при синхронизации устройства с несколькими портами). По той же причине current_vlan_links —
+    привязки именно этого порта из одного запроса на всё устройство."""
     vlan_mode, all_vlans = _apply_port_fields_and_mode(obj, item, session)
     _replace_port_vlans(obj, item, vlan_mode, all_vlans, allowed_vlans, current_vlan_links, session)
     _sync_port_ips(obj, item, session)

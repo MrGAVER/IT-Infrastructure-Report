@@ -46,7 +46,8 @@ from test_consistency_checks import _device, _ip, _of_rule, _port, _save  # noqa
 def _location_mismatch(session):
     """Устройство, у которого здание, помещение и стойка не согласуются (обе проблемы правила сразу).
 
-    Устройство: здание «Корпус А», помещение «Серверная» (оно в «Корпусе Б»), стойка «Стойка 1» (она в помещении «Архив», а не в «Серверной»)."""
+    Устройство: здание «Корпус А», помещение «Серверная» (оно в «Корпусе Б»), стойка «Стойка 1» (она в помещении «Архив»,
+    а не в «Серверной»)."""
     stated = _save(session, Building(name="Корпус А"))
     actual = _save(session, Building(name="Корпус Б"))
     room = _save(session, Room(building_id=actual.id, name="Серверная"))
@@ -302,7 +303,7 @@ def test_a3_fingerprints_in_the_report_are_unique_for_findings_of_every_rule(db_
     assert len({item.fingerprint for item in findings}) == len(findings)
 
 
-# --- перенос одобрений, выданных до введения identity (владелец: версия с отпечатками уже использовалась) -----------------------------------
+# --- перенос одобрений, выданных до введения identity (версия с отпечатками уже использовалась) ---------------------------------------
 
 
 def _legacy_approval(session, finding: Finding, *, fingerprint: str | None = None):

@@ -1,6 +1,7 @@
 """Регрессионные тесты замечаний кода-ревью ветки integration/single-instance-lock-and-ui-fixes-2026-11-28 к плановым копиям базы (B-*).
 
-Исходно воспроизводящие (красные на коде ветки); после исправлений — постоянные тесты. Основные тесты копий — test_review_p3_scheduled_backup.py.
+Исходно воспроизводящие (красные на коде ветки); после исправлений — постоянные тесты.
+Основные тесты копий — test_review_p3_scheduled_backup.py.
 """
 
 from __future__ import annotations
@@ -106,7 +107,8 @@ def test_b1_rotation_neither_deletes_a_stray_file_nor_lets_it_displace_real_copi
 
 
 def test_b1_scheduler_survives_an_unreadable_directory_and_retries(monkeypatch, database, backup_dir):
-    """Каталог копий нечитаем на первом шаге цикла (отключён сетевой диск): задача не умирает, ошибка видна в итоге попытки, повтор — через час.
+    """Каталог копий нечитаем на первом шаге цикла (отключён сетевой диск): задача не умирает, ошибка видна в итоге попытки,
+    повтор — через час.
     Подмена вместо chmod 000: работает и на Windows, и от root."""
     calls = {"n": 0}
     real_matching = db_backup._matching_backups
@@ -153,7 +155,8 @@ def _age(path: Path, seconds: float) -> None:
 
 
 def test_b4_rotation_failure_does_not_turn_a_successful_copy_into_an_error(database, backup_dir, monkeypatch, caplog):
-    """Копия создана и проверена — ошибка ротации (антивирус держит старый файл, файл исчез между iterdir и stat) не делает её «не созданной»."""
+    """Копия создана и проверена — ошибка ротации (антивирус держит старый файл, файл исчез между iterdir и stat)
+    не делает её «не созданной»."""
 
     def broken_rotation(*args):
         raise PermissionError("файл занят антивирусом")
@@ -219,7 +222,7 @@ def test_b4_stale_temporary_files_of_pre_migration_copies_are_cleaned_too(tmp_pa
     assert stranger.exists(), "чужие файлы рядом с базой не трогаем"
 
 
-# --- B-5: права копий ----------------------------------------------------------------------------------------------------------------------
+# --- B-5: права копий ---------------------------------------------------------------------------------------------------------------
 
 
 def _mode(path: Path) -> int:
@@ -281,7 +284,7 @@ def test_b5_a_temporary_copy_is_never_wider_than_0600_while_data_is_being_writte
             assert mode & 0o077 == 0, f"временный файл {destination.name} при записи имел права {oct(mode)}"
 
 
-# --- B-2: плановая копия не блокирует запись приложения на время копирования ---------------------------------------------------------------
+# --- B-2: плановая копия не блокирует запись приложения на время копирования -------------------------------------------------------
 
 
 class _BackupSpy:
@@ -343,7 +346,8 @@ def test_b2_a_stepwise_copy_of_a_multi_step_database_is_whole_and_consistent(tmp
 
 
 def test_b2_a_database_that_keeps_changing_does_not_hold_the_backup_forever(database, backup_dir, monkeypatch):
-    """Источник меняют другим соединением — SQLite перезапускает копирование с начала. Общее время ограничено: ScheduledBackupError, без файла."""
+    """Источник меняют другим соединением — SQLite перезапускает копирование с начала.
+    Общее время ограничено: ScheduledBackupError, без файла."""
     monkeypatch.setattr(db_backup, "BACKUP_MAX_SECONDS", 0.05)
 
     def never_finishes(real, target, kwargs):

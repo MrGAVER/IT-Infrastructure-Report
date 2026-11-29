@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS instance_lock (
     port INTEGER
 )
 """
-# Запрос — одна константа без подстановки (иначе bandit B608 справедливо подозревает сборку SQL из строк); порядок колонок = порядок полей LockHolder.
+# Запрос — одна константа без подстановки (иначе bandit B608 справедливо подозревает сборку SQL из строк);
+# порядок колонок = порядок полей LockHolder.
 _SELECT_HOLDER = "SELECT owner_id, heartbeat, host, pid, user_name, started_at, port FROM instance_lock WHERE id = 1"
 
 
