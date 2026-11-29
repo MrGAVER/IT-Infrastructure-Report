@@ -182,10 +182,57 @@ class TestLossOfOwnership:
         started = time.monotonic()
         assert lost.wait(timeout=3)
         elapsed = time.monotonic() - started
-        assert FAST.self_fence_after - 0.1 <= elapsed < FAST.stale_after + 1, "отключение раньше, чем претендент заберёт аренду"
+        assert FAST.self_fence_after - 0.1 <= elapsed < FAST.stale_after, "отключение раньше, чем претендент заберёт аренду"
         assert "Нет связи" in lock.lost_reason
         monkeypatch.undo()
         lock.release()
+
+    def test_owner_stops_itself_even_if_the_connect_call_hangs(self, lock_file):
+        """Зависший ввод-вывод (пропала сетевая папка): вызов _connect не возвращается, но сторож объявляет потерю в срок."""
+        stopped_at: list[float] = []
+        lock = make_lock(lock_file, "PC-A", 100, on_lost=lambda reason: stopped_at.append(time.monotonic()))
+        lock.acquire()
+        release_hang = threading.Event()
+        real_connect = lock._connect
+
+        def hanging_connect():
+            release_hang.wait(3.0)
+            return real_connect()
+
+        lock._connect = hanging_connect
+        hang_started = time.monotonic()
+        try:
+            deadline = hang_started + 3
+            while not stopped_at and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert stopped_at, "владелец не объявил потерю при зависшем вызове"
+            step = min(FAST.heartbeat_interval, FAST.self_fence_after) / 2
+            # Отсчёт идёт от последнего удавшегося пульса, а он случился не раньше чем за интервал пульса до начала зависания.
+            assert stopped_at[0] - hang_started <= FAST.self_fence_after + step + 0.15, (
+                "потеря объявлена позже self_fence_after + шаг сторожа"
+            )
+            assert stopped_at[0] - hang_started < FAST.stale_after
+        finally:
+            release_hang.set()
+            lock.release()
+
+    def test_loss_is_reported_once_even_if_heartbeat_and_watchdog_both_notice_it(self, lock_file):
+        reasons: list[str] = []
+        lock = make_lock(lock_file, "PC-A", 100, on_lost=reasons.append)
+        lock.acquire()
+        lock._declare_lost("первая причина")
+        lock._declare_lost("вторая причина")
+        lock.release()
+        assert reasons == ["первая причина"]
+        assert lock.lost_reason == "первая причина"
+
+    def test_watchdog_stops_with_the_lock(self, lock_file):
+        lock = make_lock(lock_file, "PC-A", 100)
+        lock.acquire()
+        watchdog = lock._watchdog
+        assert watchdog is not None and watchdog.is_alive()
+        lock.release()
+        assert not watchdog.is_alive(), "поток-сторож остался после release()"
 
     def test_handler_set_after_the_loss_is_called_at_once(self, lock_file):
         lock = make_lock(lock_file, "PC-A", 100)
@@ -238,6 +285,7 @@ class TestErrors:
             {"heartbeat_interval": 0},
             {"self_fence_after": 1.0, "heartbeat_interval": 5.0},  # меньше двух пульсов
             {"self_fence_after": 30.0, "stale_after": 30.0},  # владелец не успевает отключиться раньше замены
+            {"self_fence_after": 20.0, "stale_after": 22.0, "heartbeat_interval": 5.0},  # запас меньше интервала пульса: сторож не успеет
         ],
     )
     def test_unsafe_timing_is_rejected(self, kwargs):

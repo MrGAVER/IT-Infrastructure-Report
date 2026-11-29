@@ -99,6 +99,10 @@ class LockTiming:
             raise ValueError("self_fence_after должен быть не меньше двух интервалов пульса, иначе один сбой остановит приложение")
         if self.stale_after <= self.self_fence_after:
             raise ValueError("stale_after должен быть больше self_fence_after: владелец обязан отключиться раньше, чем его заменят")
+        if self.stale_after - self.self_fence_after < self.heartbeat_interval:
+            # Сторож проверяет срок раз в полшага (см. InstanceLock._watchdog_loop): без запаса в целый интервал пульса владелец мог бы
+            # объявить потерю уже после того, как претендент забрал аренду.
+            raise ValueError("stale_after должен превышать self_fence_after не меньше чем на интервал пульса")
 
 
 @dataclass(frozen=True)
@@ -228,6 +232,7 @@ class InstanceLock:
         self._acquired = False
         self._last_ok = 0.0
         self._thread: threading.Thread | None = None
+        self._watchdog: threading.Thread | None = None
 
     @property
     def path(self) -> Path:
@@ -270,14 +275,16 @@ class InstanceLock:
         self._acquired = True
         self._last_ok = time.monotonic()
         self._thread = threading.Thread(target=self._heartbeat_loop, name="instance-lock-heartbeat", daemon=True)
+        self._watchdog = threading.Thread(target=self._watchdog_loop, name="instance-lock-watchdog", daemon=True)
         self._thread.start()
+        self._watchdog.start()
 
     def release(self) -> None:
         """Штатное освобождение. Идемпотентно и не бросает исключений: сбой удаления только записывается в журнал."""
         self._stop.set()
-        thread = self._thread
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=self._timing.busy_timeout + 1)
+        for thread in (self._thread, self._watchdog):
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(timeout=self._timing.busy_timeout + 1)
         if not self._acquired:
             return
         self._acquired = False
@@ -383,13 +390,26 @@ class InstanceLock:
 
     def _heartbeat_loop(self) -> None:
         while not self._stop.wait(self._timing.heartbeat_interval):
+            started = time.monotonic()
             outcome = self._beat()
             if outcome is _Beat.OK:
-                self._last_ok = time.monotonic()
+                # Отсчёт — от НАЧАЛА записи, а не от её окончания: претендент считает срок с момента, когда увидел новое значение счётчика,
+                # а это не раньше начала записи. Так владелец никогда не считает пульс более свежим, чем претендент.
+                self._last_ok = started
             elif outcome is _Beat.LOST:
                 self._declare_lost("Запись о владельце базы в файле блокировки заменена или удалена: базу заняла другая копия приложения.")
                 return
-            elif time.monotonic() - self._last_ok >= self._timing.self_fence_after:
+
+    def _watchdog_loop(self) -> None:
+        """Сторож самоотключения — отдельный поток, не зависящий от того, завис ли вызов записи пульса.
+
+        busy_timeout SQLite ограничивает ожидание блокировки, но не зависший ввод-вывод (пропала сетевая папка): вызов в потоке пульса
+        может не вернуться дольше stale_after, и проверять срок после его возврата поздно — претендент уже забрал аренду. Поэтому срок
+        проверяет этот поток. Потеря объявляется не позже self_fence_after + шаг сторожа; это раньше stale_after, пока выполнено условие
+        LockTiming (stale_after - self_fence_after >= heartbeat_interval, а шаг не больше половины интервала пульса)."""
+        step = min(self._timing.heartbeat_interval, self._timing.self_fence_after) / 2
+        while not self._stop.wait(step) and not self.lost:
+            if time.monotonic() - self._last_ok >= self._timing.self_fence_after:
                 self._declare_lost(
                     f"Нет связи с файлом блокировки {self._path} дольше {self._timing.self_fence_after:g} с: "
                     "другая копия могла занять базу."
@@ -400,6 +420,8 @@ class InstanceLock:
         with self._state_lock:
             if self._stop.is_set():
                 return  # идёт штатное завершение
+            if self._lost_reason is not None:
+                return  # потерю уже объявил другой поток (пульс или сторож): обработчик вызывается один раз
             self._lost_reason = reason
             callback = self._on_lost
         logger.critical(reason)
