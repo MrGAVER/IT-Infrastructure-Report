@@ -69,3 +69,9 @@ def test_documentation_says_without_leading_zeros():
         assert "без ведущих нулей" in context, f".env.example: у {name} нет пояснения про ведущие нули"
         assert f"| `{name}` |" in readme
     assert readme.count("без ведущих нулей") >= 2
+
+
+def test_documentation_says_the_dumps_belong_to_root():
+    """Вариант (а) по решению владельца: поведение не меняется, но неожиданность при восстановлении описана (в Docker не проверялось)."""
+    assert "root:root" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "принадлежат root" in (ROOT / ".env.example").read_text(encoding="utf-8")
