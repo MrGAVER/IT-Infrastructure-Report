@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ConsistencyFindingsTable from '../ConsistencyFindingsTable.vue'
 import { approvedFinding, finding } from '../../__tests__/consistencyFixtures'
@@ -87,5 +87,29 @@ describe('ConsistencyFindingsTable', () => {
     expect(filtered.find('td.empty-row').attributes('colspan')).toBe('5')
     await filtered.find('[data-action="reset-filters"]').trigger('click')
     expect(filtered.emitted('reset')).toHaveLength(1)
+  })
+  it('две находки одного правила и объекта (разные отпечатки): нет предупреждения Vue о дублирующемся ключе', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const first = finding({ rule: 'is_crypto_mismatch', entity_id: 'is-1', entity_name: 'ИС', message: 'флаг без средства' })
+    const second = finding({ rule: 'is_crypto_mismatch', entity_id: 'is-1', entity_name: 'ИС', message: 'средство без флага' })
+    expect(first.fingerprint).not.toBe(second.fingerprint)
+
+    const wrapper = mountTable({ items: [first, second] })
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('Duplicate keys')
+    warn.mockRestore()
+  })
+
+  it('когда первая строка уходит из списка (одобрена), вторая сохраняет свой DOM-узел, а не отдаёт его соседу', async () => {
+    const first = finding({ entity_id: 'a', entity_name: 'первая', message: 'первая' })
+    const second = finding({ entity_id: 'a', entity_name: 'вторая', message: 'вторая' })
+    const wrapper = mountTable({ items: [first, second] })
+    const secondRow = wrapper.findAll('tbody tr')[1].element
+
+    await wrapper.setProps({ items: [second] })
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    expect(wrapper.find('tbody tr').element).toBe(secondRow)
   })
 })

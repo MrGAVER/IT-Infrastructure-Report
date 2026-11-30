@@ -4,6 +4,9 @@
 //
 // Токен фиксируется в момент создания формы и дальше меняется только по ответам сервера на собственные запросы формы: если родитель
 // подменит объект записи (скажем, перечитав список после чужой правки), форма не должна «забыть» устаревший снимок и пройти проверку.
+// Токен привязан к ЗАПИСИ (id): форму принято пересоздавать на каждую запись (v-if в родителе), но если её переиспользуют для другой записи,
+// при сохранении этой записи токен берётся из `record()` заново — иначе уйдёт токен прежней записи и придёт ложный STALE_RECORD. Фоновая
+// перезагрузка списка (та же запись, свежий updated_at) токен по-прежнему не меняет — иначе защита была бы обезврежена.
 // Токен обновляется из ответа сервера после каждой удачной записи: форма остаётся открытой, если не удался следующий шаг сохранения
 // (порты, VLAN, ПО), и повторное нажатие «Сохранить» не должно считать конфликтом изменение, сделанное самой этой формой.
 // Вложенные шаги (порты, VLAN, ПО, IP, детали ИС) сами сдвигают версию записи-родителя, а ответ основной записи этого уже не отражает —
@@ -16,6 +19,7 @@ import { useVMsStore } from '../stores/vms'
 import { useStaleRecordConflict } from './useStaleRecordConflict'
 
 interface Timestamped {
+  id?: string
   updated_at?: string | null
 }
 
@@ -31,7 +35,11 @@ export type StaleGuardedResource = keyof typeof RELOAD_LIST
 
 export interface StaleRecordGuardOptions {
   resource: StaleGuardedResource
-  /** Запись, с которой открыта форма (редактирование); нет записи или у неё нет `updated_at` — проверки не будет. Читается один раз, при создании guard. */
+  /**
+   * Запись, с которой открыта форма (редактирование); нет записи или у неё нет `updated_at` — проверки не будет. Guard гарантирует: токен
+   * берётся из неё при создании и ещё раз — только когда сохраняется запись с ДРУГИМ id (форму переиспользовали). Подмена объекта той же
+   * записи (фоновая перезагрузка списка) токен не меняет.
+   */
   record: () => Timestamped | null | undefined
   /** Закрыть форму: вызывается после выбора «Загрузить свежие данные» (список к этому моменту уже обновлён). */
   close: () => void
@@ -41,6 +49,16 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
   const conflict = useStaleRecordConflict()
   // Снимок версии на момент открытия формы (форма монтируется с уже готовой записью: v-if в родителе).
   let token: string | null = options.record()?.updated_at ?? null
+  // Запись, к которой привязан токен; null — форма создаёт новую запись (привязка появится в remember) или у записи нет id.
+  let boundId: string | null = options.record()?.id ?? null
+
+  /** Сохраняется другая запись, чем та, к которой привязан токен: токен прежней записи отправлять нельзя. */
+  function rebindIfOtherRecord(id: string): void {
+    if (boundId === null || id === boundId) return
+    const current = options.record()
+    token = current?.id === id ? (current.updated_at ?? null) : null
+    boundId = id
+  }
 
   async function send<T extends Timestamped>(id: string, payload: Record<string, unknown>, expected: string | null): Promise<T> {
     const saved = expected ? await updateResource<T>(options.resource, id, payload, expected) : await updateResource<T>(options.resource, id, payload)
@@ -71,6 +89,7 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
      * Остальные ошибки (в том числе другие 409) пробрасываются как есть.
      */
     async update<T extends Timestamped>(id: string, payload: Record<string, unknown>): Promise<T | null> {
+      rebindIfOtherRecord(id)
       try {
         return await send<T>(id, payload, token)
       } catch (err) {
@@ -91,6 +110,7 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
     /** Запомнить токен только что созданной записи: повторное сохранение формы после сбоя последующих шагов обновляет её, а не создаёт заново. */
     remember(record: Timestamped) {
       token = record.updated_at ?? null
+      boundId = record.id ?? boundId
     },
     /**
      * Вложенные шаги сохранения (IP, порты, ПО, детали), которые форма выполняет после успешной записи основной записи `id`, друг за другом.

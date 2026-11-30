@@ -62,6 +62,7 @@ from .services.network_access import (
     parse_client_networks,
 )
 from .services.audit_retention import run_scheduled_cleanup_in_own_session
+from .services.consistency.approvals import rekey_legacy_approvals
 from .services.port_sync_store import ensure_default_rules
 from .services.openapi_errors import install_error_formats
 from .services.request_errors import request_validation_handler
@@ -77,6 +78,7 @@ ALLOWED_CLIENT_NETWORKS: list[IPNetwork] = parse_client_networks(ALLOWED_CLIENTS
 async def lifespan(app: FastAPI):
     ensure_data_dirs()  # config при импорте ничего не создаёт: каталог данных и отчётов появляются здесь
     seed_catalogs_on_startup()
+    rekey_approvals_on_startup()
     cleanup_audit_log_on_startup()
     scheduler = (
         BackupScheduler()
@@ -233,6 +235,21 @@ def cleanup_audit_log_on_startup() -> None:
     """Ленивая очистка журнала аудита по сроку хранения при старте: срок задан и прошли сутки с прошлой очистки.
     Ошибки БД не бросает — запуск сервера из-за неё не должен падать (см. services/audit_retention.run_scheduled_cleanup)."""
     run_scheduled_cleanup_in_own_session()
+
+
+def rekey_approvals_on_startup() -> None:
+    """Переносит одобрения проверки данных на новые отпечатки (см. consistency.approvals.rekey_legacy_approvals). Идемпотентно; сбой не
+    должен мешать запуску сервера — одобрения при этом просто остаются под прежними отпечатками и видны как устаревшие."""
+    session = SessionLocal()
+    try:
+        moved = rekey_legacy_approvals(session)
+        if moved:
+            logger.info("Одобрений проверки данных перенесено на новые отпечатки: %d", moved)
+    except Exception:  # noqa: BLE001 — запуск из-за переноса падать не должен
+        session.rollback()
+        logger.exception("Не удалось перенести одобрения проверки данных на новые отпечатки")
+    finally:
+        session.close()
 
 
 def seed_catalogs_on_startup():

@@ -78,8 +78,10 @@ services:
       - |
         set -eu
         umask 077
-        case "$${BACKUP_INTERVAL_SECONDS}" in ''|*[!0-9]*|0) echo "BACKUP_INTERVAL_SECONDS: нужно целое число секунд больше нуля" >&2; exit 64;; esac
-        case "$${BACKUP_KEEP}" in ''|*[!0-9]*|0) echo "BACKUP_KEEP: нужно целое число копий больше нуля" >&2; exit 64;; esac
+        # `0*` отклоняет 0, 00, 08: число с ведущим нулём `$$((… + 1))` читает как восьмеричное (08 → ошибка оболочки, ротация не выполняется),
+        # а 00 прошло бы как «больше нуля» и ротация удалила бы все копии, включая свежую.
+        case "$${BACKUP_INTERVAL_SECONDS}" in ''|*[!0-9]*|0*) echo "BACKUP_INTERVAL_SECONDS: нужно целое число секунд больше нуля, без ведущих нулей" >&2; exit 64;; esac
+        case "$${BACKUP_KEEP}" in ''|*[!0-9]*|0*) echo "BACKUP_KEEP: нужно целое число копий больше нуля, без ведущих нулей" >&2; exit 64;; esac
         trap 'exit 0' TERM INT
         rm -f /backup/*.dump.tmp
         while true; do

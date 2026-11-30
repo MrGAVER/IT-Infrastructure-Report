@@ -22,6 +22,13 @@ def is_blank(value: Any) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
+def missing_fields(candidates: Iterable[tuple[str, str, Any]]) -> tuple[list[str], list[str]]:
+    """Незаполненные поля из набора (код, подпись, значение): (подписи, коды). Подписи — для сообщения и `details`, коды — для
+    `identity`: правка формулировки не должна обнулять одобрения."""
+    blank = [(code, label) for code, label, value in candidates if is_blank(value)]
+    return [label for _, label in blank], [code for code, _ in blank]
+
+
 def chunked(items: Collection[T] | Iterable[T], size: int = CHUNK_SIZE) -> Iterator[list[T]]:
     batch: list[T] = []
     for item in items:

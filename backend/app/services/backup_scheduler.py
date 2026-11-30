@@ -53,9 +53,10 @@ class BackupAttempt:
 def seconds_until_due(db_path: Path, backup_dir: Path, interval_seconds: float, now: float | None = None) -> float:
     """Через сколько секунд нужна плановая копия: 0 — плановых копий нет или последняя старше интервала."""
     latest = latest_auto_backup(db_path, backup_dir)
-    if latest is None:
+    taken_at = auto_backup_time(latest) if latest is not None else None
+    if taken_at is None:
         return 0.0
-    return max(0.0, auto_backup_time(latest) + interval_seconds - (time.time() if now is None else now))
+    return max(0.0, taken_at + interval_seconds - (time.time() if now is None else now))
 
 
 async def run_scheduled_backups(
@@ -64,11 +65,17 @@ async def run_scheduled_backups(
     """Бесконечный цикл плановых копий (см. описание модуля); завершается только отменой задачи. `on_attempt` получает итог каждой
     попытки."""
     interval = interval_hours * 3600
-    delay = await asyncio.to_thread(seconds_until_due, db_path, backup_dir, interval)
 
     def report(attempt: BackupAttempt) -> None:
         if on_attempt is not None:
             on_attempt(attempt)
+
+    try:
+        delay = await asyncio.to_thread(seconds_until_due, db_path, backup_dir, interval)
+    except Exception as exc:  # noqa: BLE001 — каталог копий нечитаем (отключённый диск и т. п.): планировщик обязан жить и повторять
+        logger.exception("Плановые копии: не удалось определить срок следующей копии")
+        report(BackupAttempt(utcnow_naive(), error=f"не удалось определить срок следующей копии: {exc}"))
+        delay = min(interval, RETRY_AFTER_FAILURE_SECONDS)
 
     while True:
         await asyncio.sleep(delay)

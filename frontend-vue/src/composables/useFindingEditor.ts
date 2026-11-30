@@ -5,12 +5,21 @@ import { ref } from 'vue'
 import type { EntityTarget } from '../api/consistency'
 import { isEditableEntity } from '../api/consistency'
 import type { Connection, Container, Device, InformationSystem, VirtualMachine } from '../api/types'
+import { useCatalogsStore } from '../stores/catalogs'
 import { useConnectionsStore } from '../stores/connections'
 import { useContainersStore } from '../stores/containers'
 import { useDevicesStore } from '../stores/devices'
 import { useInformationSystemsStore } from '../stores/informationSystems'
+import { useVLANsStore } from '../stores/vlans'
 import { useVMsStore } from '../stores/vms'
 import { useToast } from './useToast'
+
+/** Что нужно от стора: ensureLoaded() при сбое запроса НЕ бросает исключение (ошибка уходит в `error`, `loaded` остаётся false). */
+interface EnsureStore {
+  loaded: boolean
+  error: string | null
+  ensureLoaded(): Promise<void>
+}
 
 export function useFindingEditor(onSaved: () => Promise<void> | void) {
   const { notify, notifyError } = useToast()
@@ -19,6 +28,8 @@ export function useFindingEditor(onSaved: () => Promise<void> | void) {
   const containers = useContainersStore()
   const systems = useInformationSystemsStore()
   const connections = useConnectionsStore()
+  const catalogs = useCatalogsStore()
+  const vlans = useVLANsStore()
 
   // Открыто не больше одного окна: у каждого типа своя форма, поэтому и ссылка своя.
   const device = ref<Device | null>(null)
@@ -39,6 +50,19 @@ export function useFindingEditor(onSaved: () => Promise<void> | void) {
     return null
   }
 
+  /** Сторы, которые форма объекта читает помимо самой записи: справочники (типы, модели, здания…), VLAN, устройства, ВМ.
+   * В своём разделе их подгружает его onMounted; здесь раздела нет, и без явной загрузки форма открывалась с пустыми списками,
+   * пока их случайно не загрузит другой раздел. Состав повторяет onMounted соответствующих разделов (Devices/VMs/Containers/
+   * InformationSystems/Connections). */
+  function relatedOf(type: string): EnsureStore[] {
+    if (type === 'physical_device') return [catalogs, vlans]
+    if (type === 'virtual_machine') return [catalogs, devices]
+    if (type === 'container') return [catalogs, devices, vms]
+    if (type === 'information_system') return [catalogs, devices, vms, containers]
+    if (type === 'connection') return [catalogs, devices]
+    return []
+  }
+
   function close(): void {
     device.value = vm.value = container.value = system.value = connection.value = null
   }
@@ -48,7 +72,20 @@ export function useFindingEditor(onSaved: () => Promise<void> | void) {
     if (!section || opening.value) return
     opening.value = true
     try {
-      await section.ensureLoaded()
+      // Окно открывается только когда есть и сама запись, и всё, что нужно для заполнения формы.
+      const related = relatedOf(target.type)
+      await Promise.all([section, ...related].map((store) => store.ensureLoaded()))
+      // ensureLoaded() сбой запроса не бросает, а кладёт в `error`: без этой проверки форма открылась бы с пустыми списками без единого
+      // сообщения, а при сбое самого списка пользователь увидел бы «объект не найден» вместо причины.
+      if (!section.loaded && section.error) {
+        notify(`Не удалось загрузить «${target.name}»: ${section.error}`, 'error')
+        return
+      }
+      const brokenRelated = related.find((store) => !store.loaded && store.error)
+      if (brokenRelated) {
+        notify(`Не удалось загрузить данные для формы: ${brokenRelated.error}`, 'error')
+        return
+      }
       const record = (section.all as { id: string }[]).find((item) => item.id === target.id)
       if (!record) {
         // Объект удалили или переименовали после проверки: окно открывать не на чем.

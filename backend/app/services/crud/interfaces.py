@@ -71,10 +71,52 @@ def _apply_port_fields_and_mode(obj: DeviceInterface, item: dict[str, Any], sess
     return vlan_mode, all_vlans
 
 
-def _replace_port_vlans(
-    obj: DeviceInterface, item: dict[str, Any], vlan_mode: str, all_vlans: bool, allowed_vlans: set[str], session: Session
+def _load_port_vlan_links(device_id: str, session: Session) -> dict[str, list[InterfaceVLAN]]:
+    """Текущие VLAN-привязки всех портов устройства одним запросом (иначе N+1 на каждый порт): основа сравнения в _replace_port_vlans."""
+    links: dict[str, list[InterfaceVLAN]] = {}
+    rows = session.scalars(
+        select(InterfaceVLAN)
+        .join(DeviceInterface, DeviceInterface.id == InterfaceVLAN.interface_id)
+        .where(DeviceInterface.physical_device_id == device_id)
+        .order_by(InterfaceVLAN.created_at, InterfaceVLAN.id)
+    )
+    for link in rows:
+        links.setdefault(link.interface_id, []).append(link)
+    return links
+
+
+def _diff_port_vlan_links(
+    obj: DeviceInterface, wanted_vlan_ids: list[str], vlan_mode: str, current_links: list[InterfaceVLAN], session: Session
 ) -> None:
-    """Заменяет VLAN-привязки порта списком из payload (с проверкой допустимости и ограничением access)."""
+    """Приводит привязки порта к списку wanted_vlan_ids средствами ORM: лишние (и дубли пары «порт, VLAN») удаляются,
+    недостающие создаются, у оставшихся выравнивается режим. Всё идёт через ORM, поэтому track_nested_changes видит и удаление,
+    и отсутствие правок: версия устройства двигается только от настоящей правки."""
+    kept: dict[str, InterfaceVLAN] = {}
+    for link in current_links:
+        if link.vlan_id in wanted_vlan_ids and link.vlan_id not in kept:
+            kept[link.vlan_id] = link
+        else:
+            session.delete(link)
+    for vlan_id in wanted_vlan_ids:
+        link = kept.get(vlan_id)
+        if link is None:
+            session.add(InterfaceVLAN(interface_id=obj.id, vlan_id=vlan_id, mode=vlan_mode))
+        elif link.mode != vlan_mode:
+            link.mode = vlan_mode  # реальная правка ORM видит как изменение; присвоение того же значения изменением не считается
+
+
+def _replace_port_vlans(
+    obj: DeviceInterface,
+    item: dict[str, Any],
+    vlan_mode: str,
+    all_vlans: bool,
+    allowed_vlans: set[str],
+    current_links: list[InterfaceVLAN],
+    session: Session,
+) -> None:
+    """Заменяет VLAN-привязки порта списком из payload (с проверкой допустимости и ограничением access).
+
+    current_links — привязки порта до правки (читаются один раз на всё устройство, см. _load_port_vlan_links)."""
     vlan_ids = item.get("vlan_ids") or []
     if not isinstance(vlan_ids, list):
         raise HTTPException(422, "Поле vlan_ids интерфейса должно быть массивом")
@@ -91,9 +133,7 @@ def _replace_port_vlans(
     # vlan_mode, а не obj.vlan_mode — та уже присвоена выше и не меняется дальше по функции.
     if vlan_mode == "access" and len(unique_vlan_ids) > 1:
         raise HTTPException(422, "В режиме access у порта может быть не более одного VLAN")
-    session.execute(delete(InterfaceVLAN).where(InterfaceVLAN.interface_id == obj.id))
-    for vlan_id in unique_vlan_ids:
-        session.add(InterfaceVLAN(interface_id=obj.id, vlan_id=vlan_id, mode=vlan_mode))
+    _diff_port_vlan_links(obj, unique_vlan_ids, vlan_mode, current_links, session)
 
 
 def _sync_port_ips(obj: DeviceInterface, item: dict[str, Any], session: Session) -> None:
@@ -132,16 +172,22 @@ def _sync_port_ips(obj: DeviceInterface, item: dict[str, Any], session: Session)
 
 
 def _sync_single_interface(
-    obj: DeviceInterface, item: dict[str, Any], device: PhysicalDevice, session: Session, allowed_vlans: set[str]
+    obj: DeviceInterface,
+    item: dict[str, Any],
+    device: PhysicalDevice,
+    session: Session,
+    allowed_vlans: set[str],
+    current_vlan_links: list[InterfaceVLAN],
 ) -> None:
     """Применяет данные одного элемента payload['interfaces'] к объекту DeviceInterface:
     простые поля, VLAN-привязки, вложенные IP и открытые порты (шаги — выше).
 
     allowed_vlans приходит готовым от вызывающей стороны: набор допустимых VLAN одинаков для всех
     интерфейсов одного device, поэтому вычисляется один раз в sync_interfaces(), а не запросом на
-    каждый интерфейс здесь (было N+1 при синхронизации устройства с несколькими портами)."""
+    каждый интерфейс здесь (было N+1 при синхронизации устройства с несколькими портами). По той же причине current_vlan_links —
+    привязки именно этого порта из одного запроса на всё устройство."""
     vlan_mode, all_vlans = _apply_port_fields_and_mode(obj, item, session)
-    _replace_port_vlans(obj, item, vlan_mode, all_vlans, allowed_vlans, session)
+    _replace_port_vlans(obj, item, vlan_mode, all_vlans, allowed_vlans, current_vlan_links, session)
     _sync_port_ips(obj, item, session)
     _sync_interface_open_ports(obj, item.get("open_ports") or [], session)
 
@@ -293,6 +339,7 @@ def _apply_interfaces(device: PhysicalDevice, items: list[Any], groups_payload: 
     existing_map = {x.id: x for x in existing}
     incoming_ids: set[str] = set()
     allowed_vlans = _allowed_vlans_for_device(device, session)
+    vlan_links = _load_port_vlan_links(device_id, session)
     # Подключения портов (необязательный ключ connection в элементе interfaces, см.
     # services/interface_connections.py): применяются после записи всех портов — у новых уже есть id.
     connection_requests: list[tuple[DeviceInterface, Any]] = []
@@ -307,7 +354,7 @@ def _apply_interfaces(device: PhysicalDevice, items: list[Any], groups_payload: 
         group_state = _resolve_interface_group(item, group_states) if manage_groups else None
         if manage_groups:
             obj.group_id = group_state.obj.id if group_state else None
-        _sync_single_interface(obj, item, device, session, allowed_vlans)
+        _sync_single_interface(obj, item, device, session, allowed_vlans, vlan_links.get(obj.id, []))
         # Подинтерфейсы порта: ключ subinterfaces — полный список подинтерфейсов этого порта (как ips и
         # open_ports); без ключа (старый клиент, окно без их редактирования) подинтерфейсы не трогаются.
         if "subinterfaces" in item:

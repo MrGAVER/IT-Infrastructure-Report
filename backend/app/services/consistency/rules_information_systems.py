@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...models import InformationSystem, InformationSystemSource, ISProtocol
-from ._support import is_blank
+from ._support import is_blank, missing_fields
 from .engine import RuleSpec, rule
 from .model import Category, Finding, Severity
 
@@ -48,9 +48,16 @@ def check_without_protocols(session: Session, spec: RuleSpec) -> Iterable[Findin
 @rule("is_text_incomplete", "В описании ИС не хватает данных", Severity.WARNING, Category.COMPLETENESS, sheet=1)
 def check_text_incomplete(session: Session, spec: RuleSpec) -> Iterable[Finding]:
     for system in _systems(session):
-        missing = [label for field_name, label in _REQUIRED_TEXT if is_blank(getattr(system, field_name))]
+        missing, codes = missing_fields((field_name, label, getattr(system, field_name)) for field_name, label in _REQUIRED_TEXT)
         if missing:
-            yield spec.finding(ENTITY, system.id, system.name, f"{system.name}: не заполнено — {', '.join(missing)}.", missing=missing)
+            yield spec.finding(
+                ENTITY,
+                system.id,
+                system.name,
+                f"{system.name}: не заполнено — {', '.join(missing)}.",
+                identity={"missing": codes},
+                missing=missing,
+            )
 
 
 @rule(
@@ -58,13 +65,21 @@ def check_text_incomplete(session: Session, spec: RuleSpec) -> Iterable[Finding]
 )
 def check_without_support(session: Session, spec: RuleSpec) -> Iterable[Finding]:
     for system in _systems(session):
-        missing = [
-            label
-            for label, filled in (("организация поддержки", system.support_organization_id), ("способ поддержки", system.support_method_id))
-            if is_blank(filled)
-        ]
+        missing, codes = missing_fields(
+            (
+                ("support_organization", "организация поддержки", system.support_organization_id),
+                ("support_method", "способ поддержки", system.support_method_id),
+            )
+        )
         if missing:
-            yield spec.finding(ENTITY, system.id, system.name, f"{system.name}: не указано — {', '.join(missing)}.", missing=missing)
+            yield spec.finding(
+                ENTITY,
+                system.id,
+                system.name,
+                f"{system.name}: не указано — {', '.join(missing)}.",
+                identity={"missing": codes},
+                missing=missing,
+            )
 
 
 @rule("is_crypto_mismatch", "Признак криптозащиты ИС противоречит выбранному средству", Severity.ERROR, Category.CONSISTENCY, sheet=1)
@@ -73,7 +88,13 @@ def check_crypto_mismatch(session: Session, spec: RuleSpec) -> Iterable[Finding]
     for system in _systems(session):
         has_means = not is_blank(system.crypto_protection_description_id)
         if system.crypto_protection_enabled and not has_means:
-            yield spec.finding(ENTITY, system.id, system.name, f"{system.name}: криптозащита отмечена, но средство защиты не выбрано.")
+            yield spec.finding(
+                ENTITY,
+                system.id,
+                system.name,
+                f"{system.name}: криптозащита отмечена, но средство защиты не выбрано.",
+                identity={"kind": "flag_without_means"},  # два разных дефекта одного объекта не должны делить отпечаток
+            )
         elif has_means and not system.crypto_protection_enabled:
             yield spec.finding(
                 ENTITY,
@@ -81,6 +102,7 @@ def check_crypto_mismatch(session: Session, spec: RuleSpec) -> Iterable[Finding]
                 system.name,
                 f"{system.name}: выбрано средство криптозащиты, но признак применения не отмечен.",
                 severity=Severity.WARNING,
+                identity={"kind": "means_without_flag"},
             )
 
 
@@ -108,5 +130,6 @@ def check_external_without_crypto(session: Session, spec: RuleSpec) -> Iterable[
                 system.id,
                 system.name,
                 f"{system.name}: есть внешнее взаимодействие ({external[system.id]}), но применение криптозащиты не отмечено.",
+                identity={},  # суть — «внешнее взаимодействие без криптозащиты»; число источников — для показа, оно проблему не меняет
                 external_sources=external[system.id],
             )

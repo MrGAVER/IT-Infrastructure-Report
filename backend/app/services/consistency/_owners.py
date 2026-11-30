@@ -55,6 +55,11 @@ def resolve_ip_owners(session: Session, owners: Collection[tuple[str, str]]) -> 
     def device_holder(device_id: str, place: str | None) -> Holder:
         return Holder(stacks.get(device_id, device_id), "physical_device", device_id, labels.get(device_id, device_id), place)
 
+    def _parent_port(parent_id: str) -> tuple[str, str] | None:
+        # Родитель подинтерфейса не найден (в согласованной БД недостижимо — каскад удаления): владелец остаётся «как есть», с id,
+        # а не получает чужой адрес — раньше вместо id устройства подставлялся id подинтерфейса, и ссылка вела на несуществующее устройство.
+        return port_rows.get(parent_id) or parent_ports.get(parent_id)
+
     resolved: dict[tuple[str, str], Holder] = {}
     for owner_type, owner_id in owners:
         if owner_type == OwnerType.PHYSICAL_DEVICE:
@@ -62,10 +67,9 @@ def resolve_ip_owners(session: Session, owners: Collection[tuple[str, str]]) -> 
         elif owner_type == OwnerType.DEVICE_INTERFACE and owner_id in port_rows:
             name, device_id = port_rows[owner_id]
             holder = device_holder(device_id, name)
-        elif owner_type == OwnerType.DEVICE_SUBINTERFACE and owner_id in sub_rows:
+        elif owner_type == OwnerType.DEVICE_SUBINTERFACE and owner_id in sub_rows and _parent_port(sub_rows[owner_id][1]) is not None:
             name, parent_id = sub_rows[owner_id]
-            device_id = (port_rows.get(parent_id) or parent_ports.get(parent_id, ("", owner_id)))[1]
-            holder = device_holder(device_id, name)
+            holder = device_holder(_parent_port(parent_id)[1], name)
         elif owner_type == OwnerType.VIRTUAL_MACHINE:
             holder = Holder(owner_id, "virtual_machine", owner_id, vm_names.get(owner_id, owner_id))
         elif owner_type == OwnerType.INFORMATION_SYSTEM_SOURCE and owner_id in source_names:

@@ -111,6 +111,8 @@ class TestFilterScript:
         [
             "launcher.py",
             "infra_registry.spec",
+            "pyproject.toml",  # настройки ruff и тестов: от них зависит поведение тестов под Windows
+            "pytest.ini",  # filterwarnings = error:… превращает предупреждения в ошибки
             "installer/build_windows.bat",
             "backend/app/main.py",
             "backend/requirements.lock",

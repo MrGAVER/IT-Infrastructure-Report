@@ -20,6 +20,7 @@ INFRA_REGISTRY_SKIP_BACKUP=1 отключает копирование (на с�
 
 from __future__ import annotations
 
+import calendar
 import logging
 import os
 import re
@@ -31,6 +32,8 @@ from contextlib import closing
 from pathlib import Path
 
 from sqlalchemy.engine import make_url
+
+from ..constants import BACKUP_MAX_SECONDS, BACKUP_PAGES_PER_STEP, BACKUP_STEP_SLEEP_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +70,43 @@ def _backup_pattern(db_path: Path) -> re.Pattern[str]:
     return re.compile(rf"^{re.escape(db_path.stem)}\.pre-[0-9a-z]{{1,8}}\.\d{{8}}-\d{{6}}\.bak$")
 
 
+def _backup_temporary_pattern(db_path: Path) -> re.Pattern[str]:
+    """Маска временных файлов копирования перед миграцией: `<имя БД>.pre-<ревизия>.<метка>.bak.tmp`."""
+    return re.compile(rf"^{re.escape(db_path.stem)}\.pre-[0-9a-z]{{1,8}}\.\d{{8}}-\d{{6}}\.bak\.tmp$")
+
+
+class BackupTooSlowError(sqlite3.OperationalError):
+    """Копия не завершилась за отведённое время: источник меняют так активно, что SQLite раз за разом перезапускает копирование."""
+
+
+def _deadline_check(max_seconds: float):
+    """Функция хода копирования для `Connection.backup(progress=…)`: после каждого шага проверяет общий срок. Исключение из неё прерывает
+    копирование и уходит наружу — `backup_scheduled` превращает его в ScheduledBackupError, а временный файл удаляет `finally`."""
+    deadline = time.monotonic() + max_seconds
+
+    def check(status: int, remaining: int, total: int) -> None:
+        if time.monotonic() > deadline:
+            raise BackupTooSlowError(f"база меняется слишком активно: копия не завершена за {max_seconds:g} с")
+
+    return check
+
+
+def _create_private_file(path: Path) -> None:
+    """Создаёт пустой временный файл копии с правами `0600` ДО записи в него данных (SQLite открывает пустой файл как новую базу).
+
+    В копиях — хэши паролей и весь журнал аудита: права, выставленные уже после записи (или унаследованные от umask, как `0644`),
+    оставляли бы окно, когда данные читаемы другим пользователям. Оставшийся от оборванной копии файл с тем же именем заменяется.
+    На Windows режим игнорируется (доступ там задаёт ACL каталога) — это безвредно."""
+    path.unlink(missing_ok=True)
+    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+
+
+def _utc_timestamp() -> str:
+    """Метка плановой копии — UTC: по ней считается срок следующей копии, а местное время неоднозначно (час повторяется при переводе часов
+    осенью) и «плывёт» при смене часового пояса компьютера (ноутбук в командировке)."""
+    return time.strftime(_TIMESTAMP_FORMAT, time.gmtime())
+
+
 def _timestamp() -> str:
     return time.strftime(_TIMESTAMP_FORMAT)
 
@@ -99,9 +139,30 @@ def _remove_old(backups: list[Path], keep: int) -> None:
             logger.warning("Не удалось удалить старую резервную копию %s: %s", stale, exc)
 
 
+def _remove_stale_temporaries(directory: Path, pattern: re.Pattern[str]) -> None:
+    """Удаляет недописанные временные файлы копирования по маске, старше _STALE_TEMPORARY_SECONDS (процесс убили посреди копирования).
+    Свежий временный файл может быть чужой работающей копией — его не трогаем. Сбой с одним файлом не прерывает очистку остальных."""
+    for temporary in directory.iterdir():
+        if not pattern.match(temporary.name):
+            continue
+        try:
+            if time.time() - temporary.stat().st_mtime > _STALE_TEMPORARY_SECONDS:
+                temporary.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Не удалось удалить брошенный временный файл копии %s: %s", temporary, exc)
+
+
 def _rotate_backups(db_path: Path, keep: int = BACKUPS_TO_KEEP) -> None:
-    """Оставляет `keep` самых новых копий этой БД (по метке времени в имени), остальные удаляет; только файлы по маске."""
-    _remove_old(_matching_backups(db_path.parent, _backup_pattern(db_path)), keep)
+    """Оставляет `keep` самых новых копий этой БД (по метке времени в имени), остальные удаляет; только файлы по маске. Заодно убирает давно
+    брошенные временные файлы `.bak.tmp` (обрыв процесса посреди копирования; раньше их не чистил никто).
+
+    Копия к этому моменту уже создана, поэтому сбой очистки (каталог нечитаем, файл занят) — предупреждение в журнале,
+    а не ошибка копирования."""
+    try:
+        _remove_old(_matching_backups(db_path.parent, _backup_pattern(db_path)), keep)
+        _remove_stale_temporaries(db_path.parent, _backup_temporary_pattern(db_path))
+    except OSError:
+        logger.warning("Копия создана, но старые копии убрать не удалось (каталог %s)", db_path.parent, exc_info=True)
 
 
 def backup_before_migration(db_path: Path, cfg) -> Path | None:
@@ -131,6 +192,7 @@ def backup_before_migration(db_path: Path, cfg) -> Path | None:
             has_data, current = _database_state(source)
             if not has_data or current == heads:
                 return None
+            _create_private_file(temporary)
             with closing(sqlite3.connect(temporary)) as destination:
                 source.backup(destination)
         os.replace(temporary, target)
@@ -149,25 +211,32 @@ def _auto_backup_pattern(db_path: Path) -> re.Pattern[str]:
     return re.compile(rf"^{re.escape(db_path.stem)}\.auto\.\d{{8}}-\d{{6}}\.bak$")
 
 
+def auto_backup_time(backup: Path) -> float | None:
+    """Время создания плановой копии (секунды с эпохи) — по метке в имени: время изменения файла несёт состояние БД, а не момент копирования
+    (см. backup_scheduled). None — имя подходит под маску («8 цифр, дефис, 6 цифр»), но датой не является (`99999999-999999`):
+    это посторонний файл, а не плановая копия."""
+    try:
+        return calendar.timegm(time.strptime(backup.name.split(".")[-2], _TIMESTAMP_FORMAT))  # метка — UTC, без неоднозначности
+    except (ValueError, OverflowError):
+        return None
+
+
+def _auto_backups(db_path: Path, backup_dir: Path) -> list[Path]:
+    """Плановые копии этой БД от новых к старым: файлы по маске, метка которых — настоящая дата. Посторонний файл с похожим именем не копия:
+    он не считается последней копией и не вытесняет настоящие при ротации (и ротация его не удаляет)."""
+    return [b for b in _matching_backups(backup_dir, _auto_backup_pattern(db_path)) if auto_backup_time(b) is not None]
+
+
 def latest_auto_backup(db_path: Path, backup_dir: Path) -> Path | None:
     """Самая новая плановая копия этой БД в каталоге или None."""
-    backups = _matching_backups(backup_dir, _auto_backup_pattern(db_path))
+    backups = _auto_backups(db_path, backup_dir)
     return backups[0] if backups else None
-
-
-def auto_backup_time(backup: Path) -> float:
-    """Время создания плановой копии (секунды с эпохи) — по метке в имени: время изменения файла несёт состояние БД, а не момент копирования
-    (см. backup_scheduled)."""
-    return time.mktime(time.strptime(backup.name.split(".")[-2], _TIMESTAMP_FORMAT))
 
 
 def _rotate_auto_backups(db_path: Path, backup_dir: Path, keep: int) -> None:
     """Оставляет `keep` самых новых плановых копий; удаляет только файлы по маске и давно брошенные временные файлы копирования."""
-    _remove_old(_matching_backups(backup_dir, _auto_backup_pattern(db_path)), keep)
-    leftovers = re.compile(rf"^{re.escape(db_path.stem)}\.auto\.\d{{8}}-\d{{6}}\.bak\.tmp$")
-    for temporary in backup_dir.iterdir():
-        if leftovers.match(temporary.name) and time.time() - temporary.stat().st_mtime > _STALE_TEMPORARY_SECONDS:
-            temporary.unlink(missing_ok=True)
+    _remove_old(_auto_backups(db_path, backup_dir), keep)
+    _remove_stale_temporaries(backup_dir, re.compile(rf"^{re.escape(db_path.stem)}\.auto\.\d{{8}}-\d{{6}}\.bak\.tmp$"))
 
 
 def backup_scheduled(db_path: Path, backup_dir: Path, keep: int = AUTO_BACKUPS_TO_KEEP) -> Path | None:
@@ -198,20 +267,30 @@ def backup_scheduled(db_path: Path, backup_dir: Path, keep: int = AUTO_BACKUPS_T
             latest = latest_auto_backup(db_path, backup_dir)
             if latest is not None and latest.stat().st_mtime_ns >= database_mtime_ns:
                 return None
-            target = backup_dir / f"{db_path.stem}.auto.{_timestamp()}.bak"
+            target = backup_dir / f"{db_path.stem}.auto.{_utc_timestamp()}.bak"
             temporary = target.with_name(target.name + ".tmp")
             try:
+                _create_private_file(temporary)
                 with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(temporary)) as destination:
-                    source.backup(destination)
+                    source.backup(
+                        destination,
+                        pages=BACKUP_PAGES_PER_STEP,
+                        sleep=BACKUP_STEP_SLEEP_SECONDS,
+                        progress=_deadline_check(BACKUP_MAX_SECONDS),
+                    )
                     verdict = destination.execute("PRAGMA quick_check").fetchone()
                     if verdict is None or verdict[0] != "ok":
                         raise sqlite3.DatabaseError(f"копия не прошла PRAGMA quick_check: {verdict[0] if verdict else 'нет ответа'}")
-                os.chmod(temporary, 0o600)
                 os.utime(temporary, ns=(database_mtime_ns, database_mtime_ns))
                 os.replace(temporary, target)
             finally:
                 temporary.unlink(missing_ok=True)
-            _rotate_auto_backups(db_path, backup_dir, keep)
+            try:
+                _rotate_auto_backups(db_path, backup_dir, keep)
+            except OSError:
+                # Копия создана и проверена: сбой очистки старых (занят антивирусом, исчез между iterdir и stat) — предупреждение,
+                # а не «копия не создана».
+                logger.warning("Плановая копия создана, но старые копии убрать не удалось (каталог %s)", backup_dir, exc_info=True)
     except (OSError, sqlite3.Error) as exc:
         raise ScheduledBackupError(f"не удалось создать плановую копию базы {db_path} в {backup_dir}: {exc}") from exc
     return target

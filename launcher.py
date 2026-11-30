@@ -4,6 +4,7 @@ import argparse
 import logging
 import multiprocessing
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -16,6 +17,12 @@ from typing import NoReturn
 logger = logging.getLogger(__name__)
 
 DB_FILENAME = "infra_registry.db"
+# Через столько секунд после запроса остановки сервер завершается принудительно, если не успел остановиться сам (потеря блокировки базы).
+# Срок подобран по запасу замка: владелец объявляет потерю не позже self_fence_after + шаг сторожа (20 + 2,5 с), а претендент вправе забрать
+# аренду не раньше stale_after (30 с). Принудительный выход должен случиться раньше этого момента, иначе две копии какое-то время пишут в одну базу;
+# 5 с — с запасом (22,5 + 5 < 30), а штатной остановке сервера хватает: запросы короткие. Проверяется тестом test_review_c_lock_regressions.py.
+LOCK_LOST_FORCE_EXIT_SECONDS = 5.0
+EXIT_CODE_LOCK_LOST = 3
 
 
 def bundle_dir() -> Path:
@@ -101,6 +108,103 @@ def migrate_or_fail() -> None:
         fail(exc.describe(SKIP_BACKUP_ENV))
 
 
+_LOCK_FILE_UNREACHABLE_MARKERS = ("unable to open", "readonly", "read-only", "permission", "disk i/o")
+
+
+def lock_error_advice(exc: Exception, lock_path: Path, skip_env: str) -> str:
+    """Что делать при сбое работы с файлом блокировки — по причине (`exc.__cause__`), а не один совет на все случаи.
+
+    Сначала совет, который лечит именно эту причину: при проблеме с правами удалять файл блокировки бесполезно. Совет отключить проверку
+    всегда идёт после него и с оговоркой о риске: две копии на одной базе могут испортить данные."""
+    cause = exc.__cause__
+    reason = str(cause).lower() if isinstance(cause, sqlite3.Error) else ""
+    if any(marker in reason for marker in _LOCK_FILE_UNREACHABLE_MARKERS):
+        primary = f"Проверьте права на каталог данных ({lock_path.parent}) и доступность сетевой папки, в которой лежит файл блокировки."
+    elif "locked" in reason:
+        primary = "Файл блокировки занят другой программой или сетевая папка отвечает слишком медленно. Повторите запуск через минуту."
+    else:
+        primary = f"Если других копий программы нет, закройте её на всех компьютерах и удалите файл {lock_path}."
+    return (
+        f"{primary} Если это не помогло, проверку можно отключить, но это опасно — две копии на одной базе могут испортить данные: "
+        f"переменная окружения {skip_env}=1."
+    )
+
+
+def acquire_instance_lock(db_path: Path, port: int):
+    """Берёт «аренду» базы: на одной базе SQLite работает только одна копия приложения — на этом и на других компьютерах.
+
+    Вызывается ДО миграций: вторая копия не должна ни делать резервную копию, ни обновлять базу, которую уже использует первая.
+    Возвращает ``InstanceLock`` (его нужно освободить в ``finally``) или ``None``, если проверка отключена переменной окружения.
+    Занятая база и неисправный файл блокировки — ``fail()`` с понятным текстом, а не трассировка.
+    """
+    from app.services.instance_lock import (
+        SKIP_LOCK_ENV,
+        InstanceAlreadyRunning,
+        InstanceLock,
+        InstanceLockError,
+        LockTiming,
+        lock_path_for,
+        lock_skipped_by_environment,
+    )
+
+    if lock_skipped_by_environment():
+        print(f"ВНИМАНИЕ: проверка второй копии отключена ({SKIP_LOCK_ENV}=1). Две копии на одной базе могут испортить данные.")
+        return None
+    lock = InstanceLock(lock_path_for(db_path), port=port, progress=print)
+    try:
+        lock.acquire()
+    except InstanceAlreadyRunning as exc:
+        fail(
+            f"{exc}\nНа одной базе может работать только одна копия: закройте её или откройте программу в ней "
+            f"(с других компьютеров — по адресу этого компьютера и порту, если в infra_registry.toml разрешён доступ по сети).\n"
+            f"Если копия была закрыта аварийно, запустите программу снова: база освободится сама не позже чем через "
+            f"{LockTiming().stale_after:g} с."
+        )
+    except InstanceLockError as exc:
+        fail(f"{exc}\n{lock_error_advice(exc, lock.path, SKIP_LOCK_ENV)}")
+    return lock
+
+
+def stop_after_lock_loss(
+    server,
+    reason: str,
+    *,
+    force_exit_after: float = LOCK_LOST_FORCE_EXIT_SECONDS,
+    exit_func=os._exit,
+) -> threading.Timer:
+    """Блокировка базы потеряна (её заняла другая копия или пропала сетевая папка): запись в базу нужно прекратить.
+
+    Просит сервер остановиться штатно; если за ``force_exit_after`` секунд он не остановился (например, держат соединения), процесс
+    завершается принудительно — продолжать писать в базу рядом с другой копией хуже, чем оборвать запросы.
+    Возвращает взведённый таймер принудительного выхода: после штатной остановки его нужно отменить (см. ``serve``), иначе он завершит
+    процесс посреди сообщения об ошибке, которое пользователь ещё читает.
+    """
+    logger.critical("%s Сервер останавливается.", reason)
+    server.should_exit = True
+    watchdog = threading.Timer(force_exit_after, exit_func, args=(EXIT_CODE_LOCK_LOST,))
+    watchdog.daemon = True
+    watchdog.start()
+    return watchdog
+
+
+def serve(app, settings, port: int, instance_lock) -> None:
+    """Запускает uvicorn и связывает потерю блокировки базы с остановкой сервера; после остановки по этой причине — ошибка запуска."""
+    import uvicorn
+
+    server = uvicorn.Server(uvicorn.Config(app, host=settings.listen_host, port=port, log_level="info"))
+    force_exit_timers: list[threading.Timer] = []
+    if instance_lock is not None:
+        instance_lock.set_on_lost(lambda reason: force_exit_timers.append(stop_after_lock_loss(server, reason)))
+    server.run()
+    for timer in force_exit_timers:
+        timer.cancel()  # сервер остановился штатно: принудительный выход не нужен и не должен оборвать окно с сообщением об ошибке
+    if instance_lock is not None and instance_lock.lost:
+        fail(
+            f"{instance_lock.lost_reason}\nРабота остановлена, чтобы не повредить данные. Запустите программу заново.",
+            code=EXIT_CODE_LOCK_LOST,  # тот же код, что и у принудительного выхода: по коду выхода видно причину остановки
+        )
+
+
 def open_browser_when_ready(port: int):
     url = f"http://127.0.0.1:{port}/"
     deadline = time.time() + 30
@@ -161,12 +265,14 @@ def configure_stdio() -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
-def fail(message: str) -> NoReturn:
-    """Ошибка запуска: в EXE окно консоли закрывается вместе с процессом, поэтому ждём Enter, чтобы текст прочитали."""
+def fail(message: str, code: int = 2) -> NoReturn:
+    """Ошибка запуска: в EXE окно консоли закрывается вместе с процессом, поэтому ждём Enter, чтобы текст прочитали.
+
+    Код выхода по умолчанию 2 (ошибка запуска); потеря блокировки базы выходит с EXIT_CODE_LOCK_LOST."""
     print(f"\nОШИБКА: {message}", file=sys.stderr)
     if getattr(sys, "frozen", False) and sys.stdin is not None and sys.stdin.isatty():
         input("\nНажмите Enter, чтобы закрыть окно...")
-    sys.exit(2)
+    sys.exit(code)
 
 
 def prepare_environment(settings, root: Path) -> None:
@@ -226,19 +332,24 @@ def main():
     port = args.port if args.port is not None else settings.port
 
     prepare_environment(settings, root)
-    migrate_or_fail()
+    # Блокировка базы — до миграций: вторая копия не должна обновлять базу, которую уже использует первая.
+    instance_lock = acquire_instance_lock(data_dir() / DB_FILENAME, port)
+    try:
+        migrate_or_fail()
 
-    import uvicorn
-    from app.main import app
+        from app.main import app
 
-    if settings.network_access:
-        print(f"Доступ по сети разрешён для: {', '.join(settings.allowed_clients)} (порт {port}). Файл настроек: {settings_path}")
-    else:
-        print(f"Доступ только с этого компьютера. Как открыть доступ другим компьютерам — в файле {settings_path}")
+        if settings.network_access:
+            print(f"Доступ по сети разрешён для: {', '.join(settings.allowed_clients)} (порт {port}). Файл настроек: {settings_path}")
+        else:
+            print(f"Доступ только с этого компьютера. Как открыть доступ другим компьютерам — в файле {settings_path}")
 
-    if settings.open_browser and not args.no_browser:
-        threading.Thread(target=lambda: open_browser_when_ready(port), daemon=True).start()
-    uvicorn.run(app, host=settings.listen_host, port=port, log_level="info")
+        if settings.open_browser and not args.no_browser:
+            threading.Thread(target=lambda: open_browser_when_ready(port), daemon=True).start()
+        serve(app, settings, port, instance_lock)
+    finally:
+        if instance_lock is not None:
+            instance_lock.release()
 
 
 if __name__ == "__main__":

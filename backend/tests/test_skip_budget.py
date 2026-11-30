@@ -12,6 +12,7 @@ INFRA_REGISTRY_MAX_UNEXPECTED_SKIPS сверх бюджета роняет пр�
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -142,9 +143,19 @@ CI_FILE = TESTS_DIR.parents[1] / ".github" / "workflows" / "ci.yml"
 CI_BUDGET = 2  # PyInstaller нет в requirements-dev.lock + дымовой тест LibreOffice, если на раннере нет soffice; рост — только осознанно
 
 
+# Слово «pytest» как вызов, а не как имя файла настроек: фильтр Windows-заданий перечисляет `pytest.ini`
+# среди файлов, правка которых включает проверки.
+_PYTEST_INVOCATION = re.compile(r"\bpytest\b(?!\.ini)")
+
+
 def _ci_pytest_steps() -> list[tuple[str, dict]]:
     workflow = yaml.safe_load(CI_FILE.read_text(encoding="utf-8"))
-    return [(job, step) for job, body in workflow["jobs"].items() for step in body.get("steps", []) if "pytest" in str(step.get("run", ""))]
+    return [
+        (job, step)
+        for job, body in workflow["jobs"].items()
+        for step in body.get("steps", [])
+        if _PYTEST_INVOCATION.search(str(step.get("run", "")))
+    ]
 
 
 def _pytest_commands(step: dict) -> list[str]:

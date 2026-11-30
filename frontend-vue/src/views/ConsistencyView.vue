@@ -94,6 +94,10 @@ const lastShown = computed(() => (state.page.value - 1) * state.pageSize.value +
       <StatCard :value="state.counts.value.info" label="Сведения" />
       <StatCard :value="state.counts.value.approved" label="Одобрено" />
     </div>
+    <!-- При усечении счётчики считаются по загруженной части: без подписи они выглядели бы как итог по всему реестру. -->
+    <p v-if="report?.truncated" class="counts-note" data-testid="counts-note">
+      Счётчики — по загруженным {{ report.findings.length }} из {{ report.total }} находок.
+    </p>
 
     <!-- Устаревшие одобрения ничего не скрывают, но подействовали бы снова, если такая же проблема появится вновь: пишущему предлагаем их убрать. -->
     <div v-if="auth.canWrite && stale > 0" class="stale-notice" role="status">
@@ -214,6 +218,12 @@ const lastShown = computed(() => (state.page.value - 1) * state.pageSize.value +
 </template>
 
 <style scoped>
+.counts-note {
+  margin: 0 0 12px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
 .stat-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

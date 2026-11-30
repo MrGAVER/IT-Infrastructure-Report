@@ -31,6 +31,12 @@ SEVERITY_ORDER = {Severity.ERROR: 0, Severity.WARNING: 1, Severity.INFO: 2}
 SHEETS = (1, 2, 3, 4)
 
 
+def ref(entity_type: str, entity_id: str | None) -> dict[str, str | None]:
+    """Ссылка на объект реестра для `Finding.identity`: `_identity` сводит такой словарь к паре (тип, id), так что переименование объекта
+    отпечаток не меняет."""
+    return {"entity_type": entity_type, "entity_id": entity_id}
+
+
 def _identity(value: Any) -> Any:
     """Часть `details`, определяющая, ТА ЖЕ это проблема или уже другая: объекты сводятся к паре (тип, id) — переименование
     устройства или порта проблему не меняет, а появление ещё одного владельца адреса — меняет; списки сравниваются как наборы."""
@@ -56,14 +62,28 @@ class Finding:
     message: str
     sheet: int | None = None
     details: dict[str, Any] = field(default_factory=dict)
+    # Суть дефекта для отпечатка: только машинные коды и ссылки на объекты (`ref`), без строк для показа и счётчиков. None — суть берётся из
+    # `details`, как раньше. Нужно, когда в `details` попадает отображаемый текст (названия зданий, русские подписи полей) или число,
+    # изменение которых проблему не меняет. На JSON ответа API не влияет.
+    identity: dict[str, Any] | None = None
+
+    def _fingerprint_of(self, essence: Any) -> str:
+        basis = [self.rule, self.entity_type, self.entity_id, _identity(essence)]
+        return hashlib.sha256(json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     @property
     def fingerprint(self) -> str:
         """Отпечаток состояния проблемы (sha256, 64 hex-символа): правило, объект и суть дефекта. Одобрение привязано к нему, поэтому
         теряет силу, когда проблема меняется (другой набор владельцев адреса, другое недостающее поле), и не зависит от текста
-        сообщения — формулировку можно править без потери одобрений."""
-        basis = [self.rule, self.entity_type, self.entity_id, _identity(self.details)]
-        return hashlib.sha256(json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        сообщения и названий объектов — формулировку можно править, а здание переименовывать без потери одобрений. Суть — `identity`
+        (а если он не задан, `details`)."""
+        return self._fingerprint_of(self.identity if self.identity is not None else self.details)
+
+    @property
+    def legacy_fingerprint(self) -> str:
+        """Отпечаток по прежней формуле (суть — всегда `details`, включая показанный текст и счётчики): по нему узнаются одобрения, выданные
+        до введения `identity` (см. approvals.rekey_legacy_approvals). У находки без `identity` совпадает с `fingerprint`."""
+        return self._fingerprint_of(self.details)
 
     def to_dict(self) -> dict[str, Any]:
         return {

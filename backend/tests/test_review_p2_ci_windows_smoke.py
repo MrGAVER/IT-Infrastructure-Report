@@ -17,7 +17,18 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
-PLATFORM_TESTS = ("test_launcher_backup.py", "test_pyinstaller_spec.py", "test_build_windows_bat.py")
+PLATFORM_TESTS = (
+    "test_launcher_backup.py",
+    "test_pyinstaller_spec.py",
+    "test_build_windows_bat.py",
+    # Самый платформозависимый код: плановая копия (os.replace, os.utime, блокировки файлов)
+    # и замок базы (OpenProcess, файл на общей папке).
+    "test_review_p3_scheduled_backup.py",
+    "test_review_b_backup_regressions.py",
+    "test_instance_lock.py",
+    "test_launcher_instance_lock.py",
+    "test_review_c_lock_regressions.py",
+)
 
 
 @pytest.fixture(scope="module")
