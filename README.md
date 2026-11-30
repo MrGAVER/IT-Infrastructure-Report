@@ -1333,7 +1333,7 @@ GHSA-fc5q-39xc-vjpf, действовавшее с 2.160.0, снято: advisory
   ```
   `pytest` из корня репозитория запускает оба слоя сразу (см. `pytest.ini`); `unittest discover`
   видит только первый (тесты `test_api.py` написаны в стиле pytest-фикстур, а не `unittest.TestCase`).
-- **Скорость прогона backend** (~4 900 тестов): `pytest -n auto -m "not slow"` раскладывает их по ядрам (`pytest-xdist` из dev-зависимостей;
+- **Скорость прогона backend** (~5 500 тестов): `pytest -n auto -m "not slow"` раскладывает их по ядрам (`pytest-xdist` из dev-зависимостей;
   на SQLite тесты независимы), а пять тестов на время (метка `slow`: `test_report_layout_performance.py` и `test_vsdx_export_performance.py`) идут отдельно: `pytest -m slow` —
   рядом с другим процессом они выходят за лимит; так же сделан шаг в CI. Без `-n` для отладки (`--pdb`, `-s`) и на PostgreSQL (`INFRA_REGISTRY_TEST_DATABASE_URL`):
   там одна общая база, и параллельные процессы мешали бы друг другу. Внутри `conftest.py` три ускорения: схема SQLite из
@@ -1341,11 +1341,11 @@ GHSA-fc5q-39xc-vjpf, действовавшее с 2.160.0, снято: advisory
   запоминается на процесс (отключить: `INFRA_REGISTRY_TEST_NO_UPGRADE_CACHE=1`); PBKDF2 в тестах идёт на 1 000 итераций
   (тест, которому нужно боевое число, помечается `@pytest.mark.real_password_hashing`).
 - **Покрытие backend**: `pytest --cov` (настройки — `[tool.coverage]` в `pyproject.toml`, считаются и ветви; нужен
-  `pytest-cov` из dev-зависимостей). Построчный отчёт: `coverage report` (или `coverage html`). На 2.160.0 (SQLite, без тестов с меткой `slow`; 4 703 теста) покрытие `backend/app` — 97,61 % (на 2.159.0
-  было 97,68 %), порог в `pyproject.toml` (`fail_under`) — 92 %; CI запускает тесты с `--cov`, печатает сводку в Summary job-а и
-  падает, если покрытие ниже порога. Самые слабые места: `api/report_builder.py` (82 %), `db.py` (86 %), `api/listings.py`,
-  `services/crud/vlan_domains.py` и `services/crud/information_system.py` (89–90 %).
-- **Тесты frontend-vue** (`frontend-vue/src/**/__tests__/*.spec.ts`, 289 файлов, 4 178 тестов) — Vitest +
+  `pytest-cov` из dev-зависимостей). Построчный отчёт: `coverage report` (или `coverage html`). На 2.161.0 (SQLite, 5 460 тестов вместе с меткой `slow`, 93 пропущено) покрытие `backend/app` — 97,14 % (на 2.160.0
+  было 97,61 %), порог в `pyproject.toml` (`fail_under`) — 92 %; CI запускает тесты с `--cov`, печатает сводку в Summary job-а и
+  падает, если покрытие ниже порога. Самые слабые места: `services/db_backup.py` (81 %: командная строка для Docker, на SQLite-тестах не
+  выполняется целиком), `api/report_builder.py` (81 %), `services/crud/information_system.py` (86 %), `db.py` (88 %).
+- **Тесты frontend-vue** (`frontend-vue/src/**/__tests__/*.spec.ts`, 301 файл, 4 461 тест) — Vitest +
   `@vue/test-utils` на `jsdom` (см. `vitest.config.ts`): сторы Pinia (catalogs, devices, auth,
   connections, vlans и т. д.), утилиты (`utils/gridCoverage.ts`, `utils/reportEntityPaths.ts` и
   др.) и компоненты, включая модалки, рендерящиеся через `Teleport`. Не e2e — без реального
@@ -1360,6 +1360,14 @@ GHSA-fc5q-39xc-vjpf, действовавшее с 2.160.0, снято: advisory
   то, чего не видит jsdom, — раскладка на телефоне, контраст текста (axe-core), фокус и Tab в окнах, живые области уведомлений,
   подсказка прокрутки таблиц, ортогональные рёбра диаграммы, конфликт при одновременной правке записи в двух вкладках. Состав и переменные окружения — в
   [`frontend-vue/README.md`](frontend-vue/README.md#e2e-проверки-интерфейса-playwright).
+
+- **Задания CI** (`.github/workflows/ci.yml`): `test` (линтеры, аудит зависимостей, backend с покрытием, frontend: типы, сборка, vitest; сборка и smoke-запуск
+  Docker-образа), `e2e` (Playwright), `compose-postgres` (приложение и PostgreSQL через `docker compose`), `test-postgres` и `test-postgres-migrations`
+  (backend на PostgreSQL 16: схема из моделей и из миграций), `changes` (решает, нужны ли Windows-задания: на PR — только если правились `launcher.py`,
+  `infra_registry.spec`, `pyproject.toml`, `pytest.ini`, `installer/`, `backend/`, `frontend-vue/` или сам `ci.yml`; push, расписание и ручной запуск проверяют
+  Windows всегда), `windows-smoke` (windows-latest: платформозависимые тесты — резервные копии, замок базы, спецификация PyInstaller, сборка `.bat` — и запуск
+  `launcher.py` с проверкой `/api/v1/health`) и `build-windows` (сборка EXE, проверка уязвимостей, smoke-запуск готового EXE; ещё и раз в неделю по расписанию).
+  Остальные задания по расписанию пропускаются.
 
 Дополнительно при каждом изменении проверяются:
 

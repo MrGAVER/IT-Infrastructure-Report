@@ -6479,7 +6479,26 @@ GHSA-fc5q-39xc-vjpf, до 2026-12-31).
 
 #### Выпуск 2.161.0: номер версии, README и итоговые прогоны
 
-@@RELEASE_BLOCK@@
+Что сделано при выпуске. Ветка `review/fix-integration-2026-11-28` влита в `main` merge-коммитом (не squash и не rebase — хэши в `.git-blame-ignore-revs`
+остаются в истории); вместе с ней вошла интеграционная ветка `integration/single-instance-lock-and-ui-fixes-2026-11-28` (`feature/single-instance-lock`,
+`fix/device-interface-expand-width`, `fix/finding-editor-preload-data`). `APP_VERSION` 2.160.0 → 2.161.0 (`backend/app/config.py`; других мест с номером версии нет,
+кроме README). Записи «Не выпущено» собраны в этот выпуск, у них прежний текст; их внутренние заголовки понижены на уровень. README: миграции и порядок
+обновления, раздел «Отпечаток проблемы» и перенос одобрений, структура проекта, таблица пакета `crud`, раздел «Тестирование» (числа, покрытие, задания CI),
+запись о версии. Миграций и моделей выпуск сам не добавлял — три новые ревизии пришли с ветками (см. выше).
+
+**Проверка** (SQLite, Python 3.12, Node 22; дерево `main` после слияния и подъёма версии). Backend: `pytest -m "not slow"` — 5455 passed, 92 skipped (прогон частями
+по файлам с накоплением покрытия: одним процессом на одном ядре он занимает около 12 минут); `pytest -m slow` — 5 passed, 1 skipped (все 5 замеров времени
+в изоляции проходят; при общем прогоне `test_vsdx_export_performance.py` бывает нестабилен, к выпуску это не относится). Покрытие `backend/app` — 97,14 %
+(на 2.160.0 было 97,61 %; порог 92 %); самые слабые файлы: `services/db_backup.py` (81,3 % — командная строка для Docker), `api/report_builder.py` (81,4 %),
+`services/crud/information_system.py` (86,1 %), `db.py` (88,1 %). `ruff check .`, `ruff format --check backend launcher.py`, `bandit -r backend/app -ll`,
+`py_compile` и `pip-audit -r backend/requirements.lock --require-hashes` чисты. Alembic: `upgrade head` с нуля — одна голова `c9e4a71b3d58`, `alembic check` без
+расхождений, `downgrade d6c1a8f3e594` и обратный `upgrade head` проходят. Frontend: `vitest run` — 301 файл, 4461 тест passed; `vue-tsc -b`, `prettier --check .`,
+`eslint .`, `vite build` чисты; `npm audit --omit=dev` — 0 уязвимостей.
+
+**Что не проверено.** Оба Windows-задания и задание `changes` на раннере GitHub (локально — только их статические тесты), `OpenProcess` и платформенное поведение
+файлов на живой Windows; сборка Docker-образа, `docker-entrypoint.sh`, `db-backup` и `db-backup-scheduled` в контейнере (проверки параметров compose выполнены
+обычной `sh`, а не BusyBox ash образа `postgres:16-alpine`); PostgreSQL-задания CI (локально — подмножество тестов); Playwright e2e на финальном дереве
+(183 passed были на дереве слияния пакетов, до проверки данных и ревью интеграционной ветки); живая работа замка базы и плановых копий на сетевой папке SMB/NFS.
 
 #### исправления по ревью интеграционной ветки (защита от второй копии, плановые копии, проверка данных)
 
