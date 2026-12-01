@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import subprocess
 import sys
 import textwrap
@@ -222,6 +223,11 @@ class TestMain:
             """
         )
         env = {"PATH": "", "INFRA_REGISTRY_DATA_DIR": str(data_dir), "PYTHONIOENCODING": "utf-8"}
+        if os.name == "nt":
+            # Без SYSTEMROOT Windows не инициализирует Winsock: импорт asyncio в подпроцессе падает
+            # с WinError 10106 («поставщик службы не загружен»).
+            system_root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+            env.update({"SYSTEMROOT": system_root, "PATH": os.path.join(system_root, "System32")})
         try:
             result = subprocess.run(
                 [sys.executable, "-c", program], env=env, capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=tmp_path
