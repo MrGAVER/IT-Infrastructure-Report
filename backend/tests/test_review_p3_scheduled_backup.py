@@ -134,7 +134,7 @@ class TestBackupScheduled:
 
     def test_unwritable_target_is_reported_with_the_path(self, database, tmp_path):
         not_a_directory = tmp_path / "occupied"
-        not_a_directory.write_text("файл на месте каталога")
+        not_a_directory.write_text("файл на месте каталога", encoding="utf-8")  # без encoding на Windows — cp1252 и UnicodeEncodeError
 
         with pytest.raises(ScheduledBackupError, match="occupied"):
             backup_scheduled(database, not_a_directory)
