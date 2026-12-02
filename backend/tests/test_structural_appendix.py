@@ -21,6 +21,7 @@ POST /api/v1/reports/structural-appendix).
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from io import BytesIO
 from itertools import count
 from pathlib import Path
 
@@ -38,6 +39,7 @@ from app.models import (
     DeviceModel,
     DeviceStack,
     DeviceStackMember,
+    DeviceSubinterface,
     DeviceType,
     IPAddress,
     Manufacturer,
@@ -460,6 +462,112 @@ class TestRules:
         assert table_rows(doc.tables[2])[2][:3] == ["HP DL", "SN1", "srv-1"]
 
 
+class TestReverseLinks:
+    """Режим «с обратными подключениями» (include_reverse_links): как в Excel-отчёте, каждая линия показана и от первого конца,
+    и от второго; назначение обратной строки — роли только её собственного (левого) порта."""
+
+    @staticmethod
+    def _rows(session, **kwargs):
+        return [(link.left, link.right, link.purpose) for link in collect_structural_appendix(session, **kwargs).links]
+
+    @staticmethod
+    def _pair(db_session, *, left_roles=(), right_roles=()):
+        """ASA gi0/1 — коммутатор gi0/11 (как в примере из задачи); роли портов задаются явно."""
+        r = Registry(db_session)
+        asa = r.device("Межсетевой экран", "Cisco", "ASA", "S1", "asa1")
+        sw = r.device("Коммутатор", "Cisco", "SW", "S2", "sw1")
+        left = r.port(asa, "gi0/1", mgmt="management" in left_roles, data="data" in left_roles)
+        right = r.port(sw, "gi0/11", mgmt="management" in right_roles, data="data" in right_roles)
+        conn = r.link(left, right)
+        db_session.commit()
+        return r, left, right, conn
+
+    def test_off_by_default_and_result_is_unchanged(self, db_session, sample):
+        assert len(collect_structural_appendix(db_session).links) == 20
+        assert self._rows(db_session, include_reverse_links=False) == self._rows(db_session)
+
+    def test_every_active_line_gets_exactly_one_reverse_row_with_swapped_ends(self, db_session, sample):
+        plain = self._rows(db_session)
+        with_reverse = self._rows(db_session, include_reverse_links=True)
+        assert len(with_reverse) == 2 * len(plain)
+        # Прямые строки остаются как были (то же назначение), обратные — зеркало: left <-> right.
+        assert set(plain) <= set(with_reverse)
+        forward_ends = [(left, right) for left, right, _purpose in plain]
+        mirrored_ends = [(right, left) for left, right in forward_ends]
+        assert sorted((left, right) for left, right, _purpose in with_reverse) == sorted(forward_ends + mirrored_ends)
+
+    def test_reverse_row_takes_purpose_of_its_own_port(self, db_session):
+        # Пример из задачи: прямая строка — «ASA (gi0/1) — коммутатор (gi0/11)», обратная — «коммутатор (gi0/11) — ASA (gi0/1)».
+        self._pair(db_session, left_roles=("management",), right_roles=("data",))
+        asa, sw = "Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"
+        rows = self._rows(db_session, include_reverse_links=True)
+        # Группы — по назначению (управление, передача данных, оба): обратная строка встаёт в группу «передача данных».
+        assert rows == [
+            (sw, asa, "передача данных"),
+            (asa, sw, "передача данных и управление активами"),
+        ]
+
+    def test_reverse_row_has_empty_purpose_when_its_own_port_has_no_roles(self, db_session):
+        self._pair(db_session, left_roles=("management",))
+        asa, sw = "Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"
+        assert self._rows(db_session, include_reverse_links=True) == [(asa, sw, "управление активами"), (sw, asa, "")]
+
+    def test_reverse_purpose_includes_roles_of_own_subinterfaces(self, db_session):
+        r, _left, right, _conn = self._pair(db_session)
+        vlan = VLAN(vlan_id=99, name="mgmt")
+        db_session.add(vlan)
+        db_session.flush()
+        db_session.add(DeviceSubinterface(parent_interface_id=right.id, name="gi0/11.99", vlan_id=vlan.id, is_management=True))
+        db_session.commit()
+        asa, sw = "Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"
+        # Прямая строка — объединение ролей обоих концов (у ASA ролей нет, у порта коммутатора — управление на подинтерфейсе).
+        assert self._rows(db_session, include_reverse_links=True) == [(asa, sw, "управление активами"), (sw, asa, "управление активами")]
+
+    def test_inactive_connection_has_no_reverse_row_either(self, db_session):
+        _r, _left, _right, conn = self._pair(db_session, left_roles=("data",), right_roles=("data",))
+        conn.is_active = False
+        db_session.commit()
+        assert self._rows(db_session, include_reverse_links=True) == []
+
+    def test_pairs_stay_in_creation_order_inside_a_purpose_group(self, db_session):
+        r = Registry(db_session)
+        a = r.device("Сервер", "HP", "DL", "A1", "a")
+        b = r.device("Коммутатор", "Cisco", "SW", "B1", "b")
+        r.link(r.port(a, "eth0", data=True), r.port(b, "g1", data=True))
+        r.link(r.port(a, "eth1", data=True), r.port(b, "g2", data=True))
+        db_session.commit()
+        a_label, b_label = "HP DL (a)", "Cisco SW (b)"
+        assert [(left, right) for left, right, _purpose in self._rows(db_session, include_reverse_links=True)] == [
+            (f"{a_label} (eth0)", f"{b_label} (g1)"),
+            (f"{b_label} (g1)", f"{a_label} (eth0)"),
+            (f"{a_label} (eth1)", f"{b_label} (g2)"),
+            (f"{b_label} (g2)", f"{a_label} (eth1)"),
+        ]
+
+    def test_structural_unit_filter_applies_to_the_pair_as_a_whole(self, db_session, sample):
+        unit = StructuralUnit(name="Отдел")
+        db_session.add(unit)
+        db_session.flush()
+        sample.building.structural_unit_id = unit.id
+        db_session.query(PhysicalDevice).filter(PhysicalDevice.serial_number != "SN3").update({"building_id": None, "room_id": None})
+        db_session.commit()
+        links = collect_structural_appendix(db_session, [unit.id], include_reverse_links=True).links
+        # 8 линий СХД (один конец в выбранной единице) -> 8 прямых + 8 обратных строк.
+        assert len(links) == 16
+        assert sum("HP MSA P2000 (shd)" in link.left for link in links) == 8
+
+    def test_rendered_table_contains_reverse_rows(self, db_session, tmp_path):
+        self._pair(db_session, left_roles=("management",), right_roles=("data",))
+        rows = table_rows(_build(db_session, tmp_path, include_reverse_links=True).tables[0])[2:]
+        assert [row[:2] for row in rows] == [
+            ["Cisco SW (sw1) (gi0/11)", "Cisco ASA (asa1) (gi0/1)"],
+            ["Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"],
+        ]
+        assert [row[2] for row in rows] == ["передача данных", "передача данных и управление активами"]
+        # Без режима — только прямая строка.
+        assert len(table_rows(_build(db_session, tmp_path).tables[0])[2:]) == 1
+
+
 class TestIsName:
     def test_normalizes_whitespace_and_control_characters(self):
         assert normalize_is_name("  ЕА  ИС\x00 ТО ") == "ЕА ИС ТО"
@@ -499,6 +607,21 @@ class TestEndpoint:
 
     def test_default_name_without_body(self, client):
         assert client.post("/api/v1/reports/structural-appendix").status_code == 200
+
+    @pytest.mark.parametrize("include_reverse_links, expected_rows", [(False, 1), (True, 2), (None, 1)])
+    def test_include_reverse_links_flag_reaches_the_document(self, client, db_session, include_reverse_links, expected_rows):
+        TestReverseLinks._pair(db_session, left_roles=("data",), right_roles=("data",))
+        payload = {} if include_reverse_links is None else {"include_reverse_links": include_reverse_links}
+        response = client.post("/api/v1/reports/structural-appendix", json=payload)
+        assert response.status_code == 200, response.text
+        file_bytes = client.get(response.json()["download_url"]).content
+        assert len(table_rows(docx.Document(BytesIO(file_bytes)).tables[0])[2:]) == expected_rows
+
+    @pytest.mark.parametrize("value", ["да", 1, None, []])
+    def test_include_reverse_links_must_be_boolean(self, client, value):
+        response = client.post("/api/v1/reports/structural-appendix", json={"include_reverse_links": value})
+        assert response.status_code == 422
+        assert "include_reverse_links" in response.text
 
     @pytest.mark.parametrize("payload", [{"is_name": ""}, {"is_name": 5}, {"is_name": "ТО", "structural_unit_ids": "x"}])
     def test_invalid_payload_is_422(self, client, payload):

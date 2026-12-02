@@ -48,6 +48,8 @@ async function runInventoryReport() {
 // (structural_appendix_docx.DEFAULT_IS_NAME). Ведущее «ЕАИС»/«ИС» сервер в заголовках не дублирует.
 const appendixIsName = ref('ЕАИС ТО')
 const appendixUnitIds = ref<string[]>([])
+// Обратные подключения в таблице линий связи (как в Excel-отчёте): по умолчанию выключено — документ прежний.
+const appendixReverseLinks = ref(false)
 const appendixLoading = ref(false)
 
 function toggleAppendixUnit(id: string) {
@@ -59,7 +61,7 @@ function toggleAppendixUnit(id: string) {
 async function runStructuralAppendix() {
   appendixLoading.value = true
   try {
-    const result = await generateStructuralAppendixReport(appendixIsName.value.trim(), appendixUnitIds.value)
+    const result = await generateStructuralAppendixReport(appendixIsName.value.trim(), appendixUnitIds.value, appendixReverseLinks.value)
     await downloadReport(result)
     notify(`Приложение сформировано: ${result.file_name}`, 'success')
   } catch (err) {
@@ -151,6 +153,12 @@ async function runAuditLogReport() {
           </div>
         </details>
       </div>
+
+      <label class="checkbox-field">
+        <input v-model="appendixReverseLinks" type="checkbox" data-testid="appendix-reverse-links" />
+        <span>Добавить обратные подключения</span>
+      </label>
+      <p class="scope-note">После каждой линии связи добавляется строка от второго конца (как в Excel-отчёте); назначение у неё — по роли порта этой строки.</p>
 
       <button class="btn btn-primary" :disabled="appendixLoading || !appendixIsName.trim()" @click="runStructuralAppendix">
         <svg class="icon"><use href="/icons.svg#i-download" /></svg>
@@ -276,6 +284,22 @@ async function runAuditLogReport() {
   border-radius: var(--r-m);
   padding: 10px 12px;
   box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.5);
+}
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  cursor: pointer;
+}
+.checkbox-field input {
+  accent-color: var(--brand);
+  width: 15px;
+  height: 15px;
+}
+.checkbox-field span {
+  color: var(--ink);
+  font-size: 12.5px;
 }
 .empty-hint {
   font-size: 12px;

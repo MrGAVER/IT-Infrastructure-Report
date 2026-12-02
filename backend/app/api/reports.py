@@ -46,11 +46,17 @@ def generate_structural_appendix(body: StructuralAppendixRequest | None = None, 
 
     Тело (необязательное): is_name — короткое имя ИС для заголовков (по умолчанию «ЕАИС ТО»; ведущее «ЕАИС»/«ИС» в заголовках не
     дублируется), structural_unit_ids — ограничение оборудованием выбранных структурных единиц, как у регламентированного
-    отчёта."""
+    отчёта, include_reverse_links — добавить в таблицу 1 обратные подключения (как в Excel-отчёте)."""
     body = body or StructuralAppendixRequest()
     cleanup_before_new_report(REPORT_DIR)
     try:
-        path = build_structural_appendix(session, REPORT_DIR, is_name=body.is_name, structural_unit_ids=body.structural_unit_ids)
+        path = build_structural_appendix(
+            session,
+            REPORT_DIR,
+            is_name=body.is_name,
+            structural_unit_ids=body.structural_unit_ids,
+            include_reverse_links=body.include_reverse_links,
+        )
     except StructuralAppendixError as e:
         raise HTTPException(422, str(e)) from e
     return {"file_name": path.name, "download_url": f"/api/v1/reports/download/{path.name}"}

@@ -81,6 +81,20 @@ class StructuralAppendixRequest(_WithStructuralUnits):
             raise ValueError(f"Короткое имя ИС не должно быть длиннее {MAX_IS_NAME_LENGTH} символов")
         return value
 
+    include_reverse_links: bool = Field(
+        default=False,
+        description=(
+            "Добавить в таблицу «Сведения о назначении линий связи» обратные подключения (второй конец — слева), как в Excel-отчёте."
+        ),
+    )
+
+    @field_validator("include_reverse_links", mode="before")
+    @classmethod
+    def _include_reverse_links(cls, value: object) -> bool:
+        if not isinstance(value, bool):
+            raise ValueError("Признак include_reverse_links должен быть true или false")
+        return value
+
 
 class ReportGenerateRequest(_WithStructuralUnits):
     """POST /api/v1/report-templates/{id}/generate (тело необязательное)."""

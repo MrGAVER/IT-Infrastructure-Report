@@ -23,14 +23,16 @@ export function generateInventoryReport(informationSystemId: string | null, stru
 /** POST /api/v1/reports/structural-appendix — Word-документ «Приложение к структурной схеме»
  * (3 таблицы: назначение линий связи, перечень VLAN, перечень телекоммуникационного оборудования).
  * isName — короткое имя ИС для заголовков («ЕАИС ТО», «ИС ТО»); structuralUnitIds — ограничение
- * оборудованием выбранных структурных единиц, как у регламентированного отчёта
+ * оборудованием выбранных структурных единиц, как у регламентированного отчёта;
+ * includeReverseLinks — добавить в таблицу линий связи обратные подключения (как в Excel-отчёте)
  * (см. services/structural_appendix.py). */
-export function generateStructuralAppendixReport(isName: string, structuralUnitIds: string[]) {
+export function generateStructuralAppendixReport(isName: string, structuralUnitIds: string[], includeReverseLinks = false) {
   return api.post<ReportResult>(
     '/reports/structural-appendix',
     {
       is_name: isName,
       structural_unit_ids: structuralUnitIds.length ? structuralUnitIds : null,
+      include_reverse_links: includeReverseLinks,
     },
     LONG_OPTIONS,
   )
