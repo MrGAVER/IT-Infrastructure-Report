@@ -122,6 +122,12 @@ REPORT_ERRORS = [
     ("post", "/api/v1/reports/inventory", {"structural_unit_ids": [""]}, "structural_unit_ids должен быть списком идентификаторов"),
     ("post", "/api/v1/reports/structural-appendix", {"is_name": 5}, "Короткое имя ИС должно быть строкой"),
     ("post", "/api/v1/reports/structural-appendix", {"is_name": None}, "Короткое имя ИС должно быть строкой"),
+    (
+        "post",
+        "/api/v1/reports/structural-appendix",
+        {"include_reverse_links": "да"},
+        "Признак include_reverse_links должен быть true или false",
+    ),
 ]
 
 

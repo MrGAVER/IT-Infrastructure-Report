@@ -293,14 +293,22 @@ def render_structural_appendix(data: AppendixData, is_name: str) -> DocumentObje
 
 
 def build_structural_appendix(
-    session: Session, report_dir: Path, *, is_name: Optional[str], structural_unit_ids: Optional[list[str]] = None
+    session: Session,
+    report_dir: Path,
+    *,
+    is_name: Optional[str],
+    structural_unit_ids: Optional[list[str]] = None,
+    include_reverse_links: bool = False,
 ) -> Path:
     """Формирует docx в report_dir и возвращает путь к файлу.
+
+    include_reverse_links — добавить в таблицу 1 обратные строки линий связи (как в Excel-отчёте).
 
     Пример: build_structural_appendix(session, REPORT_DIR, is_name="ЕАИС ТО")  # в заголовках — «ЕАИС ТО», «… ИС ТО»
     Бросает StructuralAppendixError при недопустимом имени ИС."""
     name = normalize_is_name(is_name)
-    doc = render_structural_appendix(collect_structural_appendix(session, structural_unit_ids), name)
+    data = collect_structural_appendix(session, structural_unit_ids, include_reverse_links=include_reverse_links)
+    doc = render_structural_appendix(data, name)
     report_dir.mkdir(parents=True, exist_ok=True)
     base_name = safe_report_filename(f"{DOCUMENT_TITLE} {name}").replace(" ", "_")
     path = report_dir / f"{base_name}_{local_timestamp_suffix()}.docx"
