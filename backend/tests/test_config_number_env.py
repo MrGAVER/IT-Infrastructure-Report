@@ -33,7 +33,7 @@ SETTINGS = [
         None,
     ),  # 0 и меньше — «не удалять по возрасту» (report_cleanup)
     ("INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES", "MAX_REQUEST_BODY_BYTES", 2 * 1024 * 1024, ("1024", 1024), "-1"),
-    ("INFRA_REGISTRY_SESSION_TTL_HOURS", "AUTH_SESSION_TTL_HOURS", 12.0, ("0.5", 0.5), "-1"),
+    ("INFRA_REGISTRY_SESSION_TTL_HOURS", "AUTH_SESSION_TTL_HOURS", 12.0, ("0.5", 0.5), "0"),  # 0 — сессия истекает сразу после входа
     ("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", "AUTH_MAX_FAILED_ATTEMPTS", 10, ("3", 3), "0"),
     ("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", "AUTH_LOCKOUT_MINUTES", 15.0, ("2.5", 2.5), "-0.5"),
     ("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", "AUTH_MIN_PASSWORD_LENGTH", 8, ("12", 12), "0"),

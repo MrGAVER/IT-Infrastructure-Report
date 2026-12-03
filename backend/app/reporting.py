@@ -56,6 +56,8 @@ from .services.excel_layout import apply_sheet_layout, fit_sheet_size, style_hea
 from .services.excel_safety import append_safe_row
 from .services.port_vlans import carries_all_vlans, effective_vlan_ids
 
+# Заголовки листа 1 скопированы дословно из формы заказчика («Общее описание приложения»), включая её опечатки
+# («подситемы», «ситема», «взаимодейтсвия»). Не «исправлять» без решения владельца: отчёт сверяют с формой.
 HEADERS1 = [
     "№",
     "Наименование информационной системы (подситемы/информационного ресурса)",

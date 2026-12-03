@@ -15,7 +15,7 @@ from ..preferences import delete_user_preferences
 from ..timeutil import iso_utc
 from ._common import naive_utc_now
 from .lockout import account_locked, register_failed_password
-from .passwords import hash_password, validate_password_strength, verify_password
+from .passwords import hash_password, password_hash_slot, validate_password_strength, verify_password
 from .sessions import revoke_all_sessions, revoke_all_sessions_except
 
 
@@ -82,7 +82,9 @@ def create_user(session: Session, *, username: str, password: str, role: str) ->
     if find_user_by_username(session, username) is not None:
         raise HTTPException(409, {"message": f"Пользователь «{username}» уже существует.", "code": ErrorCode.DUPLICATE_USERNAME})
     validate_password_strength(password, username=username)
-    user = User(username=username, password_hash=hash_password(password), role=role, is_active=True)
+    with password_hash_slot():
+        password_hash = hash_password(password)
+    user = User(username=username, password_hash=password_hash, role=role, is_active=True)
     session.add(user)
     session.flush()  # id генерируется при flush и нужен записи аудита; нарушение уникальности имени проявится уже здесь
     audit(session, "users", user.id, AuditAction.CREATE, f"Создана учётная запись «{username}» (роль: {role})")
@@ -126,7 +128,8 @@ def update_user(
     security_sensitive = is_active is False
     if password is not None:
         validate_password_strength(password, username=user.username)
-        user.password_hash = hash_password(password)
+        with password_hash_slot():
+            user.password_hash = hash_password(password)
         user.failed_attempts = 0
         user.locked_until = None
         changes.append("сменён пароль")
@@ -174,14 +177,17 @@ def change_own_password(
         # Как при входе: пока учётная запись заблокирована, пароль не проверяется. Без этого владелец (или тот, кто получил
         # его токен) продолжал бы подбирать пароль через этот эндпоинт и после блокировки.
         raise account_locked(user.locked_until, now)
-    if not verify_password(current_password, user.password_hash):
+    with password_hash_slot():
+        current_password_ok = verify_password(current_password, user.password_hash)
+    if not current_password_ok:
         # Ошибка в поле формы, а не «сессия недействительна»: 401 в этом API означает отсутствующий или недействительный токен
         # (клиент по нему завершает сессию), поэтому здесь 422 с собственным кодом. Попытка засчитывается так же, как неверный
         # пароль при входе: тот, у кого оказался чужой токен, не должен подбирать пароль без ограничений и без следа в журнале.
         register_failed_password(session, user, details=f"Неверный текущий пароль при смене пароля «{user.username}»", now=now)
         raise HTTPException(422, {"message": "Текущий пароль указан неверно.", "code": ErrorCode.WRONG_CURRENT_PASSWORD})
     validate_password_strength(new_password, username=user.username)
-    user.password_hash = hash_password(new_password)
+    with password_hash_slot():
+        user.password_hash = hash_password(new_password)
     user.failed_attempts = 0
     user.locked_until = None
     # Новый хеш, запись аудита и отзыв остальных сессий — одна транзакция (см. update_user): иначе сбой между commit()

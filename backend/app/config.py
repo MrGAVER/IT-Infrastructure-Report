@@ -205,7 +205,8 @@ class Settings:
             max_request_body_bytes=_number_env("INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES", 2 * 1024 * 1024, int, minimum=0, env=variables),
             setup_token=variables.get("INFRA_REGISTRY_SETUP_TOKEN", ""),
             csp_policy=variables.get("INFRA_REGISTRY_CSP", _DEFAULT_CSP_POLICY),
-            auth_session_ttl_hours=_number_env("INFRA_REGISTRY_SESSION_TTL_HOURS", 12.0, float, minimum=0, env=variables),
+            # минимум — одна минута: меньшее значение (в т. ч. 0) делает сессию непригодной: вход проходит, а следующий запрос — 401
+            auth_session_ttl_hours=_number_env("INFRA_REGISTRY_SESSION_TTL_HOURS", 12.0, float, minimum=1 / 60, env=variables),
             auth_max_failed_attempts=_number_env("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", 10, int, minimum=1, env=variables),
             auth_lockout_minutes=_number_env("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", 15.0, float, minimum=0, env=variables),
             auth_min_password_length=_number_env("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", 8, int, minimum=1, env=variables),

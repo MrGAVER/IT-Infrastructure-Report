@@ -9,6 +9,9 @@ import base64
 import hashlib
 import hmac
 import secrets
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Optional
 
 from fastapi import HTTPException
@@ -19,6 +22,28 @@ from ...constants import ErrorCode
 PBKDF2_ALGORITHM = "pbkdf2_sha256"
 PBKDF2_ITERATIONS = 600_000  # рекомендация OWASP для PBKDF2-HMAC-SHA256; хеши с меньшим числом итераций пересчитываются при входе
 _SALT_BYTES = 16
+
+# Не больше стольких одновременных операций PBKDF2 на весь процесс. Эндпоинты с паролями синхронные и работают в общем
+# пуле потоков (по умолчанию ~40); одно хеширование — около полусекунды CPU, и без предела два десятка параллельных
+# запросов заняли бы весь пул: API перестало бы отвечать, в том числе на вход. Предел общий для входа, создания
+# пользователя, смены пароля администратором и смены собственного пароля (контракт — tests/test_password_hash_slot_shared.py).
+HASH_SLOT_COUNT = 4
+_HASH_SLOTS = threading.BoundedSemaphore(HASH_SLOT_COUNT)
+
+
+@contextmanager
+def password_hash_slot() -> Iterator[None]:
+    """Занимает один из _HASH_SLOTS на время хеширования или проверки пароля; свободных нет — 503 с Retry-After.
+    Слот освобождается всегда, в том числе при исключении внутри блока. Отказ по занятым слотам не считается неудачной
+    попыткой ввода пароля: тот, кому отказали, пароль ещё не проверял. Внутрь блока — только само вычисление PBKDF2,
+    без обращений к БД: слот не должен удерживаться дольше хеширования."""
+    slots = _HASH_SLOTS  # тот же объект и на release, даже если модульное имя подменили посреди запроса
+    if not slots.acquire(blocking=False):
+        raise HTTPException(503, "Сервер занят проверкой паролей, повторите позже.", headers={"Retry-After": "2"})
+    try:
+        yield
+    finally:
+        slots.release()
 
 
 def hash_password(password: str) -> str:
