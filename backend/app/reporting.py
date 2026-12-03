@@ -584,18 +584,23 @@ def _is_row_values(obj, d: SimpleNamespace) -> list:
     ]
 
 
+OS_LABEL_REGULAR = "ОС"
+OS_LABEL_EMBEDDED = "Встроенная ОС"
+
+
 def device_os_label(device, d: SimpleNamespace) -> str:
     """ОС физического устройства для столбцов листов 2 и 3 («Версия ОС…», «Наименование и версия ОС…»).
 
-    Основа — «Встроенная ОС» (embedded_os_id), ровно то поле, которое отчёт брал всегда. Если у устройства одновременно заполнена
-    и «Операционная система» (operating_system_id), в ячейку попадают обе: «ОС; встроенная ОС». Одна лишь обычная ОС без
-    встроенной в отчёт по-прежнему не попадает (так же устроено правило готовности device_identity_incomplete).
+    Берутся поля устройства «Операционная система» (operating_system_id) и «Встроенная ОС» (embedded_os_id). Заполнено одно — в ячейке
+    только оно, без пометки. Заполнены оба одновременно — оба через «; » с пометками «ОС» и «Встроенная ОС», чтобы было видно, какая
+    из двух чья. Не заполнено ни одно — пусто.
 
-    Пример: ОС «VMware ESXi 7.0» + встроенная «HPE iLO 4 2.82» -> «VMware ESXi 7.0; HPE iLO 4 2.82»."""
+    Примеры: «Cisco IOS 15.2»; «ОС: VMware ESXi 7.0; Встроенная ОС: HPE iLO 4 2.82»."""
+    regular = os_label(d.operating_systems.get(device.operating_system_id))
     embedded = os_label(d.embedded_os.get(device.embedded_os_id))
-    if not embedded:
-        return ""
-    return join_values([os_label(d.operating_systems.get(device.operating_system_id)), embedded])
+    if regular and embedded:
+        return f"{OS_LABEL_REGULAR}: {regular}; {OS_LABEL_EMBEDDED}: {embedded}"
+    return regular or embedded
 
 
 def _populate_sheet1(ws1, d: SimpleNamespace) -> None:

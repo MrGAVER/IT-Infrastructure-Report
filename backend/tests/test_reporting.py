@@ -191,18 +191,22 @@ class Sheet2PhysicalDevices(ReportingTestCase):
         rows = self.sheet_rows(self.build(Path(f"/tmp/{tmp_name}")), "Инвентаризац. физ. устройств ИС")
         return rows[1][rows[0].index("Версия операционной системы физического устройства")]
 
-    def test_os_version_shows_both_when_os_and_embedded_os_are_filled(self):
-        """«Операционная система» и «Встроенная ОС» заполнены одновременно — в ячейке обе (сначала ОС, затем встроенная)."""
+    def test_os_version_shows_both_with_labels_when_os_and_embedded_os_are_filled(self):
+        """«Операционная система» и «Встроенная ОС» заполнены одновременно — в ячейке обе с пометками (сначала ОС, затем встроенная)."""
         self.assertEqual(
-            self._os_cell("test_reports_os_both", operating_system_id="os1", embedded_os_id="eos1"), "VMware ESXi 7.0; HPE iLO 4 2.82"
+            self._os_cell("test_reports_os_both", operating_system_id="os1", embedded_os_id="eos1"),
+            "ОС: VMware ESXi 7.0; Встроенная ОС: HPE iLO 4 2.82",
         )
 
-    def test_os_version_stays_embedded_only_when_regular_os_is_empty(self):
+    def test_os_version_embedded_only_has_no_label(self):
         self.assertEqual(self._os_cell("test_reports_os_emb", operating_system_id=None, embedded_os_id="eos1"), "HPE iLO 4 2.82")
 
-    def test_os_version_ignores_regular_os_without_embedded_os(self):
-        """Прежнее правило не тронуто: одна лишь обычная ОС в отчёт не попадает (README; правило device_identity_incomplete)."""
-        self.assertFalse(self._os_cell("test_reports_os_regular_only", operating_system_id="os1", embedded_os_id=None))  # пустая ячейка
+    def test_os_version_regular_only_is_printed_without_label(self):
+        """Заполнена лишь «Операционная система» — она выводится в отчёт (раньше такая ячейка была пустой)."""
+        self.assertEqual(self._os_cell("test_reports_os_regular_only", operating_system_id="os1", embedded_os_id=None), "VMware ESXi 7.0")
+
+    def test_os_version_is_empty_when_no_os_is_filled(self):
+        self.assertFalse(self._os_cell("test_reports_os_none", operating_system_id=None, embedded_os_id=None))  # пустая ячейка
 
     def test_management_port_shows_vlan(self):
         """Регрессия: раньше VLAN-порт управления не попадал в столбец номера порта управления."""
@@ -413,8 +417,9 @@ class Sheet3Connections(ReportingTestCase):
         own_idx = self.col_index(header, "Наименование и версия операционной системы физического устройства")
         neighbor_idx = header.index("Наименование и версия операционной системы соседнего физического устройства")
         by_serial = {r[2]: (r[own_idx], r[neighbor_idx]) for r in rows[1:]}  # серийный номер владельца строки -> (своя ОС, ОС соседа)
-        self.assertEqual(by_serial["123"], ("Windows Server 2019; HPE iLO 4 2.82", "Cisco IOS 15.2"))
-        self.assertEqual(by_serial["321"], ("Cisco IOS 15.2", "Windows Server 2019; HPE iLO 4 2.82"))
+        both = "ОС: Windows Server 2019; Встроенная ОС: HPE iLO 4 2.82"
+        self.assertEqual(by_serial["123"], (both, "Cisco IOS 15.2"))
+        self.assertEqual(by_serial["321"], ("Cisco IOS 15.2", both))
 
 
 class Sheet4VirtualMachines(ReportingTestCase):
