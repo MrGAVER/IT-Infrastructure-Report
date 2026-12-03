@@ -119,6 +119,17 @@ class TestCompose:
         assert "appdata:/app/data" in compose["services"]["app"]["volumes"]
         assert "appdata" in compose["volumes"] and "pgdata" in compose["volumes"]
 
+    @pytest.mark.parametrize("name", ["app", "db"])
+    def test_application_and_database_come_back_after_a_crash_or_host_reboot(self, compose, name):
+        """Код-ревью main 2026-12-02, п. 9: без restart реестр после сбоя процесса или перезагрузки хоста сам не поднимался."""
+        assert compose["services"][name]["restart"] == "unless-stopped"
+
+    def test_application_container_drops_privileges_it_does_not_need(self, compose):
+        """Процесс не от root (USER app), порт 8000 непривилегированный, setuid-программ нет: новые привилегии и capabilities не нужны."""
+        app = compose["services"]["app"]
+        assert "no-new-privileges:true" in app["security_opt"]
+        assert app["cap_drop"] == ["ALL"]
+
     def test_database_volume_is_kept(self, compose):
         assert "pgdata:/var/lib/postgresql/data" in compose["services"]["db"]["volumes"]
 

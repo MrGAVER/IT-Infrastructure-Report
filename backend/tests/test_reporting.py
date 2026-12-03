@@ -193,7 +193,7 @@ class Sheet2PhysicalDevices(ReportingTestCase):
         wb = self.build(Path("/tmp/test_reports_5"))
         rows = self.sheet_rows(wb, "Инвентаризац. физ. устройств ИС")
         header = rows[0]
-        port_col_idx = header.index("Номер порта управления устройством, если устройство является управлемым")
+        port_col_idx = header.index("Номер порта управления устройством, если устройство является управляемым")
         self.assertIn("VLAN 100", rows[1][port_col_idx])
 
 

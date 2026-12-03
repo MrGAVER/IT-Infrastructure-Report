@@ -49,26 +49,28 @@ def _fresh_throttle(monkeypatch):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# A-05: отчёты журнала аудита лежат в подкаталоге audit/ и подчиняются тем же правилам очистки
+# A-05: отчёты журнала аудита лежат в подкаталоге audit/: возраст — общий, квота — своя (код-ревью 2026-12-02, п. 2)
 # ---------------------------------------------------------------------------------------------------------------------
 class TestAuditSubdirectory:
-    def test_audit_reports_count_toward_the_quota_together_with_the_root_files(self, tmp_path):
+    def test_the_quota_is_counted_separately_for_the_root_and_the_audit_subdirectory(self, tmp_path):
+        """Код-ревью main 2026-12-02, п. 2: у корня и audit/ свои квоты — одна группа не вытесняет другую."""
         (tmp_path / "audit").mkdir()
         now = time.time()
         for age, directory, name in [
             (50, tmp_path, "root_old.xlsx"),
             (40, tmp_path / "audit", "audit_old.xlsx"),
-            (30, tmp_path, "root_new.xlsx"),
-            (20, tmp_path / "audit", "audit_new.xlsx"),
+            (30, tmp_path, "root_mid.xlsx"),
+            (25, tmp_path / "audit", "audit_mid.xlsx"),
+            (20, tmp_path, "root_new.xlsx"),
+            (10, tmp_path / "audit", "audit_new.xlsx"),
         ]:
             path = directory / name
             path.write_bytes(b"x")
             os.utime(path, (now - age, now - age))
         removed = cleanup_old_reports(tmp_path, max_age_days=30, max_files=2)
         assert removed == 2
-        assert _names(tmp_path) == ["root_new.xlsx"] and _names(tmp_path / "audit") == ["audit_new.xlsx"], (
-            "самые старые удалены и в корне, и в подкаталоге"
-        )
+        assert _names(tmp_path) == ["root_mid.xlsx", "root_new.xlsx"], "в корне остались две самых новых"
+        assert _names(tmp_path / "audit") == ["audit_mid.xlsx", "audit_new.xlsx"], "и в audit/ — две самых новых"
 
     def test_stale_audit_reports_are_removed_by_age(self, tmp_path):
         (tmp_path / "audit").mkdir()
@@ -94,14 +96,23 @@ class TestAuditSubdirectory:
         _make_reports(tmp_path, 3)
         assert cleanup_old_reports(tmp_path, max_age_days=30, max_files=2) == 1
 
-    def test_generating_an_audit_report_makes_room_for_it_across_both_directories(self, client, tmp_path, monkeypatch):
+    def test_generating_an_audit_report_makes_room_for_it_only_in_the_audit_directory(self, client, tmp_path, monkeypatch):
         from app.api import reports
 
         monkeypatch.setattr(reports, "REPORT_DIR", tmp_path)
         monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 3)
-        _make_reports(tmp_path, 3)  # квота уже занята файлами корня
+        root_files = _make_reports(tmp_path, 3)  # квота корня уже занята
         assert client.post("/api/v1/reports/audit-log").status_code == 200
-        assert len(list(tmp_path.glob("*.xlsx"))) + len(list((tmp_path / "audit").glob("*.xlsx"))) <= 3
+        assert all(path.exists() for path in root_files), "отчёт аудита не должен вытеснять обычные отчёты"
+        assert len(list((tmp_path / "audit").glob("*.xlsx"))) == 1
+
+    def test_keep_free_applies_only_to_the_named_group(self, tmp_path):
+        (tmp_path / "audit").mkdir()
+        _make_reports(tmp_path, 3, prefix="root")
+        _make_reports(tmp_path / "audit", 3, prefix="audit")
+        removed = cleanup_old_reports(tmp_path, max_age_days=0, max_files=3, keep_free=1, keep_free_group="audit")
+        assert removed == 1
+        assert len(_names(tmp_path)) == 3 and len(_names(tmp_path / "audit")) == 2
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -296,7 +307,7 @@ class TestEndpointsKeepTheQuota:
             response = client.post(f"{API}/reports/audit-log")
             assert response.status_code == 200, response.text
             last = response.json()["file_name"]
-            assert len(_names(report_dir / "audit")) <= 200  # отчёты аудита — в подкаталоге (A-05), квота общая с корнем
+            assert len(_names(report_dir / "audit")) <= 200  # отчёты аудита — в подкаталоге audit/ (A-05) со своей квотой
         assert len(_names(report_dir / "audit")) == 200, "квота заполнена, но не превышена"
         assert (report_dir / "audit" / last).exists(), "только что созданный отчёт не удаляется"
         assert client.get(f"{API}/reports/audit-log/download/{last}").status_code == 200
@@ -325,7 +336,7 @@ class TestEndpointsKeepTheQuota:
             assert client.post(f"{API}/reports/inventory").status_code == 200
             assert client.post(f"{API}/report-templates/{template}/generate").status_code == 200
             assert client.post(f"{API}/reports/audit-log").status_code == 200
-            assert len([p for p in report_dir.rglob("*") if p.suffix in {".xlsx", ".docx"}]) <= 3  # корень и audit/ вместе (A-05)
+            assert len(_names(report_dir)) <= 3 and len(_names(report_dir / "audit")) <= 3  # квоты корня и audit/ раздельные
 
     def test_files_that_are_not_reports_survive_the_quota(self, client, report_dir, monkeypatch):
         monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 2)

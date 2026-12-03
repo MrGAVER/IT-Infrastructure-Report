@@ -7,11 +7,17 @@
 
 Пороги заданы с большим запасом относительно измеренного (80 устройств ≈ 0.25 с, 200 — ≈ 0.5 с на обычной машине): тест ловит возврат
 к квадратичному поведению, а не шум CI-раннера.
+
+Абсолютные пороги зависят от машины и нагрузки: под `pytest -n 4` на одном ядре порог 3 с даёт ложный красный (3,56 с). Поэтому
+на медленном или занятом окружении пороги масштабируются множителем `INFRA_REGISTRY_PERF_FACTOR` (например, 2 — вдвое мягче;
+по умолчанию 1). Нормальный путь — запускать эти тесты отдельно и не параллельно: `pytest -m slow -p no:xdist`, как делает CI.
 """
 
 from __future__ import annotations
 
 import cProfile
+import math
+import os
 import pstats
 import time
 import zipfile
@@ -23,6 +29,23 @@ from report_bench_seed import seed_large_registry
 from app import reporting
 
 PORTS_PER_DEVICE = 8
+PERF_FACTOR_ENV = "INFRA_REGISTRY_PERF_FACTOR"
+
+
+def _budget(seconds: float, env: dict[str, str] | None = None) -> float:
+    """Порог времени в секундах с учётом множителя INFRA_REGISTRY_PERF_FACTOR (пусто или не задан — 1).
+
+    Множитель должен быть конечным числом больше нуля: иначе тест молча проходил бы при любом времени или никогда."""
+    raw = (os.environ if env is None else env).get(PERF_FACTOR_ENV, "").strip()
+    if not raw:
+        return seconds
+    try:
+        factor = float(raw)
+    except ValueError:
+        raise ValueError(f"{PERF_FACTOR_ENV}: ожидается число, получено {raw!r}") from None
+    if not math.isfinite(factor) or factor <= 0:
+        raise ValueError(f"{PERF_FACTOR_ENV}: множитель должен быть конечным числом больше 0, получено {raw!r}")
+    return seconds * factor
 
 
 def _build(session, directory: Path) -> Path:
@@ -36,7 +59,8 @@ def test_report_for_200_devices_is_built_within_the_limit(db_session, tmp_path):
     path = _build(db_session, tmp_path)
     elapsed = time.perf_counter() - started
     assert path.is_file()
-    assert elapsed <= 4.0, f"200 устройств × {PORTS_PER_DEVICE} портов: {elapsed:.2f} с (лимит 4 с)"
+    limit = _budget(4.0)
+    assert elapsed <= limit, f"200 устройств × {PORTS_PER_DEVICE} портов: {elapsed:.2f} с (лимит {limit:g} с)"
 
 
 @pytest.mark.slow
@@ -63,7 +87,8 @@ def test_best_of_two_report_runs_stays_within_the_limit(db_session, tmp_path):
         _build(db_session, tmp_path)
         elapsed = time.perf_counter() - started
         timings["full"] = min(timings.get("full", elapsed), elapsed)
-    assert timings["full"] <= 3.0
+    limit = _budget(3.0)
+    assert timings["full"] <= limit, f"лучший из двух прогонов: {timings['full']:.2f} с (лимит {limit:g} с)"
 
 
 def test_border_table_stays_small_and_has_no_duplicates(db_session, tmp_path):
@@ -76,3 +101,18 @@ def test_border_table_stays_small_and_has_no_duplicates(db_session, tmp_path):
     entries = borders.split("<border>")[1:] + borders.split("<border ")[1:]
     assert 2 <= len(entries) <= 40
     assert len(entries) == len(set(entries)), "в таблице границ есть одинаковые записи"
+
+
+class TestPerfFactor:
+    def test_default_factor_is_one(self):
+        assert _budget(3.0, {}) == 3.0
+        assert _budget(3.0, {PERF_FACTOR_ENV: "  "}) == 3.0
+
+    def test_factor_scales_the_limit(self):
+        assert _budget(3.0, {PERF_FACTOR_ENV: "2"}) == 6.0
+        assert _budget(4.0, {PERF_FACTOR_ENV: "0.5"}) == 2.0
+
+    @pytest.mark.parametrize("value", ["0", "-1", "abc", "nan", "inf"])
+    def test_invalid_factor_is_an_error_naming_the_variable(self, value):
+        with pytest.raises(ValueError, match=PERF_FACTOR_ENV):
+            _budget(3.0, {PERF_FACTOR_ENV: value})

@@ -12,6 +12,7 @@ from ..reporting import build_report
 from ..services.audit_export import audit_report_dir, build_audit_log_report, is_audit_report_name
 from ..services.auth import require_admin_if_auth_enabled
 from ..services.report_cleanup import cleanup_before_new_report
+from ..services.report_limits import report_slot
 from ..services.structural_appendix_docx import StructuralAppendixError, build_structural_appendix
 from .report_schemas import InventoryReportRequest, StructuralAppendixRequest
 
@@ -25,8 +26,9 @@ def generate_report(
     """Excel-отчёт «Регламентный отчёт». Тело (необязательное): structural_unit_ids — ограничение оборудованием выбранных
     структурных единиц."""
     structural_unit_ids = (body or InventoryReportRequest()).structural_unit_ids
-    cleanup_before_new_report(REPORT_DIR)
-    path = build_report(session, REPORT_DIR, information_system_id, structural_unit_ids)
+    with report_slot():
+        cleanup_before_new_report(REPORT_DIR)
+        path = build_report(session, REPORT_DIR, information_system_id, structural_unit_ids)
     return {"file_name": path.name, "download_url": f"/api/v1/reports/download/{path.name}"}
 
 
@@ -34,8 +36,9 @@ def generate_report(
 def generate_audit_log_report(
     date_from: str | None = None, date_to: str | None = None, entity_type: str | None = None, session: Session = Depends(get_db)
 ):
-    cleanup_before_new_report(REPORT_DIR)
-    path = build_audit_log_report(session, REPORT_DIR, date_from, date_to, entity_type)
+    with report_slot():
+        cleanup_before_new_report(REPORT_DIR, audit=True)  # место освобождается в audit/: квоты корня и audit/ раздельные
+        path = build_audit_log_report(session, REPORT_DIR, date_from, date_to, entity_type)
     # Отчёт лежит в подкаталоге audit/ и скачивается отдельным эндпоинтом (только администратору); общий до него не дотягивается.
     return {"file_name": path.name, "download_url": f"/api/v1/reports/audit-log/download/{path.name}"}
 
@@ -48,11 +51,12 @@ def generate_structural_appendix(body: StructuralAppendixRequest | None = None, 
     дублируется), structural_unit_ids — ограничение оборудованием выбранных структурных единиц, как у регламентированного
     отчёта."""
     body = body or StructuralAppendixRequest()
-    cleanup_before_new_report(REPORT_DIR)
-    try:
-        path = build_structural_appendix(session, REPORT_DIR, is_name=body.is_name, structural_unit_ids=body.structural_unit_ids)
-    except StructuralAppendixError as e:
-        raise HTTPException(422, str(e)) from e
+    with report_slot():
+        cleanup_before_new_report(REPORT_DIR)
+        try:
+            path = build_structural_appendix(session, REPORT_DIR, is_name=body.is_name, structural_unit_ids=body.structural_unit_ids)
+        except StructuralAppendixError as e:
+            raise HTTPException(422, str(e)) from e
     return {"file_name": path.name, "download_url": f"/api/v1/reports/download/{path.name}"}
 
 

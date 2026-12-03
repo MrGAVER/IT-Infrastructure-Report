@@ -27,7 +27,15 @@ from app.services.auth import security_headers
 from app.services.auth.security_headers import SecurityHeadersMiddleware, apply_security_headers
 
 API = "/api/v1"
-BASIC = {"x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "same-origin"}
+BASIC = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "same-origin",
+    # Код-ревью main 2026-12-02, п. 14: изоляция окна и ресурсов, отключённые ненужные возможности браузера.
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+}
 
 
 def _assert_secured(response, *, csp: bool = True) -> None:
@@ -194,3 +202,42 @@ class TestSecurityHeadersMiddleware:
         sent = self._run(app, {"type": "lifespan"})
 
         assert seen == ["lifespan"] and sent == [{"type": "lifespan.startup.complete"}]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Код-ревью main 2026-12-02, п. 14: Strict-Transport-Security — только когда запрос пришёл по HTTPS
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def _mini_app() -> FastAPI:
+    app = FastAPI()
+
+    @app.get("/ping")
+    def ping() -> dict:
+        return {"ok": True}
+
+    app.add_middleware(SecurityHeadersMiddleware)
+    return app
+
+
+class TestStrictTransportSecurity:
+    def test_hsts_is_sent_for_https_requests(self):
+        response = TestClient(_mini_app(), base_url="https://testserver").get("/ping")
+        assert response.headers["strict-transport-security"] == security_headers.HSTS_VALUE
+
+    def test_hsts_is_not_sent_for_plain_http(self):
+        """По HTTP заголовок бесполезен (браузер его игнорирует), а в логах и проверках выглядел бы как ложная защита."""
+        response = TestClient(_mini_app(), base_url="http://testserver").get("/ping")
+        assert "strict-transport-security" not in response.headers
+
+    def test_hsts_does_not_cover_subdomains_and_lasts_at_least_six_months(self):
+        """includeSubDomains не ставим: на соседних поддоменах организации может быть HTTP, и браузеры отрезало бы от них на срок."""
+        value = security_headers.HSTS_VALUE
+        assert "includeSubDomains" not in value
+        assert int(value.split("max-age=")[1].split(";")[0]) >= 15_552_000
+
+    def test_an_hsts_header_set_by_a_proxy_is_kept(self):
+        headers = MutableHeaders({"Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload"})
+        apply_security_headers(headers, "/api/x", scheme="https")
+        assert headers["strict-transport-security"] == "max-age=63072000; includeSubDomains; preload"
+        assert len(headers.getlist("strict-transport-security")) == 1
