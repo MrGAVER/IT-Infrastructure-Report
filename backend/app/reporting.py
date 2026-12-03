@@ -584,6 +584,25 @@ def _is_row_values(obj, d: SimpleNamespace) -> list:
     ]
 
 
+OS_LABEL_REGULAR = "ОС"
+OS_LABEL_EMBEDDED = "Встроенная ОС"
+
+
+def device_os_label(device, d: SimpleNamespace) -> str:
+    """ОС физического устройства для столбцов листов 2 и 3 («Версия ОС…», «Наименование и версия ОС…»).
+
+    Берутся поля устройства «Операционная система» (operating_system_id) и «Встроенная ОС» (embedded_os_id). Заполнено одно — в ячейке
+    только оно, без пометки. Заполнены оба одновременно — оба через «; » с пометками «ОС» и «Встроенная ОС», чтобы было видно, какая
+    из двух чья. Не заполнено ни одно — пусто.
+
+    Примеры: «Cisco IOS 15.2»; «ОС: VMware ESXi 7.0; Встроенная ОС: HPE iLO 4 2.82»."""
+    regular = os_label(d.operating_systems.get(device.operating_system_id))
+    embedded = os_label(d.embedded_os.get(device.embedded_os_id))
+    if regular and embedded:
+        return f"{OS_LABEL_REGULAR}: {regular}; {OS_LABEL_EMBEDDED}: {embedded}"
+    return regular or embedded
+
+
 def _populate_sheet1(ws1, d: SimpleNamespace) -> None:
     """Лист 'Перечень ИС': все привязанные источники плюс детали протоколов/IP."""
     for n, obj in enumerate(d.systems, 1):
@@ -611,7 +630,7 @@ def _device_row_values(dev, d: SimpleNamespace) -> list:
     mgmt_ips = join_values(mgmt_ip_values)
     serial = dev.serial_number or ""
     sysname = dev.system_name or ""
-    os_names = os_label(d.embedded_os.get(dev.embedded_os_id))
+    os_names = device_os_label(dev, d)
     manufacturer_names = d.manufacturers.get(dev.manufacturer_id).name if d.manufacturers.get(dev.manufacturer_id) else ""
     model_names = d.models.get(dev.model_id).model if d.models.get(dev.model_id) else ""
     addresses = d.buildings.get(dev.building_id).address if d.buildings.get(dev.building_id) else ""
@@ -756,7 +775,7 @@ class _ConnectionRows:
             device_type.name if device_type else "",
             device.serial_number,
             device.system_name or "",
-            os_label(self.d.embedded_os.get(device.embedded_os_id)),
+            device_os_label(device, self.d),
         ]
 
     def connected_row(self, own_iface, own_device, neighbor_iface, neighbor_device, connection_type) -> list:
