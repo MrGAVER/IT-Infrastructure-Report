@@ -464,7 +464,7 @@ class TestRules:
 
 class TestReverseLinks:
     """Режим «с обратными подключениями» (include_reverse_links): как в Excel-отчёте, каждая линия показана и от первого конца,
-    и от второго; назначение обратной строки — роли только её собственного (левого) порта."""
+    и от второго; назначение каждой строки — из полей её собственного (левого) порта, а при их отсутствии — второго конца линии."""
 
     @staticmethod
     def _rows(session, **kwargs):
@@ -490,27 +490,31 @@ class TestReverseLinks:
         plain = self._rows(db_session)
         with_reverse = self._rows(db_session, include_reverse_links=True)
         assert len(with_reverse) == 2 * len(plain)
-        # Прямые строки остаются как были (то же назначение), обратные — зеркало: left <-> right.
-        assert set(plain) <= set(with_reverse)
+        # Прямые строки остаются на месте (те же концы), обратные — зеркало: left <-> right.
         forward_ends = [(left, right) for left, right, _purpose in plain]
         mirrored_ends = [(right, left) for left, right in forward_ends]
         assert sorted((left, right) for left, right, _purpose in with_reverse) == sorted(forward_ends + mirrored_ends)
 
-    def test_reverse_row_takes_purpose_of_its_own_port(self, db_session):
-        # Пример из задачи: прямая строка — «ASA (gi0/1) — коммутатор (gi0/11)», обратная — «коммутатор (gi0/11) — ASA (gi0/1)».
+    def test_each_row_takes_purpose_from_its_own_port(self, db_session):
+        # Пример из задачи: ASA gi0/1 — «управление», коммутатор gi0/11 — «передача данных»; у каждой строки — назначение её порта.
         self._pair(db_session, left_roles=("management",), right_roles=("data",))
         asa, sw = "Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"
         rows = self._rows(db_session, include_reverse_links=True)
-        # Группы — по назначению (управление, передача данных, оба): обратная строка встаёт в группу «передача данных».
-        assert rows == [
-            (sw, asa, "передача данных"),
-            (asa, sw, "передача данных и управление активами"),
-        ]
+        # Группы по назначению: управление, затем передача данных.
+        assert rows == [(asa, sw, "управление активами"), (sw, asa, "передача данных")]
+        # Без режима прямая строка прежняя — объединение ролей обоих концов.
+        assert self._rows(db_session) == [(asa, sw, "передача данных и управление активами")]
 
-    def test_reverse_row_has_empty_purpose_when_its_own_port_has_no_roles(self, db_session):
+    def test_port_without_roles_takes_roles_of_the_other_end_of_the_line(self, db_session):
+        # Роль отмечена только на одном конце (iLO сервера, порт коммутатора без роли): обе строки линии получают назначение.
         self._pair(db_session, left_roles=("management",))
         asa, sw = "Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"
-        assert self._rows(db_session, include_reverse_links=True) == [(asa, sw, "управление активами"), (sw, asa, "")]
+        assert self._rows(db_session, include_reverse_links=True) == [(asa, sw, "управление активами"), (sw, asa, "управление активами")]
+
+    def test_line_without_any_roles_has_empty_purpose_in_both_rows(self, db_session):
+        self._pair(db_session)
+        asa, sw = "Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"
+        assert self._rows(db_session, include_reverse_links=True) == [(asa, sw, ""), (sw, asa, "")]
 
     def test_reverse_purpose_includes_roles_of_own_subinterfaces(self, db_session):
         r, _left, right, _conn = self._pair(db_session)
@@ -520,7 +524,7 @@ class TestReverseLinks:
         db_session.add(DeviceSubinterface(parent_interface_id=right.id, name="gi0/11.99", vlan_id=vlan.id, is_management=True))
         db_session.commit()
         asa, sw = "Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"
-        # Прямая строка — объединение ролей обоих концов (у ASA ролей нет, у порта коммутатора — управление на подинтерфейсе).
+        # Роль подинтерфейса — роль порта коммутатора; у ASA своих ролей нет, поэтому прямая строка берёт роли второго конца.
         assert self._rows(db_session, include_reverse_links=True) == [(asa, sw, "управление активами"), (sw, asa, "управление активами")]
 
     def test_inactive_connection_has_no_reverse_row_either(self, db_session):
@@ -560,10 +564,10 @@ class TestReverseLinks:
         self._pair(db_session, left_roles=("management",), right_roles=("data",))
         rows = table_rows(_build(db_session, tmp_path, include_reverse_links=True).tables[0])[2:]
         assert [row[:2] for row in rows] == [
-            ["Cisco SW (sw1) (gi0/11)", "Cisco ASA (asa1) (gi0/1)"],
             ["Cisco ASA (asa1) (gi0/1)", "Cisco SW (sw1) (gi0/11)"],
+            ["Cisco SW (sw1) (gi0/11)", "Cisco ASA (asa1) (gi0/1)"],
         ]
-        assert [row[2] for row in rows] == ["передача данных", "передача данных и управление активами"]
+        assert [row[2] for row in rows] == ["управление активами", "передача данных"]
         # Без режима — только прямая строка.
         assert len(table_rows(_build(db_session, tmp_path).tables[0])[2:]) == 1
 
