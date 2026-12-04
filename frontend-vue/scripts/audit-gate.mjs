@@ -76,6 +76,31 @@ export function evaluateAudit(report, { allowlist = ALLOWLIST, level = 'high', n
   return { failing, allowed, expired, unused }
 }
 
+/**
+ * Причина, по которой `npm audit` не смог получить отчёт. Настоящий текст ошибки npm кладёт в `message` («request to … failed,
+ * reason: getaddrinfo ENOTFOUND …»), а `error.summary`/`error.detail` при сбое сети остаются ПУСТЫМИ строками — поэтому читать нужно
+ * все поля и пропускать пустые (оператор `??` пустую строку не пропускает). Если в JSON нет ничего — берём stderr.
+ */
+export function describeAuditError(report, stderr = '') {
+  const err = report.error && typeof report.error === 'object' ? report.error : {}
+  const parts = [report.message, err.summary, err.detail, err.code]
+    .filter((part) => typeof part === 'string')
+    .map((part) => part.trim())
+    .filter((part, index, all) => part && all.indexOf(part) === index)
+  if (parts.length) return parts.join('; ')
+  const fromStderr = stderr.trim().slice(0, 400)
+  return fromStderr || 'npm не назвал причину (подробности — в журнале npm: npm config get cache, каталог _logs)'
+}
+
+/** Подсказка к ошибке самого `npm audit` (не к найденным уязвимостям): что проверить в среде сборки. */
+export const AUDIT_UNAVAILABLE_HINT = [
+  'audit-gate: это не «уязвимостей нет»: данные об уязвимостях получить не удалось, сборка остановлена.',
+  '  `npm audit`, в отличие от `npm ci` (тот может пройти из кэша), всегда обращается к registry. Проверьте:',
+  '  1) доступ к registry — `npm ping` и `npm config get registry` (нужен https://registry.npmjs.org/);',
+  '  2) прокси — `npm config get proxy` и `npm config get https-proxy`, переменные HTTP_PROXY/HTTPS_PROXY;',
+  '  3) если registry — зеркало (Nexus, Artifactory и т. п.), оно должно поддерживать `npm audit` (/-/npm/v1/security/…).',
+].join('\n')
+
 /** Запуск `npm audit --omit=dev --json`; код возврата npm при найденных уязвимостях ненулевой — это не ошибка запуска. */
 function runNpmAudit() {
   const result = spawnSync('npm', ['audit', '--omit=dev', '--json'], { encoding: 'utf8', shell: process.platform === 'win32' })
@@ -86,7 +111,11 @@ function runNpmAudit() {
   } catch {
     throw new Error(`npm audit вернул не JSON (код ${result.status}): ${(result.stderr || result.stdout || '').slice(0, 400)}`)
   }
-  if (report.error) throw new Error(`npm audit не выполнился: ${report.error.summary ?? report.error.code ?? 'неизвестная ошибка'}`)
+  if (report.error) {
+    const failure = new Error(`npm audit не выполнился: ${describeAuditError(report, result.stderr ?? '')}`)
+    failure.auditUnavailable = true
+    throw failure
+  }
   return report
 }
 
@@ -96,6 +125,7 @@ function main() {
     outcome = evaluateAudit(runNpmAudit())
   } catch (err) {
     console.error(`audit-gate: ${err.message}`)
+    if (err.auditUnavailable) console.error(AUDIT_UNAVAILABLE_HINT)
     process.exit(2)
   }
   for (const a of outcome.allowed) {
