@@ -20,7 +20,7 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
 
 from .services.timeutil import utcnow_naive
 
@@ -973,6 +973,14 @@ class AuditLog(TimestampMixin, Base):
     actor_ip: Mapped[Optional[str]] = mapped_column(String(64))
 
 
+def normalize_username(username: str) -> str:
+    """Ключ регистронезависимого сравнения имён пользователей: без пробелов по краям, в нижнем регистре.
+
+    str.casefold(), а не SQL lower(): SQLite lower() не умеет в кириллицу, а casefold ещё и сводит «ß» к «ss». Одна функция на
+    ключ, который хранит модель, и на поиск в services/auth/users.find_user_by_username."""
+    return username.strip().casefold()
+
+
 class User(TimestampMixin, Base):
     """Учётная запись приложения. Существует независимо от AuthSettings.enabled — учётные записи
     можно завести заранее, пока переключатель ещё выключен (см. services/auth/settings.py), а не только
@@ -983,17 +991,28 @@ class User(TimestampMixin, Base):
 
     failed_attempts/locked_until — защита от подбора пароля (см. services/auth/lockout.py и config.AUTH_MAX_FAILED_ATTEMPTS):
     после серии неудачных попыток учётная запись временно блокируется независимо от того, был ли
-    следующий пароль верным."""
+    следующий пароль верным.
+
+    username_key — normalize_username(username), уникален в БД: «Admin» и «admin» не уживаются даже при гонке двух запросов
+    (проверка в services/auth/users — лишь способ вернуть понятный 409 раньше ошибки базы). Ключ вычисляет сама модель при каждом
+    присвоении username, поэтому его нельзя забыть ни в одном пути создания или переименования."""
 
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     username: Mapped[str] = mapped_column(String(150), unique=True)
+    # casefold может удлинить строку (до трёх символов на символ), поэтому запас относительно username (150)
+    username_key: Mapped[str] = mapped_column(String(450), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="viewer")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+    @validates("username")
+    def _sync_username_key(self, _attribute: str, value: str) -> str:
+        self.username_key = normalize_username(value)
+        return value
 
 
 class AuthSession(Base):

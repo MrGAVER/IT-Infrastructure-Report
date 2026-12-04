@@ -6,10 +6,11 @@ from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...constants import AuditAction, ErrorCode, UserRole
-from ...models import User
+from ...models import User, normalize_username
 from ..crud import audit
 from ..preferences import delete_user_preferences
 from ..timeutil import iso_utc
@@ -20,17 +21,32 @@ from .sessions import revoke_all_sessions, revoke_all_sessions_except
 
 
 def find_user_by_username(session: Session, username: str) -> Optional[User]:
-    """Регистронезависимый поиск на стороне Python, а не через SQL lower() — тот же принцип, что
-    в миграциях/бэкфиллах справочников (SQLite lower() не умеет в кириллицу).
-    Таблица пользователей на практике маленькая (единицы-десятки учётных записей), полный перебор
-    дешевле, чем заводить ради этого объёма регистронезависимый индекс."""
-    normalized = username.strip().casefold()
-    if not normalized:
+    """Регистронезависимый поиск по уникальному индексу username_key (normalize_username: пробелы по краям и casefold на стороне
+    Python, а не SQL lower() — SQLite lower() не умеет в кириллицу)."""
+    key = normalize_username(username)
+    if not key:
         return None
-    for user in session.scalars(select(User)).all():
-        if user.username.casefold() == normalized:
-            return user
-    return None
+    return session.scalars(select(User).where(User.username_key == key)).first()
+
+
+def _duplicate_username_error(username: str) -> HTTPException:
+    return HTTPException(409, {"message": f"Пользователь «{username}» уже существует.", "code": ErrorCode.DUPLICATE_USERNAME})
+
+
+def _is_username_conflict(error: IntegrityError) -> bool:
+    """Нарушение уникальности именно имени (а не чего-то другого): в тексте ошибки SQLite и PostgreSQL названа колонка или ограничение."""
+    return "username" in str(error.orig).lower()
+
+
+def _commit_catching_username_conflict(session: Session, requested_username: Optional[str]) -> None:
+    """commit(); гонку за имя (другой запрос успел занять его между проверкой в коде и сохранением) превращает в 409 и откатывает сессию."""
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        if requested_username is not None and _is_username_conflict(error):
+            raise _duplicate_username_error(requested_username.strip()) from error
+        raise
 
 
 def lock_active_admins(session: Session) -> list[User]:
@@ -80,13 +96,19 @@ def create_user(session: Session, *, username: str, password: str, role: str) ->
     if role not in UserRole.ALL:
         raise HTTPException(422, f"Недопустимая роль: {role!r}")
     if find_user_by_username(session, username) is not None:
-        raise HTTPException(409, {"message": f"Пользователь «{username}» уже существует.", "code": ErrorCode.DUPLICATE_USERNAME})
+        raise _duplicate_username_error(username)
     validate_password_strength(password, username=username)
     with password_hash_slot():
         password_hash = hash_password(password)
     user = User(username=username, password_hash=password_hash, role=role, is_active=True)
     session.add(user)
-    session.flush()  # id генерируется при flush и нужен записи аудита; нарушение уникальности имени проявится уже здесь
+    try:
+        session.flush()  # id генерируется при flush и нужен записи аудита; нарушение уникальности имени проявится уже здесь
+    except IntegrityError as error:
+        session.rollback()  # гонка: другой запрос успел создать то же имя между проверкой выше и вставкой
+        if _is_username_conflict(error):
+            raise _duplicate_username_error(username) from error
+        raise
     audit(session, "users", user.id, AuditAction.CREATE, f"Создана учётная запись «{username}» (роль: {role})")
     session.commit()  # учётная запись и запись аудита — одной транзакцией: не бывает пользователя без следа в журнале
     session.refresh(user)
@@ -115,7 +137,7 @@ def update_user(
             raise HTTPException(422, "Имя пользователя не может быть пустым")
         existing = find_user_by_username(session, new_username)
         if existing is not None and existing.id != user.id:
-            raise HTTPException(409, {"message": f"Пользователь «{new_username}» уже существует.", "code": ErrorCode.DUPLICATE_USERNAME})
+            raise _duplicate_username_error(new_username)
         if new_username != user.username:
             changes.append(f"имя: «{user.username}» → «{new_username}»")
             user.username = new_username
@@ -143,7 +165,7 @@ def update_user(
         # Смена пароля или деактивация должны немедленно аннулировать уже выданные токены —
         # иначе украденный/оставленный открытым токен продолжал бы работать до истечения TTL.
         revoke_all_sessions(session, user.id, commit=False)
-    session.commit()
+    _commit_catching_username_conflict(session, username)
     session.refresh(user)
     return user
 
