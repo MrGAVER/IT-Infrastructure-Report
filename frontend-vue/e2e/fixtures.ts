@@ -1,8 +1,5 @@
 import type { Page } from '@playwright/test'
 
-// Ключ токена сессии в localStorage — TOKEN_STORAGE_KEY в src/api/client.ts. Без токена стор auth не спрашивает /auth/me.
-const TOKEN_STORAGE_KEY = 'itr:auth-token'
-
 const ADMIN = {
   id: 'e2e-admin',
   username: 'admin',
@@ -21,7 +18,6 @@ const ADMIN = {
 export async function signInAsAdmin(page: Page): Promise<void> {
   await page.route('**/api/v1/auth/status', (route) => route.fulfill({ json: { enabled: true } }))
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: { enabled: true, user: ADMIN } }))
-  await page.addInitScript((key) => localStorage.setItem(key, 'e2e-token'), TOKEN_STORAGE_KEY)
 }
 
 /** Открывает маршрут и ждёт, пока отрисуется каркас и догрузятся шрифты и данные экрана. */

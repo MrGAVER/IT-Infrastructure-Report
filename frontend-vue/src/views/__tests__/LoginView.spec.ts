@@ -50,7 +50,7 @@ describe('LoginView.vue', () => {
     await flushPromises()
 
     expect(replaceMock).toHaveBeenCalledWith('/dashboard')
-    expect(localStorage.getItem('itr:auth-token')).toBe('tok-1')
+    expect(localStorage.getItem('itr:auth-token')).toBeNull() // токен в браузере не хранится: сессия — в HttpOnly-cookie сервера
   })
 
   it('уважает ?redirect= из query-параметра', async () => {

@@ -18,7 +18,8 @@ from ... import db as db_module
 from ...constants import UserRole
 from ...models import User
 from ..actor_context import Actor, current_actor
-from ._common import extract_bearer, request_client_ip
+from ._common import request_client_ip
+from .session_cookie import SESSION_COOKIE_NAME, clear_session_cookie, session_token_from_headers
 from .proxy_headers import warn_once_if_proxy_untrusted
 from .sessions import resolve_session
 from .settings import auth_enabled_cached
@@ -70,7 +71,7 @@ class _GateDecision(NamedTuple):
     deny_detail: str = ""
 
 
-def _authorize(method: str, path: str, authorization: Optional[str]) -> _GateDecision:
+def _authorize(method: str, path: str, authorization: Optional[str], cookie_token: Optional[str] = None) -> _GateDecision:
     """Решение о доступе к /api/*: синхронная работа с БД, которую вызывают из пула потоков.
 
     Сессия БД открывается и ГАРАНТИРОВАННО закрывается здесь же, до того как запрос уйдёт дальше по
@@ -90,7 +91,7 @@ def _authorize(method: str, path: str, authorization: Optional[str]) -> _GateDec
         if not auth_enabled or path in PUBLIC_API_PATHS:
             return _GateDecision(auth_enabled, None)
 
-        token = extract_bearer(authorization)
+        token = session_token_from_headers(authorization, cookie_token)
         user = resolve_session(db_session, token) if token else None
         if user is None:
             return _GateDecision(True, None, 401, "Требуется аутентификация.")
@@ -143,12 +144,16 @@ class AuthGateMiddleware:
         client_ip = request_client_ip(request)
         actor_token = current_actor.set(Actor(ip=client_ip))
         try:
-            decision = await run_in_threadpool(_authorize, request.method, path, request.headers.get("authorization"))
+            decision = await run_in_threadpool(
+                _authorize, request.method, path, request.headers.get("authorization"), request.cookies.get(SESSION_COOKIE_NAME)
+            )
             scope.setdefault("state", {}).update(auth_enabled=decision.auth_enabled, user=decision.user)
             if decision.user is not None:
                 current_actor.set(Actor(decision.user.id, decision.user.username, client_ip))
             if decision.deny_status is not None:
                 response = JSONResponse({"detail": decision.deny_detail}, status_code=decision.deny_status)
+                if decision.deny_status == 401 and request.cookies.get(SESSION_COOKIE_NAME) and not request.headers.get("authorization"):
+                    clear_session_cookie(response, request)  # просроченная/отозванная cookie сама убирается из браузера
                 await response(scope, receive, send)
                 return
             await self.app(scope, receive, send)

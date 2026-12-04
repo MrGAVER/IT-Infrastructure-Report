@@ -12,7 +12,7 @@ import {
   notifyUnauthorizedIfNeeded,
   parseRetryAfter,
   request,
-  setStoredToken,
+  removeLegacyStoredToken,
   UNAUTHORIZED_EVENT,
 } from '../client'
 
@@ -381,43 +381,56 @@ describe('api/client: заголовки запроса (B-11)', () => {
   }
   const sent = (fetchMock: ReturnType<typeof stubOk>) => new Headers(fetchMock.mock.calls[0][1]?.headers)
 
-  it('запрос с телом отправляет Content-Type: application/json, и Bearer-токен', async () => {
-    setStoredToken('tok-1')
+  it('запрос с телом отправляет Content-Type: application/json и не добавляет Authorization (сессия — в HttpOnly-cookie)', async () => {
     const fetchMock = stubOk()
 
     await api.post('/resources/devices', { name: 'sw-01' })
 
     expect(sent(fetchMock).get('Content-Type')).toBe('application/json')
-    expect(sent(fetchMock).get('Authorization')).toBe('Bearer tok-1')
+    expect(sent(fetchMock).has('Authorization')).toBe(false)
   })
 
-  it('R2-04: запрос без тела (GET, DELETE) не отправляет Content-Type, но Bearer-токен отправляет', async () => {
-    setStoredToken('tok-1')
+  it('R2-04: запрос без тела (GET, DELETE) не отправляет ни Content-Type, ни Authorization', async () => {
     for (const call of [() => api.get('/resources/devices'), () => api.delete('/resources/devices/d1')]) {
       const fetchMock = stubOk()
 
       await call()
 
       expect(sent(fetchMock).has('Content-Type')).toBe(false)
-      expect(sent(fetchMock).get('Authorization')).toBe('Bearer tok-1')
+      expect(sent(fetchMock).has('Authorization')).toBe(false)
     }
   })
 
-  it('без сохранённого токена заголовка Authorization нет', async () => {
+  it('токен, оставшийся в localStorage от прежней версии, не читается и не отправляется', async () => {
+    localStorage.setItem('itr:auth-token', 'legacy-token')
     const fetchMock = stubOk()
+
     await api.get('/resources/devices')
+
     expect(sent(fetchMock).has('Authorization')).toBe(false)
+    localStorage.clear()
   })
 
-  it('заголовки вызывающего кода (init.headers) не затирают Authorization и Content-Type, а добавляются к ним', async () => {
-    setStoredToken('tok-1')
+  it('заголовки вызывающего кода (init.headers) не затирают Content-Type, а добавляются к нему; свой Authorization передаётся как есть', async () => {
     const fetchMock = stubOk()
 
-    await request('/resources/devices', { method: 'POST', body: '{}', headers: { 'X-Trace-Id': 'abc' } })
+    await request('/resources/devices', { method: 'POST', body: '{}', headers: { 'X-Trace-Id': 'abc', Authorization: 'Bearer script-token' } })
 
     expect(sent(fetchMock).get('X-Trace-Id')).toBe('abc')
-    expect(sent(fetchMock).get('Authorization')).toBe('Bearer tok-1')
+    expect(sent(fetchMock).get('Authorization')).toBe('Bearer script-token')
     expect(sent(fetchMock).get('Content-Type')).toBe('application/json')
+  })
+
+  it('removeLegacyStoredToken удаляет старый ключ и не падает, если localStorage недоступен', () => {
+    localStorage.setItem('itr:auth-token', 'legacy-token')
+    removeLegacyStoredToken()
+    expect(localStorage.getItem('itr:auth-token')).toBeNull()
+
+    const spy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('SecurityError')
+    })
+    expect(() => removeLegacyStoredToken()).not.toThrow()
+    spy.mockRestore()
   })
 
   it('заголовок, заданный вызывающим кодом явно (Content-Type), имеет приоритет над умолчанием', async () => {

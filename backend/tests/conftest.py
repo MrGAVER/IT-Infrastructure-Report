@@ -13,6 +13,7 @@ mock_sqlalchemy.py, чтобы не требовать установленны�
 
 from __future__ import annotations
 
+import http.cookiejar
 import os
 import shutil
 import sqlite3
@@ -385,8 +386,13 @@ def client_factory(db_session, monkeypatch):
     app_main.app.dependency_overrides[get_db] = _override_get_db
     opened: list = []
 
-    def _make(client_host: str = "127.0.0.1"):
+    def _make(client_host: str = "127.0.0.1", *, keep_cookies: bool = False):
         test_client = TestClient(app_main.app, client=(client_host, 50000))
+        if not keep_cookies:
+            # Сессионная cookie входа (код-ревью 2026-12-02, п. 3) иначе молча подставлялась бы в каждый следующий запрос клиента
+            # и меняла смысл тестов «запрос без токена → 401»: они проверяют именно заголовок Authorization. Тесты cookie-сессии
+            # (test_session_cookie.py) просят keep_cookies=True.
+            test_client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
         test_client.__enter__()
         opened.append(test_client)
         return test_client

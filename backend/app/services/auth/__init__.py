@@ -4,8 +4,9 @@
 
 Архитектурные решения:
 - Токен сессии — случайная строка (secrets.token_urlsafe), а не JWT. В БД хранится только её
-  sha256-хеш (AuthSession.token_hash), сам токен виден клиенту ровно один раз — в ответе на
-  /api/v1/auth/login. Это делает logout/принудительный сброс сессий тривиальным (удалить строку),
+  sha256-хеш (AuthSession.token_hash), сам токен клиент получает ровно один раз — в ответе на
+  /api/v1/auth/login и в HttpOnly-cookie сессии (интерфейс её не читает, скриптам остаётся Bearer-заголовок).
+  Это делает logout/принудительный сброс сессий тривиальным (удалить строку),
   не требует секретного ключа подписи и не хранит в БД ничего, что само по себе годится для входа —
   в отличие от JWT, кража дампа БД не даёт готовых к использованию токенов.
 - Пароли — hashlib.pbkdf2_hmac(sha256), самоописывающийся формат хеша (см. hash_password) без
@@ -20,6 +21,8 @@
 сверху вниз, циклов нет:
   passwords          — хеширование и проверка паролей, правила стойкости
   sessions           — токены сессий: выпуск, проверка, отзыв
+  session_cookie     — HttpOnly-cookie сессии (выдача, снятие, чтение) и выбор токена:
+                       заголовок Authorization главнее cookie
   lockout            — блокировка учётной записи после неверных паролей
   users              — учётные записи, смена собственного пароля, защита последнего администратора
   settings           — переключатель «аутентификация включена» и кэш этого флага
@@ -39,6 +42,13 @@ from __future__ import annotations
 
 from ..actor_context import Actor, current_actor
 from ._common import extract_bearer
+from .session_cookie import (
+    SESSION_COOKIE_NAME,
+    clear_session_cookie,
+    session_token_from_headers,
+    session_token_from_request,
+    set_session_cookie,
+)
 from .gate import (
     PUBLIC_API_PATHS,
     READ_ONLY_POST_PATHS,
@@ -117,4 +127,9 @@ __all__ = [
     "require_setup_access",
     # _common
     "extract_bearer",
+    "SESSION_COOKIE_NAME",
+    "clear_session_cookie",
+    "session_token_from_headers",
+    "session_token_from_request",
+    "set_session_cookie",
 ]
