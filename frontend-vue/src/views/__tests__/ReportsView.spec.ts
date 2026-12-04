@@ -49,7 +49,7 @@ describe('ReportsView.vue — приложение к структурной с�
     await wrapper.findAll('section.report-card')[1].find('button.btn-primary').trigger('click')
     await flushPromises()
 
-    expect(generateStructuralAppendixReport).toHaveBeenCalledWith('ЕАИС ТО', [])
+    expect(generateStructuralAppendixReport).toHaveBeenCalledWith('ЕАИС ТО', [], false)
     expect(downloadReport).toHaveBeenCalledTimes(1)
   })
 
@@ -60,7 +60,33 @@ describe('ReportsView.vue — приложение к структурной с�
     await wrapper.findAll('section.report-card')[1].find('button.btn-primary').trigger('click')
     await flushPromises()
 
-    expect(generateStructuralAppendixReport).toHaveBeenCalledWith('ЕАИС Склад', [])
+    expect(generateStructuralAppendixReport).toHaveBeenCalledWith('ЕАИС Склад', [], false)
+  })
+
+  it('галочка «Добавить обратные подключения» по умолчанию снята', async () => {
+    const wrapper = await mountView()
+
+    const checkbox = wrapper.find('input[data-testid="appendix-reverse-links"]')
+    expect(checkbox.exists()).toBe(true)
+    expect((checkbox.element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('с поставленной галочкой на сервер уходит includeReverseLinks = true', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.find('input[data-testid="appendix-reverse-links"]').setValue(true)
+    await wrapper.findAll('section.report-card')[1].find('button.btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(generateStructuralAppendixReport).toHaveBeenCalledWith('ЕАИС ТО', [], true)
+  })
+
+  it('галочка относится только к приложению: у регламентного отчёта её нет', async () => {
+    const wrapper = await mountView()
+
+    const cards = wrapper.findAll('section.report-card')
+    expect(cards[0].find('input[data-testid="appendix-reverse-links"]').exists()).toBe(false)
+    expect(cards[1].find('input[data-testid="appendix-reverse-links"]').exists()).toBe(true)
   })
 
   it('пустое имя блокирует кнопку формирования', async () => {
@@ -96,7 +122,7 @@ describe('ReportsView.vue — отчёты по роли', () => {
     await wrapper.findAll('section.report-card')[1].find('button.btn-primary').trigger('click')
     await flushPromises()
 
-    expect(generateStructuralAppendixReport).toHaveBeenCalledWith('ЕАИС ТО', [])
+    expect(generateStructuralAppendixReport).toHaveBeenCalledWith('ЕАИС ТО', [], false)
   })
 
   it('администратор и режим без аутентификации видят отчёт по журналу аудита', async () => {

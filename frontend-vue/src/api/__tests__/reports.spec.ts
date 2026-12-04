@@ -28,19 +28,20 @@ describe('reports API', () => {
     expect(JSON.parse(init!.body as string)).toEqual({ structural_unit_ids: null })
   })
 
-  it('generateStructuralAppendixReport шлёт имя ИС и единицы в теле, пустой список единиц -> null', async () => {
+  it('generateStructuralAppendixReport шлёт имя ИС, единицы и признак обратных подключений, пустой список единиц -> null', async () => {
     const fetchMock = vi.fn(
       async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ file_name: 'a.docx', download_url: '/api/v1/reports/download/a.docx' })),
     )
     vi.stubGlobal('fetch', fetchMock)
 
     await generateStructuralAppendixReport('ТО', ['unit-1'])
-    await generateStructuralAppendixReport('ТО', [])
+    await generateStructuralAppendixReport('ТО', [], true)
 
     const [[url, first], [, second]] = fetchMock.mock.calls
     expect(url).toBe('/api/v1/reports/structural-appendix')
-    expect(JSON.parse(first!.body as string)).toEqual({ is_name: 'ТО', structural_unit_ids: ['unit-1'] })
-    expect(JSON.parse(second!.body as string)).toEqual({ is_name: 'ТО', structural_unit_ids: null })
+    // Без третьего аргумента признак выключен: тело прежнее плюс явное false.
+    expect(JSON.parse(first!.body as string)).toEqual({ is_name: 'ТО', structural_unit_ids: ['unit-1'], include_reverse_links: false })
+    expect(JSON.parse(second!.body as string)).toEqual({ is_name: 'ТО', structural_unit_ids: null, include_reverse_links: true })
   })
 
   it('generateAuditLogReport собирает date_from/date_to в query', async () => {

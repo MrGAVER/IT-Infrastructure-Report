@@ -106,15 +106,15 @@ def check_location_incomplete(session: Session, spec: RuleSpec) -> Iterable[Find
 
 @rule("device_identity_incomplete", "В паспорте устройства не хватает данных", Severity.WARNING, Category.COMPLETENESS, sheet=2)
 def check_identity_incomplete(session: Session, spec: RuleSpec) -> Iterable[Finding]:
-    """Производитель, модель и операционная система — обязательные столбцы листа 2. ОС устройства лист 2 (и лист 3) берёт только из
-    поля «Встроенная ОС» (embedded_os_id): его же редактирует форма устройства, а обычная `operating_system_id` в отчёт не попадает —
-    устройство, у которого заполнено только оно, выйдет в отчёте с пустой ОС."""
+    """Производитель, модель и операционная система — обязательные столбцы листа 2. ОС считается указанной, если заполнено хотя бы
+    одно из полей «Операционная система» (operating_system_id) и «Встроенная ОС» (embedded_os_id): Excel-отчёт выводит любое из них
+    (оба — с пометками), см. reporting.device_os_label."""
     for device in _devices(session):
         missing, codes = missing_fields(
             (
                 ("manufacturer", "производитель", device.manufacturer_id),
                 ("model", "модель", device.model_id),
-                ("operating_system", "операционная система", device.embedded_os_id),
+                ("operating_system", "операционная система", device.operating_system_id or device.embedded_os_id),
             )
         )
         if missing:

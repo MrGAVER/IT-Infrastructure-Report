@@ -194,16 +194,18 @@ class TestInventory:
         assert by_id[bare.id] == ["производитель", "модель", "операционная система"]
         assert by_id[complete.id] == ["операционная система"]
 
-    def test_only_the_embedded_os_counts_because_the_report_prints_only_it(self, client, db_session):
+    def test_either_os_field_counts_because_the_report_prints_both(self, client, db_session):
         from app.models import OperatingSystem, OperatingSystemCategory
 
         category = _save(db_session, OperatingSystemCategory(name=f"os-{_uid()}"))
-        legacy = _save(db_session, OperatingSystem(category_id=category.id, name="ESXi"))
-        only_legacy = _device(db_session, system_name="legacy", operating_system_id=legacy.id)
+        regular = _save(db_session, OperatingSystem(category_id=category.id, name="ESXi"))
+        only_regular = _device(db_session, system_name="regular", operating_system_id=regular.id)
+        neither = _device(db_session, system_name="neither")
 
         found = {item["entity_id"]: item["details"]["missing"] for item in _of_rule(client, "device_identity_incomplete")}
 
-        assert found[only_legacy.id] == ["операционная система"]  # обычная ОС в столбец отчёта не попадает
+        assert only_regular.id not in found  # одна лишь «Операционная система» теперь попадает в отчёт — данных хватает
+        assert found[neither.id] == ["операционная система"]
 
     def test_managed_device_needs_a_management_address_unless_its_stack_has_one(self, client, db_session):
         naked = _device(db_session, system_name="naked")

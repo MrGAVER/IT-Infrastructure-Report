@@ -23,6 +23,18 @@
   (is_management), «передача данных» (is_data_transfer) либо обе роли. Порядок групп в таблице 1 —
   управление, передача данных, оба назначения, без назначения; внутри группы — порядок создания
   подключений. Неактивные подключения (is_active = false) в документ не попадают.
+- Необязательный режим include_reverse_links («с обратными подключениями») — как в Excel-отчёте, где
+  каждая сторона связи получает строку от «своего» порта: после строки подключения идёт обратная
+  (второй конец — слева, первый — справа). В этом режиме назначение КАЖДОЙ строки (и прямой, и
+  обратной) берётся из полей её собственного (левого) порта и его подинтерфейсов, как столбец
+  «Сведения о назначении линий связи» листа «Организация подключений»; если у собственного порта
+  ролей нет, берутся роли противоположного конца — это та же физическая линия, а роль в реестре
+  нередко отмечена только с одной стороны (например, у iLO сервера, но не у порта коммутатора), и
+  без этого обратные строки остались бы без назначения. Без режима назначение прежнее — объединение
+  ролей обоих концов. Фильтр по структурным единицам действует на пару целиком: обе строки есть,
+  если хотя бы один конец принадлежит выбранным устройствам. Группы и порядок — те же, строки встают
+  в свою группу назначения в порядке создания подключений (обратная — сразу после прямой, если
+  назначение совпало). Неактивные подключения обратной строки не имеют.
 - Наименование оборудования — «производитель модель» (производитель не дублируется, если модель
   уже начинается с него); у устройства без модели — тип устройства, без типа — серийный номер.
   В заголовке группы VLAN перед наименованием стоит тип устройства («Коммутатор Cisco WS-C3750X-48»).
@@ -160,7 +172,13 @@ def _purpose_rank(roles: set[str]) -> int:
     return len(_PURPOSE_GROUPS) - 1
 
 
-def _link_rows(d: SimpleNamespace) -> list[LinkRow]:
+def _link_end(dev: Any, iface: Any, d: SimpleNamespace) -> str:
+    """Конец линии связи: «Производитель модель (системное имя) (порт)»."""
+    return f"{equipment_name(dev, d)} ({_device_label(dev)}) ({iface.name})"
+
+
+def _link_rows(d: SimpleNamespace, include_reverse: bool = False) -> list[LinkRow]:
+    """Строки таблицы 1. include_reverse=True добавляет к каждой линии обратную строку (см. докстринг модуля)."""
     allowed = d.allowed_device_ids
     ranked: list[tuple[int, LinkRow]] = []
     for conn in d.conns:  # уже в порядке создания
@@ -176,18 +194,21 @@ def _link_rows(d: SimpleNamespace) -> list[LinkRow]:
             continue
         if allowed is not None and src_dev.id not in allowed and dst_dev.id not in allowed:
             continue
-        rank = _purpose_rank(_port_roles(src, d) | _port_roles(dst, d))
-        ranked.append(
-            (
-                rank,
-                LinkRow(
-                    left=f"{equipment_name(src_dev, d)} ({_device_label(src_dev)}) ({src.name})",
-                    right=f"{equipment_name(dst_dev, d)} ({_device_label(dst_dev)}) ({dst.name})",
-                    purpose=_PURPOSE_GROUPS[rank][1],
-                ),
-            )
-        )
-    ranked.sort(key=lambda pair: pair[0])  # сортировка устойчива: внутри группы порядок создания
+        src_end = _link_end(src_dev, src, d)
+        dst_end = _link_end(dst_dev, dst, d)
+        src_roles = _port_roles(src, d)
+        dst_roles = _port_roles(dst, d)
+        if include_reverse:
+            # Как в Excel: назначение строки — из полей её собственного порта; нет своих ролей — роли второго конца линии.
+            forward_roles, reverse_roles = src_roles or dst_roles, dst_roles or src_roles
+        else:
+            forward_roles, reverse_roles = src_roles | dst_roles, set()
+        rank = _purpose_rank(forward_roles)
+        ranked.append((rank, LinkRow(left=src_end, right=dst_end, purpose=_PURPOSE_GROUPS[rank][1])))
+        if include_reverse:
+            reverse_rank = _purpose_rank(reverse_roles)
+            ranked.append((reverse_rank, LinkRow(left=dst_end, right=src_end, purpose=_PURPOSE_GROUPS[reverse_rank][1])))
+    ranked.sort(key=lambda pair: pair[0])  # сортировка устойчива: внутри группы порядок создания (прямая — перед обратной)
     return [row for _rank, row in ranked]
 
 
@@ -303,14 +324,19 @@ def _equipment_rows(devices: list[Any], d: SimpleNamespace) -> list[EquipmentRow
     return rows
 
 
-def collect_structural_appendix(session: Session, structural_unit_ids: Optional[list[str]] = None) -> AppendixData:
+def collect_structural_appendix(
+    session: Session, structural_unit_ids: Optional[list[str]] = None, *, include_reverse_links: bool = False
+) -> AppendixData:
     """Собирает данные трёх таблиц приложения. structural_unit_ids — тот же необязательный фильтр по
-    структурным единицам, что и у регламентированного отчёта."""
+    структурным единицам, что и у регламентированного отчёта; include_reverse_links — добавить в таблицу 1
+    обратные строки линий связи (как в Excel-отчёте).
+
+    Пример: collect_structural_appendix(session, include_reverse_links=True).links"""
     d = _load_report_data(session, None, structural_unit_ids)
     stack_of, position_of = _stack_membership(session)
     devices = _ordered_devices(d.devices, stack_of, position_of)
     return AppendixData(
-        links=_link_rows(d),
+        links=_link_rows(d, include_reverse_links),
         vlan_groups=_vlan_groups(devices, stack_of, d),
         equipment=_equipment_rows(devices, d),
     )
