@@ -267,7 +267,7 @@ DB_POOL_OPTIONS = dict(settings.db_pool_options)
 # файла (см. main.py:spa_fallback), а не тихо упадёт. В Docker/PyInstaller-сборке
 # каталог собирается/копируется как часть сборки (см. backend/Dockerfile, infra_registry.spec).
 FRONTEND_DIR = settings.frontend_dir
-APP_VERSION = "2.161.0"
+APP_VERSION = "2.162.0"
 
 # Интерфейс отдаётся с того же origin (StaticFiles ниже), а API читает токен из заголовка
 # Authorization — поэтому по умолчанию CORS ВЫКЛЮЧЕН (пустой список: ни одного чужого origin не
