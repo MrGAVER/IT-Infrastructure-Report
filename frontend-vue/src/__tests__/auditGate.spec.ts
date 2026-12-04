@@ -1,5 +1,7 @@
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { ALLOWLIST, advisoryId, collectAdvisories, evaluateAudit } from '../../scripts/audit-gate.mjs'
+import { ALLOWLIST, AUDIT_UNAVAILABLE_HINT, advisoryId, collectAdvisories, describeAuditError, evaluateAudit } from '../../scripts/audit-gate.mjs'
 import type { AllowRule, AuditReport } from '../../scripts/audit-gate.mjs'
 
 const PICOMATCH_URL = 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf'
@@ -113,4 +115,55 @@ describe('audit-gate: исключения', () => {
   it('исключение для picomatch снято: advisory GHSA-fc5q-39xc-vjpf отозван 2026-11-18, `npm audit` его больше не показывает', () => {
     expect(ALLOWLIST.map((r) => r.id)).not.toContain('GHSA-fc5q-39xc-vjpf')
   })
+})
+
+describe('audit-gate: причина ошибки самого npm audit', () => {
+  // Форма отчёта npm при недоступном registry: текст — в message, а summary и detail пустые.
+  const networkFailure: AuditReport = {
+    message: 'request to https://registry.npmjs.org/-/npm/v1/security/audits/quick failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org',
+    error: { summary: '', detail: '' },
+  }
+
+  it('при пустых summary и detail берётся message — а не пустая причина', () => {
+    expect(describeAuditError(networkFailure)).toContain('getaddrinfo ENOTFOUND registry.npmjs.org')
+  })
+
+  it('собирает message, summary, detail и code, пропуская пустые и повторяющиеся части', () => {
+    const report: AuditReport = {
+      message: 'Not Found - POST https://mirror.local/-/npm/v1/security/advisories/bulk',
+      error: { code: 'E404', summary: 'Not Found - POST https://mirror.local/-/npm/v1/security/advisories/bulk', detail: '' },
+    }
+    expect(describeAuditError(report)).toBe('Not Found - POST https://mirror.local/-/npm/v1/security/advisories/bulk; E404')
+  })
+
+  it('в отчёте ничего нет — причина берётся из stderr, а без него — понятная заглушка, но не пустая строка', () => {
+    expect(describeAuditError({ error: { summary: '' } }, ' npm warn audit request failed \n')).toBe('npm warn audit request failed')
+    expect(describeAuditError({ error: {} }).length).toBeGreaterThan(20)
+  })
+
+  it('подсказка называет проверки registry, прокси и зеркала', () => {
+    for (const needle of ['npm ping', 'npm config get registry', 'https-proxy', 'зеркало']) expect(AUDIT_UNAVAILABLE_HINT).toContain(needle)
+  })
+
+  it('недоступный registry: скрипт падает с кодом 2, показывает причину сети и подсказку (раньше причина была пустой)', () => {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      npm_config_registry: 'http://127.0.0.1:9/',
+      npm_config_fetch_retries: '0',
+      npm_config_fetch_timeout: '5000',
+      npm_config_noproxy: '127.0.0.1',
+    }
+    for (const proxy of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'npm_config_proxy', 'npm_config_https_proxy']) delete env[proxy]
+    // vitest запускается из frontend-vue (там же package-lock.json, нужный npm audit), jsdom не даёт файловый import.meta.url.
+    const result = spawnSync(process.execPath, [resolve(process.cwd(), 'scripts/audit-gate.mjs')], {
+      encoding: 'utf8',
+      env,
+      cwd: process.cwd(),
+      timeout: 60_000,
+    })
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toMatch(/npm audit не выполнился: .*ECONNREFUSED/)
+    expect(result.stderr).toContain('npm config get registry')
+  }, 70_000)
 })

@@ -262,6 +262,12 @@ runtime-зависимостям (`npm run audit:gate` — `npm audit --omit=dev
 отозван (withdrawn) 2026-11-18 и `npm audit` его больше не показывает. Снимать исключение: когда вышла исправленная версия или advisory пропал
 из отчёта — скрипт сам подскажет «исключение больше не нужно»; тогда при необходимости обновить lock (`npm update <пакет>`) и удалить запись из
 `ALLOWLIST`. Проверка гейта: `npm run audit:gate`.
+
+**Если гейт пишет «npm audit не выполнился».** Это ошибка самого `npm audit` (не найденная уязвимость): данных об уязвимостях получить не
+удалось, и гейт намеренно падает (код 2), а не считает дерево «чистым». После двоеточия — причина от npm (например, `getaddrinfo ENOTFOUND
+registry.npmjs.org` или `Not Found - POST …/-/npm/v1/security/…`), ниже — список проверок. `npm audit` всегда обращается к registry, а `npm ci`
+может пройти из кэша — поэтому установка проходит, а гейт падает. Проверить: `npm ping`, `npm config get registry`, прокси (`npm config get
+proxy`, `npm config get https-proxy`); registry-зеркало должно поддерживать `npm audit`.
 Блок `overrides` в `package.json` (`minimatch` `^11.0.8`, `glob` `^14.0.6`) закрывает замечания к dev-инструментам, пока `typescript-eslint`
 и `@vue/test-utils` (через `js-beautify`) сами не перешли на исправленные версии; подробности и условие снятия — в корневом
 [`README.md`](../README.md), раздел «Зависимости backend» → «Цепочка поставок». Не используйте `npm audit fix --force`: он понижает
