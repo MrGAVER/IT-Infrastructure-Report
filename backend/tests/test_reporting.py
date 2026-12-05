@@ -1,5 +1,5 @@
 """
-Тесты на backend/app/reporting.py (генерация Excel-отчета).
+Тесты на backend/app/reporting/ (генерация Excel-отчета).
 
 Запуск:  python3 -m unittest discover -s backend/tests -v
 Не требует установленных fastapi/sqlalchemy — использует mock_sqlalchemy.py.
@@ -453,7 +453,7 @@ class Sheet4VirtualMachines(ReportingTestCase):
         """Код-ревью (объединение DeviceSoftware/VMSoftware в DeployedSoftware, owner_type/
         owner_id): ветка owner_type='physical_device' раньше не была отдельно проверена этим
         мок-набором тестов (только ВМ-путь выше) — до этого теста перепутанная ветка если/иначе в
-        _load_report_data (например, если бы owner_type сравнивался неверно) не была бы поймана."""
+        load_report_data (например, если бы owner_type сравнивался неверно) не была бы поймана."""
         C = self.C
         dev = C["PhysicalDevice"](id="d1", serial_number="SN1", system_name="SRV-1C")
         sw = C["SoftwareAsset"](id="sw1", name="1С:Предприятие")

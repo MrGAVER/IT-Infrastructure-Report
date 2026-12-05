@@ -1,7 +1,7 @@
-"""Обогащение записей (services/serialization.py) и строки листа «Перечень ИС» (reporting._is_row_values).
+"""Обогащение записей (services/serialization.py) и строки листа «Перечень ИС» (reporting.is_row_values).
 
 Фиксирует вычисляемые поля до и после разбора самых сложных функций проекта на шаги (код-ревью, П-8: enrich_devices,
-enrich_connections, загрузка и сборка ИС, _is_row_values — по 32–44 по radon). Ожидания сняты с прежнего кода на наборе
+enrich_connections, загрузка и сборка ИС, is_row_values — по 32–44 по radon). Ожидания сняты с прежнего кода на наборе
 tests/report_seed.py; тесты проходят и на коде до рефакторинга, и после него. Проверяются только вычисляемые поля:
 столбцы самих записей добавляются часто, и привязывать к ним этот тест незачем.
 Запуск: pytest backend/tests/test_enrichment_behaviour.py -v
@@ -210,8 +210,8 @@ class TestEnrichInformationSystems:
 class TestIsRowValues:
     @pytest.fixture()
     def rows(self, registry):
-        data = reporting._load_report_data(registry, None)
-        return {obj.id: reporting._is_row_values(obj, data) for obj in data.systems}
+        data = reporting.load_report_data(registry, None)
+        return {obj.id: reporting.is_row_values(obj, data) for obj in data.systems}
 
     def test_fully_filled_row(self, rows):
         assert rows["is1"] == [

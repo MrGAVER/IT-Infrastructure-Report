@@ -117,7 +117,7 @@ class StructuralUnit(TimestampMixin, Base):
     привязывается адрес размещения физического оборудования (см. Building.structural_unit_id).
     Иерархия через parent_id — тот же паттерн, что и у Department, — позволяет выбрать при
     генерации отчёта родительскую единицу и автоматически захватить все вложенные (см.
-    reporting.py: _expand_structural_unit_ids)."""
+    reporting/data.py:expand_structural_unit_ids)."""
 
     __tablename__ = "structural_units"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -364,7 +364,7 @@ class ISProtocol(TimestampMixin, Base):
     сразу отражается на уже сохранённых строках, без их отдельного пересохранения. description —
     отдельное, СВОЁ поле записи (a не справочника): произвольный комментарий пользователя к
     конкретному использованию протокола в этой ИС (см. ISProtocolsListEditor.vue), не путать с
-    ProtocolPortCatalog.description (общее техническое описание самого протокола) — reporting.py
+    ProtocolPortCatalog.description (общее техническое описание самого протокола) — reporting/
     показывает оба значения вместе, не выбирая одно вместо другого."""
 
     __tablename__ = "information_system_protocols"
@@ -864,7 +864,7 @@ class OpenPort(TimestampMixin, Base):
     port/protocol больше не отдельные колонки (правка "справочник — единственный источник правды
     для порта/протокола", см. миграцию b7f2c1e5a904_isprotocol_catalog_required): значения ВСЕГДА
     читаются join'ом к protocol_port_catalogs по protocol_catalog_id при каждом чтении (см.
-    services/serialization.py:enrich_open_port(s), reporting.py:_open_port_label) — правка записи
+    services/serialization.py:enrich_open_port(s), reporting/labels.py:open_port_label) — правка записи
     справочника сразу отражается на уже созданных портах, без их отдельного пересохранения (то,
     чего не было до этой правки — старая версия хранила снимок port/protocol на самой записи и
     актуализировала его только при пересохранении именно этой записи порта). protocol_catalog_id

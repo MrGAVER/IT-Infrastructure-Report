@@ -294,7 +294,7 @@ export const useCatalogsStore = defineStore('catalogs', {
         this.items['diagram-icons'] = [...(this.items['diagram-icons'] ?? []), icon]
       })
     },
-    /** id единицы + все id её потомков — нужно для фильтра "включая дочерние" (см. reporting.py backend). */
+    /** id единицы + все id её потомков — нужно для фильтра "включая дочерние" (см. reporting/ backend). */
     unitAndDescendantIds(rootId: string): Set<string> {
       const result = new Set<string>([rootId])
       const children = new Map<string, string[]>()

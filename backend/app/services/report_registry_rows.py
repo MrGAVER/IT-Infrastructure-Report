@@ -1,10 +1,10 @@
 """
 "Виртуальные" сущности конструктора отчётов — 4 плоские, уже полностью посчитанные коллекции
-строк, побитово повторяющие вывод регламентированного отчёта (backend/app/reporting.py). В отличие
+строк, побитово повторяющие вывод регламентированного отчёта (backend/app/reporting/). В отличие
 от обычных сущностей MODEL_MAP (report_meta.py), у них нет соответствующей таблицы в БД: каждая
-строка собирается в Python по той же логике, что использует reporting.py, и переиспользует
-дословно ТЕ ЖЕ функции (_is_row_values/_device_row_values/_connection_row_values_list/
-_vm_row_values) — специально, чтобы вывод конструктора и регламентированного отчёта не могли
+строка собирается в Python по той же логике, что использует reporting/, и переиспользует
+дословно ТЕ ЖЕ функции (is_row_values/device_row_values/connection_row_values_list/
+vm_row_values) — специально, чтобы вывод конструктора и регламентированного отчёта не могли
 разойтись по одной и той же причине, по которой в проекте вообще принято выносить общую логику в
 одно место (см. README, "Shared helpers prevent divergence").
 
@@ -17,13 +17,13 @@ to_many-связей (все значения уже "сплющены" в пл�
 Каждый loader принимает (session, structural_unit_ids) — второй параметр (см. ReportContext) даёт
 runtime-фильтр по структурным единицам размещения оборудования (models.StructuralUnit), тот же,
 что фильтрует регламентированный отчёт (reporting.build_report): просто передаётся дальше в
-_load_report_data() без какой-либо своей логики — фильтрация выполняется там же, где и для
+load_report_data() без какой-либо своей логики — фильтрация выполняется там же, где и для
 регламентированного отчёта, поэтому вывод этих сущностей не может разойтись с ним и по фильтру
 структурных единиц, не только по формату строк.
 
 Порядок вывода строк каждой сущности — тот самый, что и в оригинальном отчёте (в частности, для
 "Организация подключений" — уже отсортированный/сгруппированный список из
-_connection_row_values_list), поэтому шаблон-заготовка конструктора (report_seed_templates.py)
+connection_row_values_list), поэтому шаблон-заготовка конструктора (report_seed_templates.py)
 использует эти сущности БЕЗ дополнительной сортировки в data_source — иначе он мог бы разойтись
 с оригинальным порядком строк.
 """
@@ -37,11 +37,11 @@ from typing import Any, Callable
 from sqlalchemy.orm import Session
 
 from ..reporting import (
-    _connection_row_values_list,
-    _device_row_values,
-    _is_row_values,
-    _load_report_data,
-    _vm_row_values,
+    connection_row_values_list,
+    device_row_values,
+    is_row_values,
+    load_report_data,
+    vm_row_values,
 )
 
 
@@ -93,9 +93,9 @@ _IS_FIELDS = [
 
 
 def _load_is_rows(session: Session, structural_unit_ids: list | None = None) -> list[SimpleNamespace]:
-    d = _load_report_data(session, None, structural_unit_ids)
+    d = load_report_data(session, None, structural_unit_ids)
     names = [f.name for f in _IS_FIELDS]
-    return _rows_from_values([_zip_fields(names, _is_row_values(obj, d)) for obj in d.systems])
+    return _rows_from_values([_zip_fields(names, is_row_values(obj, d)) for obj in d.systems])
 
 
 # ---------- Лист 2 "Инвентаризац. физ. устройств ИС" ----------
@@ -117,9 +117,9 @@ _DEVICE_FIELDS = [
 
 
 def _load_device_rows(session: Session, structural_unit_ids: list | None = None) -> list[SimpleNamespace]:
-    d = _load_report_data(session, None, structural_unit_ids)
+    d = load_report_data(session, None, structural_unit_ids)
     names = [f.name for f in _DEVICE_FIELDS]
-    return _rows_from_values([_zip_fields(names, _device_row_values(dev, d)) for dev in d.devices])
+    return _rows_from_values([_zip_fields(names, device_row_values(dev, d)) for dev in d.devices])
 
 
 # ---------- Лист 3 "Организация подключений" ----------
@@ -146,12 +146,12 @@ _CONNECTION_FIELDS = [
 
 
 def _load_connection_rows(session: Session, structural_unit_ids: list | None = None) -> list[SimpleNamespace]:
-    d = _load_report_data(session, None, structural_unit_ids)
+    d = load_report_data(session, None, structural_unit_ids)
     names = [f.name for f in _CONNECTION_FIELDS]
-    # _connection_row_values_list возвращает строки с номером (№) первым элементом — здесь он не
+    # connection_row_values_list возвращает строки с номером (№) первым элементом — здесь он не
     # нужен: конструктор нумерует повторяющуюся строку сам (ячейка типа "№ по порядку"), в том же
     # порядке, что уже даёт эта функция.
-    return _rows_from_values([_zip_fields(names, row[1:]) for row in _connection_row_values_list(d)])
+    return _rows_from_values([_zip_fields(names, row[1:]) for row in connection_row_values_list(d)])
 
 
 # ---------- Лист 4 "Организация управления ВМ" ----------
@@ -171,9 +171,9 @@ _VM_FIELDS = [
 
 
 def _load_vm_rows(session: Session, structural_unit_ids: list | None = None) -> list[SimpleNamespace]:
-    d = _load_report_data(session, None, structural_unit_ids)
+    d = load_report_data(session, None, structural_unit_ids)
     names = [f.name for f in _VM_FIELDS]
-    return _rows_from_values([_zip_fields(names, _vm_row_values(v, d)) for v in d.vms])
+    return _rows_from_values([_zip_fields(names, vm_row_values(v, d)) for v in d.vms])
 
 
 VIRTUAL_ENTITIES: dict[str, VirtualEntity] = {

@@ -14,7 +14,7 @@ const LONG_OPTIONS = { timeoutMs: LONG_REQUEST_TIMEOUT_MS }
 
 /** POST /api/v1/reports/inventory — регламентный отчёт (Листы 1-4).
  * informationSystemId ограничивает отчёт одной ИС; structuralUnitIds — оборудованием
- * в выбранных структурных единицах и их потомках (см. build_report в reporting.py). */
+ * в выбранных структурных единицах и их потомках (см. build_report в reporting/). */
 export function generateInventoryReport(informationSystemId: string | null, structuralUnitIds: string[]) {
   const qs = informationSystemId ? `?information_system_id=${encodeURIComponent(informationSystemId)}` : ''
   return api.post<ReportResult>(`/reports/inventory${qs}`, { structural_unit_ids: structuralUnitIds.length ? structuralUnitIds : null }, LONG_OPTIONS)

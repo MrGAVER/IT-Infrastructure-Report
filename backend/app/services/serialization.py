@@ -150,7 +150,7 @@ def _load_device_lookups(devices: Sequence[PhysicalDevice], session: Session) ->
     interfaces = _select_in(session, DeviceInterface, DeviceInterface.physical_device_id, device_ids, DeviceInterface.name)
     device_by_interface = {i.id: i.physical_device_id for i in interfaces}
     # Управление может висеть на подинтерфейсе порта (например, Gi0/0.99 на VLAN управления): подинтерфейс с ролью
-    # «Управление» даёт порт и IP управления устройства так же, как в отчётах (reporting.py). Берём только такие
+    # «Управление» даёт порт и IP управления устройства так же, как в отчётах (reporting/). Берём только такие
     # подинтерфейсы — остальные на дашборде устройств не нужны.
     mgmt_subs = _select_in(
         session,
@@ -444,7 +444,7 @@ def _distinct_owners(sources: Sequence[InformationSystemSource], source_type: st
 
 
 def _is_ip_addresses(sources: Sequence[InformationSystemSource], vms: Sequence[VirtualMachine], ln: _InformationSystemLinks) -> list[str]:
-    """Тот же набор, что в столбце «IP-адреса» листа 1 регламентного отчёта (reporting._is_row_values): адреса ручных
+    """Тот же набор, что в столбце «IP-адреса» листа 1 регламентного отчёта (reporting.is_row_values): адреса ручных
     источников, затем адреса ВМ (последние — с префиксом); без пустых и повторов."""
     ips = [x.ip_address for src in sources for x in ln.source_ips_by_source.get(src.id, [])]
     ips += [_ip_text(x) for v in vms for x in ln.vm_ips_by_vm.get(v.id, [])]

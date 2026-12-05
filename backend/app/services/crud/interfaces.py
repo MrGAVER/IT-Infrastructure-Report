@@ -198,7 +198,7 @@ def _sync_interface_open_ports(obj: DeviceInterface, open_ports: Any, session: S
     diff-схемой по id, что и IP интерфейса чуть выше (см. sync_owner_open_ports). Раньше один
     список открытых портов относился ко всему устройству разом (owner_type=PHYSICAL_DEVICE) —
     это не позволяло корректно заполнить Лист 3 отчёта, где колонка "Перечень открытых портов"
-    относится к КОНКРЕТНОМУ физическому/логическому порту (см. reporting.py:_port_open_info)."""
+    относится к КОНКРЕТНОМУ физическому/логическому порту (см. reporting/sheet_connections.py:_ConnectionRows.open_info)."""
     sync_owner_open_ports(
         OwnerType.DEVICE_INTERFACE,
         obj.id,

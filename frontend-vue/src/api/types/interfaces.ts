@@ -157,7 +157,7 @@ export interface InterfaceDraftRow {
    * КОНКРЕТНОГО интерфейса — раньше один общий список (DeviceFormModal.vue) относился ко всему
    * устройству разом, что не позволяло корректно заполнить Лист 3 отчёта (колонка "Перечень
    * открытых портов" относится к конкретному физическому/логическому порту, см.
-   * backend/app/reporting.py:_port_open_info) и не давало скопировать набор портов с одного
+   * backend/app/reporting/:_port_open_info) и не давало скопировать набор портов с одного
    * интерфейса на другой. Персистится атомарно вместе с интерфейсом, см.
    * api/deviceInterfaces.ts:persistDeviceInterfaces. */
   open_ports: OpenPortDraftRow[]

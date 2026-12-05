@@ -13,7 +13,7 @@
 нужно, чтобы правила отбора и подписей проверялись тестами без разбора docx-файла.
 
 Источник данных — тот же загрузчик реестра, что у регламентированного Excel-отчёта
-(reporting._load_report_data), поэтому фильтр по структурным единицам и состав устройств не могут
+(reporting.load_report_data), поэтому фильтр по структурным единицам и состав устройств не могут
 разойтись с ним: при активном фильтре в документ попадают устройства выбранных единиц, а подключение
 — если хотя бы один его конец принадлежит этим устройствам (второй конец остаётся контекстом линии).
 
@@ -50,14 +50,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from types import SimpleNamespace
 from typing import Any, Iterable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import DeviceStackMember
-from ..reporting import _load_report_data
+from ..reporting import ReportData, load_report_data
 from .computed import device_management_ports_and_ips
 from .device_label import clean_system_name, device_label
 
@@ -134,7 +133,7 @@ def _natural(text: str) -> tuple[Any, ...]:
     return tuple(parts)
 
 
-def equipment_name(dev: Any, d: SimpleNamespace) -> str:
+def equipment_name(dev: Any, d: ReportData) -> str:
     """«Производитель модель»; без модели — тип устройства, без типа — серийный номер."""
     model = d.models.get(dev.model_id)
     # Производитель устройства необязателен, а у модели обязателен — без своего берём производителя модели.
@@ -153,7 +152,7 @@ def _device_label(dev: Any) -> str:
     return device_label(dev)
 
 
-def _port_roles(iface: Any, d: SimpleNamespace) -> set[str]:
+def _port_roles(iface: Any, d: ReportData) -> set[str]:
     """Роли порта и его подинтерфейсов: управление может висеть на подинтерфейсе (Gi0/0.99), но линия
     связи при этом физически одна — порт."""
     roles: set[str] = set()
@@ -172,12 +171,12 @@ def _purpose_rank(roles: set[str]) -> int:
     return len(_PURPOSE_GROUPS) - 1
 
 
-def _link_end(dev: Any, iface: Any, d: SimpleNamespace) -> str:
+def _link_end(dev: Any, iface: Any, d: ReportData) -> str:
     """Конец линии связи: «Производитель модель (системное имя) (порт)»."""
     return f"{equipment_name(dev, d)} ({_device_label(dev)}) ({iface.name})"
 
 
-def _link_rows(d: SimpleNamespace, include_reverse: bool = False) -> list[LinkRow]:
+def _link_rows(d: ReportData, include_reverse: bool = False) -> list[LinkRow]:
     """Строки таблицы 1. include_reverse=True добавляет к каждой линии обратную строку (см. докстринг модуля)."""
     allowed = d.allowed_device_ids
     ranked: list[tuple[int, LinkRow]] = []
@@ -243,7 +242,7 @@ def _ordered_devices(devices: Iterable[Any], stack_of: dict[str, str], position_
     )
 
 
-def _vlan_groups(devices: list[Any], stack_of: dict[str, str], d: SimpleNamespace) -> list[VlanGroup]:
+def _vlan_groups(devices: list[Any], stack_of: dict[str, str], d: ReportData) -> list[VlanGroup]:
     clusters: dict[str, list[Any]] = {}
     for dev in devices:  # devices уже упорядочены: стек остаётся на месте первого участника
         clusters.setdefault(stack_of.get(dev.id, dev.id), []).append(dev)
@@ -279,7 +278,7 @@ def _vlan_groups(devices: list[Any], stack_of: dict[str, str], d: SimpleNamespac
     return groups
 
 
-def _management_ips(dev: Any, d: SimpleNamespace) -> list[str]:
+def _management_ips(dev: Any, d: ReportData) -> list[str]:
     mgmt_ifaces = [i for i in d.ifaces_by_device.get(dev.id, []) if i.is_management]
     mgmt_vlans = [x for x in d.device_vlan_by_device.get(dev.id, []) if x.is_management]
     mgmt_subs = [x for x in d.subs_by_device.get(dev.id, []) if x.is_management]
@@ -294,7 +293,7 @@ def _management_ips(dev: Any, d: SimpleNamespace) -> list[str]:
     return list(dict.fromkeys(ip.split("/", 1)[0] for ip in ips))
 
 
-def _equipment_rows(devices: list[Any], d: SimpleNamespace) -> list[EquipmentRow]:
+def _equipment_rows(devices: list[Any], d: ReportData) -> list[EquipmentRow]:
     def placement_of(dev: Any) -> tuple[str, tuple[Optional[str], Optional[str]]]:
         room = d.rooms.get(dev.room_id)
         building = d.buildings.get(dev.building_id)
@@ -332,7 +331,7 @@ def collect_structural_appendix(
     обратные строки линий связи (как в Excel-отчёте).
 
     Пример: collect_structural_appendix(session, include_reverse_links=True).links"""
-    d = _load_report_data(session, None, structural_unit_ids)
+    d = load_report_data(session, None, structural_unit_ids)
     stack_of, position_of = _stack_membership(session)
     devices = _ordered_devices(d.devices, stack_of, position_of)
     return AppendixData(

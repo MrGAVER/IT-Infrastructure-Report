@@ -1238,7 +1238,9 @@ backend/
     config.py        — конфигурация (неизменяемый `Settings`, окружение читается один раз при импорте; каталоги создаёт `ensure_data_dirs()`), версия приложения
     alembic_filters.py — фильтр сравнения схемы для `alembic check` (его импортирует alembic/env.py)
     db.py             — подключение к БД
-    reporting.py      — генерация регламентированного Excel-отчёта (4 листа)
+    reporting/        — генерация регламентированного Excel-отчёта (4 листа): `data.py` — типизированный `ReportData` и загрузка
+                        из БД, `labels.py`/`headers.py` — подписи и заголовки, `sheet_is.py`, `sheet_devices.py`, `sheet_connections.py`,
+                        `sheet_vms.py` — по модулю на лист, `build.py` — сборка книги
   alembic/            — миграции БД
   docker-entrypoint.sh — точка входа образа: копия SQLite → `alembic upgrade head` → сервер
   tests/              — тесты backend (pytest; часть файлов в стиле unittest)

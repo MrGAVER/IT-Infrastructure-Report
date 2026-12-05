@@ -1,7 +1,7 @@
 """
 Тесты на backend/app/services/computed.py — общую логику "IP/порт управления устройства с учётом
 VLAN", которая раньше была независимо продублирована в serialization.py (дашборд) и дважды в
-reporting.py (Лист 2 и Лист 3). Модуль не имеет зависимостей от SQLAlchemy, поэтому тестируется
+reporting/ (Лист 2 и Лист 3). Модуль не имеет зависимостей от SQLAlchemy, поэтому тестируется
 напрямую, без моков и без in-memory БД.
 
 Запуск: python3 -m unittest discover -s backend/tests -v

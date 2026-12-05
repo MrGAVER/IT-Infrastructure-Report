@@ -62,7 +62,7 @@ export const useDevicesStore = defineStore('devices', {
       if (state.structuralUnitIds.length) {
         // Устройство относится к единице через своё здание (building.structural_unit_id).
         // Выбор родительской единицы включает все дочерние — тот же принцип
-        // parent→child expansion, что в backend/app/reporting.py (см. память проекта).
+        // parent→child expansion, что в backend/app/reporting/ (см. память проекта).
         const wanted = new Set<string>()
         for (const id of state.structuralUnitIds) {
           for (const x of catalogs.unitAndDescendantIds(id)) wanted.add(x)
