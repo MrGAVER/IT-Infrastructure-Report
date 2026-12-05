@@ -4,7 +4,7 @@
 // /resources/information-systems/{id}/details (см. InformationSystemDetails в api/types/informationSystems.ts).
 // Портировано с openInformationSystemForm/saveInformationSystemForm в
 // прежнем vanilla-фронтенде (до 2.60.0). Устаревшие связанные таблицы (ips/devices/vms/
-// containers) удалены вместе со всей их поддержкой (миграция b7f2c1e5a904, см. models.py) —
+// containers) удалены вместе со всей их поддержкой (миграция b7f2c1e5a904, см. models/) —
 // sources (InformationSystemSource) теперь единственный источник этих данных.
 import { computed, reactive, ref, watch, useId } from 'vue'
 import { api, createResource } from '../api/client'
@@ -60,7 +60,7 @@ const cryptoProtectionOptions = computed<SearchableSelectOption[]>(() =>
   (catalogs.items['crypto-protection-means'] ?? []).map((c) => ({ value: c.id, label: c.name as string })),
 )
 
-/** SupportMethod.support_organization_id (models.py), если задан. CatalogItem типизирован через
+/** SupportMethod.support_organization_id (models/), если задан. CatalogItem типизирован через
  * индексную сигнатуру ([key: string]: unknown), поэтому нужен явный каст. */
 function methodOrganizationId(m: CatalogItem): string | null {
   return (m.support_organization_id as string | null | undefined) ?? null
@@ -148,7 +148,7 @@ watch(
           ;(form[key] as string) = (value as string) ?? ''
         }
       }
-      // name уникален (UniqueConstraint в backend/app/models.py) — под тем же названием копию
+      // name уникален (UniqueConstraint в backend/app/models/) — под тем же названием копию
       // не сохранить, заставляем ввести новое явно.
       if (isCopy) form.name = ''
     }

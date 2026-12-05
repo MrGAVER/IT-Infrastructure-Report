@@ -37,7 +37,7 @@ def os_label(obj):
 
 def open_port_label(p, d: ReportData) -> str:
     """Текст одного открытого порта для отчёта: 'TCP/443 HTTPS Описание порта'. port/protocol_type
-    больше не колонки OpenPort (см. models.py, миграция b7f2c1e5a904) — резолвятся join'ом к
+    больше не колонки OpenPort (см. models/, миграция b7f2c1e5a904) — резолвятся join'ом к
     protocol_port_catalogs по protocol_catalog_id при каждом построении отчёта, поэтому правка
     записи справочника отражается на уже созданных портах сразу. Общий хелпер для Листа 3
     (_port_open_info в connection_row_values_list) и Листа 4 (vm_row_values), чтобы формат строки

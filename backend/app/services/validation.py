@@ -148,7 +148,7 @@ def duplicate_system_name(session: Session, value: str | None, current_id: str |
     # участников стека — это норма для такого железа, а не ошибка заполнения формы, поэтому
     # предупреждение не нужно, если совпадение найдено внутри ОДНОГО И ТОГО ЖЕ стека
     # (DeviceStackMember.physical_device_id уникален — участник состоит максимум в одном стеке,
-    # см. models.py). На создании (current_id ещё нет — устройство только заводится, оно
+    # см. models/). На создании (current_id ещё нет — устройство только заводится, оно
     # физически не может уже состоять в стеке) эта ветка не участвует — предупреждение всё равно
     # сработает как раньше, а к стеку устройство добавляют отдельным шагом после создания.
     current_stack_id = session.scalar(select(DeviceStackMember.stack_id).where(DeviceStackMember.physical_device_id == current_id))

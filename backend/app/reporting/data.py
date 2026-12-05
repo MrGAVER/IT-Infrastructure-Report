@@ -176,7 +176,7 @@ def _allowed_device_ids_for_structural_units(d: ReportData, structural_unit_ids:
 def is_source_links(obj, d: ReportData) -> tuple:
     """Возвращает (linked_devices, linked_vms, linked_containers) для одной ИС из унифицированных
     source-записей (InformationSystemSource — единственный механизм этой связи с миграции
-    b7f2c1e5a904, см. models.py). Вынесено из is_row_values(), чтобы эту же логику мог
+    b7f2c1e5a904, см. models/). Вынесено из is_row_values(), чтобы эту же логику мог
     переиспользовать _is_related_device_ids() (фильтр листа 'Перечень ИС' по структурной единице)
     без дублирования и риска разойтись."""
     linked_devices = []

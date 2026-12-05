@@ -36,7 +36,7 @@ export type DeviceForm = ReturnType<typeof emptyDeviceForm>
 /**
  * Значения формы из устройства: редактируемого (props.device) либо донора копирования (props.copyFrom). Без источника — пустая
  * форма. Булевы поля приводятся к boolean, остальные — к строке (null → ''). serial_number уникален
- * (UniqueConstraint в backend/app/models.py) — под тем же серийником сохранить копию не получится, заставляем ввести новый явно.
+ * (UniqueConstraint в backend/app/models/) — под тем же серийником сохранить копию не получится, заставляем ввести новый явно.
  */
 export function deviceFormFromSource(source: Device | null, isCopy: boolean): DeviceForm {
   const next = emptyDeviceForm()

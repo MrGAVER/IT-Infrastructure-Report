@@ -151,7 +151,7 @@ def _insert_information_system_source(
 
 def _insert_legacy_is_protocol(conn: sqlite3.Connection, is_id: str, *, protocol: str | None, port: int | None) -> str:
     """Строка information_system_protocols без protocol_catalog_id — состояние, возможное до этой
-    миграции (protocol_catalog_id было опциональным полем, см. models.py до правки)."""
+    миграции (protocol_catalog_id было опциональным полем, см. models/ до правки)."""
     protocol_id = _uid()
     now = datetime.now(timezone.utc).isoformat()
     conn.execute(

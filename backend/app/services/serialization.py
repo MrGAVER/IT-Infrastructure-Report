@@ -95,7 +95,7 @@ def _unique_joined(values: Iterable[str]) -> str:
 
 
 def enrich_open_port(obj: OpenPort, session: Session) -> dict[str, Any]:
-    """port/protocol больше не колонки OpenPort (см. models.py, миграция b7f2c1e5a904) —
+    """port/protocol больше не колонки OpenPort (см. models/, миграция b7f2c1e5a904) —
     вычисляются на КАЖДОЕ чтение из protocol_port_catalogs по protocol_catalog_id, поэтому правка
     записи справочника отражается на уже созданных портах сразу, без их отдельного пересохранения.
     Единичный вариант enrich_open_ports() ниже — для одного объекта (create_resource/
@@ -453,7 +453,7 @@ def _is_ip_addresses(sources: Sequence[InformationSystemSource], vms: Sequence[V
 
 def _enrich_single_information_system(obj: InformationSystem, ln: _InformationSystemLinks) -> dict[str, Any]:
     """Читаемые summary-поля одной ИС из унифицированных source-записей (InformationSystemSource — единственный механизм
-    этой связи, см. models.py)."""
+    этой связи, см. models/)."""
     sources = ln.source_by_is.get(obj.id, [])
     devices = _distinct_owners(sources, SourceType.DEVICE, ln.device_map)
     vms = _distinct_owners(sources, SourceType.VM, ln.vm_map)

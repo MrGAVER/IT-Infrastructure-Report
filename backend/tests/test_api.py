@@ -18,7 +18,7 @@ from app.config import REPORT_DIR
 def _create_device_type(client, name: str, **extra):
     """Создаёт тип устройства с первой попавшейся существующей категорией. category_id обязателен
     с тех пор, как DeviceType обзавёлся DeviceCategory (диаграмма топологии сети, см.
-    app/models.py) — большинству тестов в этом файле конкретная категория безразлична, им нужен
+    app/models/) — большинству тестов в этом файле конкретная категория безразлична, им нужен
     только синтаксически валидный тип устройства для последующего создания физических устройств."""
     category_id = client.get("/api/v1/resources/device-categories", params={"limit": 1}).json()["items"][0]["id"]
     return client.post("/api/v1/resources/device-types", json={"name": name, "category_id": category_id, **extra}).json()
@@ -683,7 +683,7 @@ class TestInformationSystemDetails:
 
     def test_sync_details_rejects_malformed_ip_in_sources(self, client):
         """information_system_ips (legacy) удалена вместе с остальными устаревшими таблицами-
-        связками ИС (см. models.py, миграция b7f2c1e5a904) — IP теперь вводится через вложенный
+        связками ИС (см. models/, миграция b7f2c1e5a904) — IP теперь вводится через вложенный
         список ips на строке sources (InformationSystemSource), по одному адресу на отдельное
         поле (миграция d8e35a1c7f60), и валидация формата — там же (_sync_source_ip_addresses)."""
         info = client.post("/api/v1/resources/information-systems", json={"name": "ИС с плохим IP"}).json()
@@ -1797,7 +1797,7 @@ class TestNewDomainVlanAssignedToAllDomainDevices:
 
 class TestDeviceStacks:
     """Пункт 5 правки "создание физического устройства": стек физических устройств, соединённых
-    на основании указанных портов (см. DeviceStack/DeviceStackMember в models.py — межстековые
+    на основании указанных портов (см. DeviceStack/DeviceStackMember в models/ — межстековые
     соединения переиспользуют обычный Connection, отдельной сущности под кабель между членами
     стека нет)."""
 

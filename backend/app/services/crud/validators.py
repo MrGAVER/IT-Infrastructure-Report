@@ -185,7 +185,7 @@ def _validate_device_type_entry(
 ) -> None:
     # Интеграционный фикс (слияние feature/network-topology-diagram + fix/usability-batch4):
     # DeviceType.category_id стал обязательным NOT NULL FK в рамках фичи диаграммы топологии
-    # сети (models.py, миграция 38e9b2624a53), но ни generic-валидатор здесь, ни
+    # сети (models/, миграция 38e9b2624a53), но ни generic-валидатор здесь, ни
     # quickAdd/schema.ts не были обновлены под это требование — POST /resources/device-types
     # без category_id падал сырым 409 "NOT NULL constraint failed" вместо понятной ошибки.
     # Саму ссылочную целостность (существует ли такая категория) отдельно не проверяем —

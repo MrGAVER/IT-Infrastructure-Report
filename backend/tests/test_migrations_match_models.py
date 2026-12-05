@@ -1,4 +1,4 @@
-"""Тест-страж: схема после `alembic upgrade head` совпадает с models.py (A-14, R1-02).
+"""Тест-страж: схема после `alembic upgrade head` совпадает с models/ (A-14, R1-02).
 
 Раньше CI этого не проверял, и схема из миграций тихо разошлась с моделями: у `created_at`/`updated_at` в базе из миграций
 стоял NULLABLE, а модель обещает NOT NULL; часть индексов и ограничений существовала под другими именами или только в базе.
@@ -90,7 +90,7 @@ def _assert_matches_whitelist(drift: set[str], expected: set[str]) -> None:
     problems = []
     if new:
         problems.append(
-            "Схема из миграций разошлась с models.py. Нужна миграция (alembic revision) или правка модели — НЕ "
+            "Схема из миграций разошлась с models/. Нужна миграция (alembic revision) или правка модели — НЕ "
             "дописывайте строки в EXPECTED_DRIFT:\n  " + "\n  ".join(new)
         )
     if fixed:

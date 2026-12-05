@@ -17,7 +17,7 @@ export interface InformationSystemDetails {
 }
 
 /** owner_id — id устройства/ВМ/контейнера в зависимости от source_type (миграция 944bd490d967,
- * см. backend/app/models.py:InformationSystemSource) — заменяет прежние три отдельные FK-поля
+ * см. backend/app/models/information_systems.py:InformationSystemSource) — заменяет прежние три отдельные FK-поля
  * (physical_device_id/virtual_machine_id/container_id), у которых реально было заполнено от силы
  * одно; null при source_type='manual'. */
 export interface ISSource {
@@ -40,7 +40,7 @@ export interface CatalogPickerDraftRow {
 }
 
 /** Черновая строка ISProtocolsListEditor.vue. protocol/port больше не колонки backend-модели
- * (см. models.py, миграция b7f2c1e5a904) — значения показываются read-only из выбранной записи
+ * (см. models/, миграция b7f2c1e5a904) — значения показываются read-only из выбранной записи
  * справочника (protocol_catalog_id), обязательного поля. */
 export interface ISProtocolDraftRow {
   id?: string

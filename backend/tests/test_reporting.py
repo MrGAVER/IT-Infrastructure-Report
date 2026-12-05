@@ -330,7 +330,7 @@ class Sheet3Connections(ReportingTestCase):
         C = self.C
         dev1, _ = self._two_devices_two_connections()
         # if1 = eth0 устройства d1 (см. _two_devices_two_connections) — порты вешаем именно на него.
-        # protocol_catalog_id обязателен (port/protocol больше не колонки OpenPort, см. models.py) —
+        # protocol_catalog_id обязателен (port/protocol больше не колонки OpenPort, см. models/) —
         # значения резолвятся join'ом к protocol_port_catalogs при построении отчёта.
         cat_ssh = C["ProtocolPortCatalog"](id="cat-ssh", port=22, protocol_type="SSH")
         cat_snmp = C["ProtocolPortCatalog"](id="cat-snmp", port=161, protocol_type="SNMP")

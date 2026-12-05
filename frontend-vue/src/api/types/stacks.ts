@@ -24,7 +24,7 @@ export interface DeviceStackMember {
  * "просмотр... вместе": участники — Device (см. enrich_devices) плюс два поля из членства, и
  * связывающие подключения — та же форма, что Connection (./connections.ts, см. enrich_connections),
  * вычисленные на лету по признаку "оба конца — интерфейсы устройств из этого стека" (не
- * хранятся отдельным флагом, см. docstring класса DeviceStack в models.py). */
+ * хранятся отдельным флагом, см. docstring класса DeviceStack в models/). */
 export interface DeviceStackMemberDetail extends Device {
   stack_member_id: string
   stack_position: number

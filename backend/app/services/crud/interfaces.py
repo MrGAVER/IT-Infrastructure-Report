@@ -272,7 +272,7 @@ def _synced_interfaces_response(device_id: str, session: Session) -> dict[str, A
                         .order_by(IPAddress.ip_address)
                     ).all()
                 ],
-                # port больше не колонка OpenPort (см. models.py) — сортируем по номеру порта из
+                # port больше не колонка OpenPort (см. models/) — сортируем по номеру порта из
                 # справочника через join, а не по несуществующей больше колонке.
                 "open_ports": enrich_open_ports(
                     session.scalars(

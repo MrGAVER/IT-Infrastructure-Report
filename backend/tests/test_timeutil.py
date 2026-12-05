@@ -75,7 +75,8 @@ def test_to_naive_utc():
 # Модели: в БД не попадают aware-значения
 # ---------------------------------------------------------------------------------------------------------------------
 def test_models_do_not_use_aware_defaults():
-    source = (Path(__file__).resolve().parent.parent / "app" / "models.py").read_text(encoding="utf-8")
+    models_dir = Path(__file__).resolve().parent.parent / "app" / "models"
+    source = "\n".join(path.read_text(encoding="utf-8") for path in sorted(models_dir.glob("*.py")))
     assert "datetime.now(timezone.utc)" not in source, "значения по умолчанию колонок DateTime — только utcnow_naive"
 
 

@@ -92,7 +92,7 @@ jobs:
           git diff --exit-code -- requirements.lock requirements-dev.lock requirements-build.lock
 
       - name: alembic check (SQLite) — схема из миграций совпадает с моделями
-        # Изменили models.py и забыли миграцию (или наоборот) — «No new upgrade operations detected» не выйдет, слияние блокируется.
+        # Изменили models/ и забыли миграцию (или наоборот) — «No new upgrade operations detected» не выйдет, слияние блокируется.
         # Строится пустая база цепочкой миграций, затем сравнивается с Base.metadata (compare_type и фильтр SQLite — alembic/env.py).
         working-directory: backend
         env:
