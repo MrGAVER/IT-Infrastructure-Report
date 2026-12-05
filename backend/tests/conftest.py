@@ -349,6 +349,26 @@ def _reset_export_cache():
 
 
 @pytest.fixture()
+def override_settings(monkeypatch):
+    """Подменяет поля `config.settings` на время теста: `override_settings(report_max_files=3)`.
+
+    Единственный правильный способ менять настройки в тестах модулей, которые читают `config.settings.<поле>` в момент вызова
+    (код-ревью 2026-12-02, п. 15: два источника правды — `settings` и модульные псевдонимы — допускали рассинхрон «тест подменил
+    псевдоним, а модуль прочитал settings»). Модули, ещё импортирующие псевдонимы по значению, по-прежнему подменяют их напрямую
+    (см. ALLOWED в test_review_p3_config_aliases.py); по мере перевода модуля на settings его строка уходит из ALLOWED,
+    а тесты — на эту фикстуру.
+    """
+    import dataclasses
+
+    from app import config
+
+    def apply(**changes):
+        monkeypatch.setattr(config, "settings", dataclasses.replace(config.settings, **changes))
+
+    return apply
+
+
+@pytest.fixture()
 def client_factory(db_session, monkeypatch):
     """Фабрика TestClient с app.db.get_db, подменённым на фикстурную сессию/движок выше, чтобы
     тесты не трогали настоящий infra_registry.db и не зависели друг от друга по данным.

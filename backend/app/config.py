@@ -222,6 +222,13 @@ class Settings:
 # скрипт или тест, импортировавший app.config, оставлял папки в текущем каталоге): см. ensure_data_dirs().
 settings = Settings.from_env()
 
+# Ниже — модульные псевдонимы полей `settings` (`APP_DATA_DIR = settings.data_dir` и далее). Это слой совместимости, а не второй
+# источник правды: новый код читает `config.settings.<поле>` в момент вызова (`from .. import config`), тесты подменяют `settings`
+# целиком фикстурой `override_settings(<поле>=значение)` (tests/conftest.py). Модули, которые ещё импортируют псевдонимы по значению
+# (`from ..config import REPORT_DIR`), перечислены в ALLOWED в tests/test_review_p3_config_aliases.py: новые импорты псевдонимов тест
+# запрещает, а список может только уменьшаться — по мере перевода модулей на `settings` строки из него уходят. Подмена псевдонима
+# в тесте такого модуля (`monkeypatch.setattr(module, "REPORT_DIR", ...)`) не затрагивает модули, уже читающие `settings`, поэтому
+# переводить на `settings` нужно модуль вместе с его тестами.
 APP_DATA_DIR = settings.data_dir
 REPORT_DIR = settings.report_dir
 

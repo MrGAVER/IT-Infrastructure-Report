@@ -96,11 +96,13 @@ class TestAuditSubdirectory:
         _make_reports(tmp_path, 3)
         assert cleanup_old_reports(tmp_path, max_age_days=30, max_files=2) == 1
 
-    def test_generating_an_audit_report_makes_room_for_it_only_in_the_audit_directory(self, client, tmp_path, monkeypatch):
+    def test_generating_an_audit_report_makes_room_for_it_only_in_the_audit_directory(
+        self, client, tmp_path, monkeypatch, override_settings
+    ):
         from app.api import reports
 
         monkeypatch.setattr(reports, "REPORT_DIR", tmp_path)
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 3)
+        override_settings(report_max_files=3)
         root_files = _make_reports(tmp_path, 3)  # квота корня уже занята
         assert client.post("/api/v1/reports/audit-log").status_code == 200
         assert all(path.exists() for path in root_files), "отчёт аудита не должен вытеснять обычные отчёты"
@@ -236,11 +238,11 @@ class TestFailures:
 # ---------------------------------------------------------------------------------------------------------------------
 class TestThrottle:
     @pytest.fixture()
-    def clock(self, monkeypatch):
+    def clock(self, monkeypatch, override_settings):
         state = {"now": 1000.0}
         monkeypatch.setattr(report_cleanup, "_clock", lambda: state["now"])
-        monkeypatch.setattr(report_cleanup, "REPORT_RETENTION_DAYS", 30)
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 200)
+        override_settings(report_retention_days=30)
+        override_settings(report_max_files=200)
         return state
 
     def _stale(self, directory: Path, name: str) -> Path:
@@ -260,8 +262,8 @@ class TestThrottle:
         clock["now"] += 1
         assert cleanup_before_new_report(tmp_path) == 1 and not second.exists()
 
-    def test_quota_is_enforced_on_every_call_even_between_age_scans(self, tmp_path, clock, monkeypatch):
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 3)
+    def test_quota_is_enforced_on_every_call_even_between_age_scans(self, tmp_path, clock, monkeypatch, override_settings):
+        override_settings(report_max_files=3)
         cleanup_before_new_report(tmp_path)  # первый проход (возраст)
         _make_reports(tmp_path, 6)
         clock["now"] += 5
@@ -276,9 +278,9 @@ class TestThrottle:
         assert cleanup_before_new_report(one) == 1
         assert cleanup_before_new_report(two) == 1 and not a.exists() and not b.exists()
 
-    def test_disabled_retention_still_enforces_the_quota(self, tmp_path, clock, monkeypatch):
-        monkeypatch.setattr(report_cleanup, "REPORT_RETENTION_DAYS", 0)
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 5)
+    def test_disabled_retention_still_enforces_the_quota(self, tmp_path, clock, monkeypatch, override_settings):
+        override_settings(report_retention_days=0)
+        override_settings(report_max_files=5)
         _make_reports(tmp_path, 9, newest_age=400 * 86400)
         assert cleanup_before_new_report(tmp_path) == 5
         assert len(_names(tmp_path)) == 4
@@ -300,8 +302,8 @@ class TestEndpointsKeepTheQuota:
         return tmp_path
 
     @pytest.mark.parametrize("retention_days", [30, 0], ids=["retention-30", "retention-disabled"])
-    def test_250_reports_in_a_row_leave_at_most_200_files(self, client, report_dir, monkeypatch, retention_days):
-        monkeypatch.setattr(report_cleanup, "REPORT_RETENTION_DAYS", retention_days)
+    def test_250_reports_in_a_row_leave_at_most_200_files(self, client, report_dir, monkeypatch, retention_days, override_settings):
+        override_settings(report_retention_days=retention_days)
         last = None
         for _ in range(250):
             response = client.post(f"{API}/reports/audit-log")
@@ -312,9 +314,9 @@ class TestEndpointsKeepTheQuota:
         assert (report_dir / "audit" / last).exists(), "только что созданный отчёт не удаляется"
         assert client.get(f"{API}/reports/audit-log/download/{last}").status_code == 200
 
-    def test_all_three_generating_endpoints_respect_a_small_quota(self, client, report_dir, monkeypatch):
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 3)
-        monkeypatch.setattr(report_cleanup, "REPORT_RETENTION_DAYS", 0)
+    def test_all_three_generating_endpoints_respect_a_small_quota(self, client, report_dir, monkeypatch, override_settings):
+        override_settings(report_max_files=3)
+        override_settings(report_retention_days=0)
         config = {
             "sheets": [
                 {
@@ -338,8 +340,8 @@ class TestEndpointsKeepTheQuota:
             assert client.post(f"{API}/reports/audit-log").status_code == 200
             assert len(_names(report_dir)) <= 3 and len(_names(report_dir / "audit")) <= 3  # квоты корня и audit/ раздельные
 
-    def test_files_that_are_not_reports_survive_the_quota(self, client, report_dir, monkeypatch):
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 2)
+    def test_files_that_are_not_reports_survive_the_quota(self, client, report_dir, monkeypatch, override_settings):
+        override_settings(report_max_files=2)
         (report_dir / "README.txt").write_text("служебный файл")
         for _ in range(5):
             assert client.post(f"{API}/reports/audit-log").status_code == 200

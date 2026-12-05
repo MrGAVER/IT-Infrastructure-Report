@@ -56,8 +56,6 @@ ALLOWED: frozenset[tuple[str, str]] = frozenset(
         ("backend/app/services/auth/security_headers.py", "CSP_POLICY"),
         ("backend/app/services/auth/sessions.py", "AUTH_SESSION_TTL_HOURS"),
         ("backend/app/services/db_backup.py", "DATABASE_URL"),
-        ("backend/app/services/report_cleanup.py", "REPORT_MAX_FILES"),
-        ("backend/app/services/report_cleanup.py", "REPORT_RETENTION_DAYS"),
     }
 )
 

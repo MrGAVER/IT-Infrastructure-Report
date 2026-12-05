@@ -25,7 +25,8 @@ import threading
 import time
 from pathlib import Path
 
-from ..config import AUDIT_REPORT_SUBDIR, REPORT_MAX_FILES, REPORT_RETENTION_DAYS
+from .. import config
+from ..config import AUDIT_REPORT_SUBDIR
 
 logger = logging.getLogger(__name__)
 
@@ -98,8 +99,8 @@ def _clean_group(files: list[Path], threshold: float | None, quota: int | None) 
 
 def cleanup_old_reports(
     report_dir: Path,
-    max_age_days: int = REPORT_RETENTION_DAYS,
-    max_files: int = REPORT_MAX_FILES,
+    max_age_days: int | None = None,
+    max_files: int | None = None,
     *,
     keep_free: int = 0,
     keep_free_group: str = ROOT_GROUP,
@@ -118,6 +119,9 @@ def cleanup_old_reports(
         cleanup_old_reports(REPORT_DIR, keep_free=1)                   # перед созданием отчёта в корне
         cleanup_old_reports(REPORT_DIR, keep_free=1, keep_free_group=AUDIT_GROUP)  # перед отчётом аудита
     """
+    # Не заданные явно пределы берутся из настроек в момент вызова, а не при импорте модуля (config.settings — единственный источник).
+    max_age_days = config.settings.report_retention_days if max_age_days is None else max_age_days
+    max_files = config.settings.report_max_files if max_files is None else max_files
     if (max_age_days <= 0 and max_files <= 0) or not report_dir.is_dir():
         return 0
     threshold = time.time() - max_age_days * 86400 if max_age_days > 0 else None
@@ -141,8 +145,8 @@ def cleanup_before_new_report(report_dir: Path, *, audit: bool = False) -> int:
             _last_age_scan[key] = now
     return cleanup_old_reports(
         report_dir,
-        max_age_days=REPORT_RETENTION_DAYS if due else 0,
-        max_files=REPORT_MAX_FILES,
+        max_age_days=config.settings.report_retention_days if due else 0,
+        max_files=config.settings.report_max_files,
         keep_free=1,
         keep_free_group=AUDIT_GROUP if audit else ROOT_GROUP,
     )

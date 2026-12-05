@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from app.services import report_cleanup, report_limits
+from app.services import report_limits
 from app.services.report_limits import REPORT_MAX_CONCURRENT, REPORT_RETRY_AFTER_SECONDS, report_slot
 
 API = "/api/v1"
@@ -160,9 +160,9 @@ def test_contract_every_report_endpoint_cleans_up_inside_the_slot():
 class TestSeparateQuotas:
     """Корень и audit/ — две независимые группы файлов: поток отчётов viewer не вытесняет отчёты аудита."""
 
-    def test_a_flood_of_ordinary_reports_does_not_evict_audit_reports(self, client, report_dir, monkeypatch):
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 3)
-        monkeypatch.setattr(report_cleanup, "REPORT_RETENTION_DAYS", 0)
+    def test_a_flood_of_ordinary_reports_does_not_evict_audit_reports(self, client, report_dir, monkeypatch, override_settings):
+        override_settings(report_max_files=3)
+        override_settings(report_retention_days=0)
         audit_name = client.post(f"{API}/reports/audit-log").json()["file_name"]
         for _ in range(8):
             assert client.post(f"{API}/reports/inventory").status_code == 200
@@ -170,9 +170,9 @@ class TestSeparateQuotas:
         assert client.get(f"{API}/reports/audit-log/download/{audit_name}").status_code == 200
         assert len(list(report_dir.glob("*.xlsx"))) <= 3
 
-    def test_an_audit_report_makes_room_only_in_its_own_directory(self, client, report_dir, monkeypatch):
-        monkeypatch.setattr(report_cleanup, "REPORT_MAX_FILES", 3)
-        monkeypatch.setattr(report_cleanup, "REPORT_RETENTION_DAYS", 0)
+    def test_an_audit_report_makes_room_only_in_its_own_directory(self, client, report_dir, monkeypatch, override_settings):
+        override_settings(report_max_files=3)
+        override_settings(report_retention_days=0)
         for _ in range(3):
             assert client.post(f"{API}/reports/inventory").status_code == 200
         before = sorted(p.name for p in report_dir.glob("*.xlsx"))
