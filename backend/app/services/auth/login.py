@@ -11,7 +11,7 @@ from typing import Optional
 from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
-from ...config import AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS
+from ... import config
 from ...constants import AuditAction
 from ...models import User
 from ..actor_context import Actor
@@ -57,13 +57,18 @@ def _record_login_failure(pair_key: tuple, ip_key: tuple) -> None:
 
 
 def _known_client_may_try(session: Session, user: User, request: Optional[Request], client_ip: Optional[str], now: datetime) -> bool:
-    """Пропускать ли проверку пароля при блокировке учётной записи: да — с «знакомого» адреса (см. config.AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS),
+    """Пропускать ли проверку пароля при блокировке учётной записи: да — с «знакомого» адреса (см.
+    config.settings.auth_lockout_known_client_bypass),
     иначе посторонний, посылая неверные пароли, держал бы владельца заблокированным. Троттлинг и счётчик неудач при этом действуют.
 
     Адрес должен быть определён надёжно (client_ip_is_reliable): за прокси, которому uvicorn не доверяет, или NAT у всех один адрес, и
     «знакомым» стал бы любой запрос через него — тогда блокировка действует как для незнакомого адреса. Надёжность
     проверяется раньше обращения к журналу аудита: дешёвая проверка отсекает лишний запрос к БД."""
-    return AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS and client_ip_is_reliable(request) and is_known_client(session, user.id, client_ip, now)
+    return (
+        config.settings.auth_lockout_known_client_bypass
+        and client_ip_is_reliable(request)
+        and is_known_client(session, user.id, client_ip, now)
+    )
 
 
 def authenticate(session: Session, username: str, password: str, *, request: Optional[Request] = None) -> tuple[User, str]:

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.config import REPORT_DIR
+from app import config as app_config
 
 
 def _create_device_type(client, name: str, **extra):
@@ -2235,7 +2235,7 @@ class TestReports:
 
         import openpyxl
 
-        path = REPORT_DIR / "audit" / r.json()["file_name"]  # отчёты аудита лежат в подкаталоге (A-05)
+        path = app_config.settings.report_dir / "audit" / r.json()["file_name"]  # отчёты аудита лежат в подкаталоге (A-05)
         wb = openpyxl.load_workbook(path)
         ws = wb.active
         # Только заголовок — ни одна запись не попадает в диапазон дат из будущего.
@@ -2265,7 +2265,7 @@ class TestReports:
 
         import openpyxl
 
-        path = REPORT_DIR / r.json()["file_name"]
+        path = app_config.settings.report_dir / r.json()["file_name"]
         wb = openpyxl.load_workbook(path)
         rows = list(wb["Инвентаризац. физ. устройств ИС"].iter_rows(min_row=2, values_only=True))
         serials = [row[3] for row in rows]
@@ -2309,7 +2309,7 @@ class TestReports:
 
         import openpyxl
 
-        path = REPORT_DIR / r.json()["file_name"]
+        path = app_config.settings.report_dir / r.json()["file_name"]
         wb = openpyxl.load_workbook(path)
         values = [row[0] for row in wb["Устройства"].iter_rows(min_row=1, values_only=True) if row[0]]
         assert values == ["SU-IN"]

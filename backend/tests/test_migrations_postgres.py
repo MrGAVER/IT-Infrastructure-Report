@@ -34,9 +34,9 @@ from alembic.script import ScriptDirectory
 from sqlalchemy.engine import make_url
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import app.config as app_config  # noqa: E402
 from app.models import Base
 from migration_support import insert_row  # noqa: E402
+from settings_support import settings_override
 
 pytestmark = pytest.mark.postgres_only
 
@@ -67,20 +67,12 @@ class ScratchDatabase:
 
     def upgrade(self, revision: str = "head") -> None:
         """env.py читает app.config.DATABASE_URL при каждом запуске команды — подставляем адрес на время миграции."""
-        original = app_config.DATABASE_URL
-        app_config.DATABASE_URL = self.url
-        try:
+        with settings_override(database_url=self.url):
             command.upgrade(_config(), revision)
-        finally:
-            app_config.DATABASE_URL = original
 
     def downgrade(self, revision: str) -> None:
-        original = app_config.DATABASE_URL
-        app_config.DATABASE_URL = self.url
-        try:
+        with settings_override(database_url=self.url):
             command.downgrade(_config(), revision)
-        finally:
-            app_config.DATABASE_URL = original
 
     def close(self) -> None:
         self.engine.dispose()

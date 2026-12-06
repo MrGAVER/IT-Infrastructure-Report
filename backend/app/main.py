@@ -10,24 +10,8 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DataError, OperationalError, ProgrammingError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from .config import (
-    ACCEPT_IP_HOSTS,
-    ALLOWED_CLIENTS,
-    ALLOWED_HOSTS,
-    APP_VERSION,
-    CORS_ALLOWED_ORIGINS,
-    DATABASE_URL,
-    ENABLE_DOCS,
-    FORWARDED_ALLOW_IPS,
-    FRONTEND_DIR,
-    MAX_REQUEST_BODY_BYTES,
-    MIN_DB_PASSWORD_LENGTH,
-    MIN_SETUP_TOKEN_LENGTH,
-    SETUP_TOKEN,
-    ensure_data_dirs,
-    weak_db_password,
-    weak_setup_token,
-)
+from . import config
+from .config import APP_VERSION, MIN_DB_PASSWORD_LENGTH, MIN_SETUP_TOKEN_LENGTH, ensure_data_dirs, weak_db_password, weak_setup_token
 from .api.audit_log import router as audit_log_router
 from .api.backup_settings import router as backup_settings_router
 from .api.auth import router as auth_router
@@ -71,7 +55,7 @@ logger = logging.getLogger(__name__)
 
 # Разобранный INFRA_REGISTRY_ALLOWED_CLIENTS. Неверная запись — ValueError при импорте: приложение не
 # должно молча стартовать с «открытым» доступом из-за опечатки в адресе.
-ALLOWED_CLIENT_NETWORKS: list[IPNetwork] = parse_client_networks(ALLOWED_CLIENTS)
+ALLOWED_CLIENT_NETWORKS: list[IPNetwork] = parse_client_networks(config.settings.allowed_clients)
 
 
 @asynccontextmanager
@@ -91,14 +75,14 @@ async def lifespan(app: FastAPI):
         await scheduler.stop()
 
 
-# Документация API выключена по умолчанию (config.ENABLE_DOCS): None вместо адреса снимает сами маршруты.
+# Документация API выключена по умолчанию (config.settings.enable_docs): None вместо адреса снимает сами маршруты.
 app = FastAPI(
     title="РИС — Реестр ИТ-инфраструктуры",
     version=APP_VERSION,
     lifespan=lifespan,
-    docs_url="/docs" if ENABLE_DOCS else None,
-    redoc_url="/redoc" if ENABLE_DOCS else None,
-    openapi_url="/openapi.json" if ENABLE_DOCS else None,
+    docs_url="/docs" if config.settings.enable_docs else None,
+    redoc_url="/redoc" if config.settings.enable_docs else None,
+    openapi_url="/openapi.json" if config.settings.enable_docs else None,
 )
 
 
@@ -158,12 +142,12 @@ def install_http_security(
 app.add_middleware(AuthGateMiddleware)
 install_http_security(
     app,
-    allowed_hosts=ALLOWED_HOSTS,
-    cors_origins=CORS_ALLOWED_ORIGINS,
+    allowed_hosts=config.settings.allowed_hosts,
+    cors_origins=config.settings.cors_allowed_origins,
     allowed_clients=ALLOWED_CLIENT_NETWORKS,
-    trust_forwarded_host=forwarded_host_trusted(FORWARDED_ALLOW_IPS),
-    max_body_bytes=MAX_REQUEST_BODY_BYTES,
-    accept_ip_hosts=ACCEPT_IP_HOSTS,
+    trust_forwarded_host=forwarded_host_trusted(config.settings.forwarded_allow_ips),
+    max_body_bytes=config.settings.max_request_body_bytes,
+    accept_ip_hosts=config.settings.accept_ip_hosts,
 )
 # Заголовки безопасности — САМЫЙ внешний слой: после install_http_security, потому что последний добавленный
 # слой в Starlette стоит снаружи. Так их получают и ответы, которые формируют внутренние слои сами (400 по Host, 403 по клиенту и origin,
@@ -192,7 +176,7 @@ app.include_router(diagrams_router)
 # 422 при ошибке разбора запроса — строкой на русском, как остальные 422 приложения (по умолчанию FastAPI отдаёт список объектов).
 app.add_exception_handler(RequestValidationError, request_validation_handler)
 # Схема OpenAPI описывает те же ответы, что отдают обработчики: 422 — строкой, 413 — для операций с телом.
-install_error_formats(app, max_body_bytes=MAX_REQUEST_BODY_BYTES)
+install_error_formats(app, max_body_bytes=config.settings.max_request_body_bytes)
 
 
 @app.exception_handler(ReferencedRecordError)
@@ -279,7 +263,7 @@ def _warn_if_weak_secrets() -> None:
     сервер не принимает (services/auth/guards.require_setup_access): он приравнен к незаданному, и первичная
     настройка остаётся только за прямым localhost. Запуск НЕ блокируется (существующие установки должны продолжать работать) —
     пишется предупреждение; само значение в журнал не попадает, называется лишь переменная."""
-    if weak_setup_token(SETUP_TOKEN):
+    if weak_setup_token(config.settings.setup_token):
         logger.warning(
             "INFRA_REGISTRY_SETUP_TOKEN совпадает с заглушкой из .env.example или короче %d символов, поэтому сервер его не принимает: "
             "такое значение известно всем, и с ним первичная настройка аутентификации была бы открыта любому, кто достаёт до порта. "
@@ -287,7 +271,7 @@ def _warn_if_weak_secrets() -> None:
             "длинную случайную строку, например: openssl rand -hex 24",
             MIN_SETUP_TOKEN_LENGTH,
         )
-    if weak_db_password(make_url(DATABASE_URL).password or ""):  # у SQLite пароля нет — пустая строка слабой не считается
+    if weak_db_password(make_url(config.settings.database_url).password or ""):  # у SQLite пароля нет — пустая строка слабой не считается
         logger.warning(
             "Пароль базы данных (POSTGRES_PASSWORD или пароль в DATABASE_URL) совпадает с заглушкой из .env.example или "
             "короче %d символов. Замените его на свой пароль.",
@@ -316,7 +300,7 @@ def _warn_if_host_check_disabled(auth_enabled: bool) -> None:
     оба заголовка совпадают и запрос проходит — страница в браузере пользователя читает и меняет весь реестр. Предупреждение зависит
     только от самой опасной настройки, а не от типа БД (в отличие от _warn_if_insecure_server_config, которая выходит на SQLite).
     Запуск НЕ блокируется: администратор мог выбрать '*' осознанно, например за прокси, который сам проверяет Host."""
-    if auth_enabled or "*" not in ALLOWED_HOSTS:
+    if auth_enabled or "*" not in config.settings.allowed_hosts:
         return
     logger.warning(
         "Проверка заголовка Host отключена (INFRA_REGISTRY_ALLOWED_HOSTS=*) при выключенной аутентификации: "
@@ -333,12 +317,12 @@ def _warn_if_insecure_server_config(auth_enabled: bool) -> None:
     чтение/запись реестра (первичная настройка при этом защищена, см. services/auth/guards.require_setup_access),
     а явно заданный CORS '*' разрешает это ещё и чужим веб-страницам. Запуск НЕ блокируется — только
     предупреждение в лог; сам DATABASE_URL в сообщение не попадает, чтобы не светить пароль БД в логах."""
-    if not DATABASE_URL.lower().startswith("postgresql"):
+    if not config.settings.database_url.lower().startswith("postgresql"):
         return
     problems = []
     if not auth_enabled:
         problems.append("аутентификация выключена (AuthSettings.enabled=False)")
-    if CORS_ALLOWED_ORIGINS == ["*"]:
+    if tuple(config.settings.cors_allowed_origins) == ("*",):  # поле Settings — кортеж (раньше псевдоним был списком)
         problems.append("CORS разрешён для любого origin (INFRA_REGISTRY_CORS_ORIGINS=*)")
     if problems:
         logger.warning(
@@ -353,7 +337,7 @@ def _warn_if_insecure_server_config(auth_enabled: bool) -> None:
 # Vue-фронтенд (frontend-vue/dist) — единственный UI, см. FRONTEND_DIR в config.py. Vite кладёт
 # хэшированные JS/CSS-чанки в assets/ и ссылается на них абсолютными путями '/assets/...'
 # (см. frontend-vue/vite.config.ts и собранный dist/index.html).
-assets_dir = FRONTEND_DIR / "assets"
+assets_dir = config.settings.frontend_dir / "assets"
 if assets_dir.is_dir():
     app.mount("/assets", StaticFiles(directory=assets_dir), name="vue-assets")
 
@@ -379,7 +363,7 @@ def spa_fallback(full_path: str):
     if full_path in _DOCS_PATHS:
         # Документация выключена (иначе маршрут ответил бы раньше этого фоллбэка): честный 404, а не 200 с HTML оболочки.
         raise HTTPException(404, "Not Found")
-    index = FRONTEND_DIR / "index.html"
+    index = config.settings.frontend_dir / "index.html"
     if not index.is_file():
         raise HTTPException(500, f"Файл интерфейса не найден: {index}. Соберите frontend-vue (npm run build).")
     return FileResponse(index, media_type="text/html; charset=utf-8")

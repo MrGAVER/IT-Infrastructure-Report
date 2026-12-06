@@ -14,7 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from ..config import AUTH_SESSION_TTL_HOURS
+from .. import config
 from ..db import get_db
 from ..models import User
 from ..schemas import AuthSettingsUpdate, ChangePasswordRequest, LoginRequest, UserCreateRequest, UserUpdateRequest
@@ -54,7 +54,7 @@ def auth_status(session: Session = Depends(get_db)) -> dict:
     """Публичный: нужен экрану логина ДО того, как у клиента появится токен, чтобы решить —
     показывать форму входа или пропускать пользователя сразу (однопользовательский режим)."""
     settings_row = get_or_create_auth_settings(session)
-    return {"enabled": settings_row.enabled, "session_ttl_hours": AUTH_SESSION_TTL_HOURS}
+    return {"enabled": settings_row.enabled, "session_ttl_hours": config.settings.auth_session_ttl_hours}
 
 
 @router.post("/login")
@@ -135,7 +135,7 @@ def change_my_password(payload: ChangePasswordRequest, request: Request, session
 def update_auth_settings(payload: AuthSettingsUpdate, request: Request, session: Session = Depends(get_db)) -> dict:
     require_admin(request)
     settings_row = set_auth_enabled(session, payload.enabled, actor=_current_user(request))
-    return {"enabled": settings_row.enabled, "session_ttl_hours": AUTH_SESSION_TTL_HOURS}
+    return {"enabled": settings_row.enabled, "session_ttl_hours": config.settings.auth_session_ttl_hours}
 
 
 @router.get("/users")

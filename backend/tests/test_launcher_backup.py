@@ -23,6 +23,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from settings_support import settings_override
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
@@ -56,12 +57,11 @@ def _make_cfg(db_path: Path) -> Config:
 
 
 @pytest.fixture()
-def point_alembic_at(monkeypatch):
-    """env.py берёт адрес БД из app.config.DATABASE_URL (так же, как в EXE, где его задаёт launcher.main())."""
-    import app.config as app_config
+def point_alembic_at(override_settings):
+    """env.py берёт адрес БД из config.settings.database_url (так же, как в EXE, где его задаёт launcher.main())."""
 
     def _point(db_path: Path) -> None:
-        monkeypatch.setattr(app_config, "DATABASE_URL", f"sqlite:///{db_path}")
+        override_settings(database_url=f"sqlite:///{db_path}")
 
     return _point
 
@@ -74,22 +74,15 @@ def head_revisions() -> set[str]:
 @pytest.fixture(scope="module")
 def templates(tmp_path_factory):
     """Готовые БД: на старой ревизии (с одной записью) и на head — миграции дорогие, поэтому один раз на модуль."""
-    import app.config as app_config
-
     root = tmp_path_factory.mktemp("templates")
-    patch = pytest.MonkeyPatch()
-    try:
-        old, head = root / "old.db", root / "head.db"
-        for path, revision in ((old, OLD_REVISION), (head, "head")):
-            patch.setattr(app_config, "DATABASE_URL", f"sqlite:///{path}")
+    old, head = root / "old.db", root / "head.db"
+    for path, revision in ((old, OLD_REVISION), (head, "head")):
+        with settings_override(database_url=f"sqlite:///{path}"):
             command.upgrade(_make_cfg(path), revision)
-        with sqlite3.connect(old) as conn:
-            conn.execute(
-                "INSERT INTO manufacturers (id, name, created_at, updated_at) VALUES ('m-1', 'Производитель А-12', "
-                "'2026-01-01', '2026-01-01')"
-            )
-    finally:
-        patch.undo()
+    with sqlite3.connect(old) as conn:
+        conn.execute(
+            "INSERT INTO manufacturers (id, name, created_at, updated_at) VALUES ('m-1', 'Производитель А-12', '2026-01-01', '2026-01-01')"
+        )
     return {"old": old, "head": head}
 
 

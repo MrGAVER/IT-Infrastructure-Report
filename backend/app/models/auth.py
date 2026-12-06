@@ -37,7 +37,7 @@ class User(TimestampMixin, Base):
     позволяет поднять число итераций в будущем, не инвалидируя уже существующие пароли (старые
     хеши перевычисляются на следующий успешный вход — services/auth/login.authenticate).
 
-    failed_attempts/locked_until — защита от подбора пароля (см. services/auth/lockout.py и config.AUTH_MAX_FAILED_ATTEMPTS):
+    failed_attempts/locked_until — защита от подбора пароля (см. services/auth/lockout.py и config.settings.auth_max_failed_attempts):
     после серии неудачных попыток учётная запись временно блокируется независимо от того, был ли
     следующий пароль верным.
 

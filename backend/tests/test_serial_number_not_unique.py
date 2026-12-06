@@ -26,6 +26,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
+from settings_support import settings_override
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 PREVIOUS_HEAD = "a9e3d4f17b26"
@@ -110,11 +111,10 @@ def test_serial_number_is_still_required(client):
 # Миграция на SQLite
 # ---------------------------------------------------------------------------------------------------------------------
 @pytest.fixture()
-def alembic_config(tmp_path, monkeypatch):
-    import app.config as app_config
+def alembic_config(tmp_path, monkeypatch, override_settings):
 
     db_path = tmp_path / "serial_number_migration.db"
-    monkeypatch.setattr(app_config, "DATABASE_URL", f"sqlite:///{db_path}")
+    override_settings(database_url=f"sqlite:///{db_path}")
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     cfg.attributes["configure_logger"] = False
@@ -331,16 +331,10 @@ class TestPostgresConstraint:
         try:
             database.upgrade("head")
             database.upgrade("head")
-            import app.config as app_config
+            from test_migrations_postgres import _config
 
-            original = app_config.DATABASE_URL
-            app_config.DATABASE_URL = database.url
-            try:
-                from test_migrations_postgres import _config
-
+            with settings_override(database_url=database.url):
                 command.downgrade(_config(), PREVIOUS_HEAD)
-            finally:
-                app_config.DATABASE_URL = original
             assert self._unique_on_serial(database) == [], "downgrade не возвращает глобальную уникальность"
             database.upgrade("head")
             assert self._unique_on_serial(database) == []

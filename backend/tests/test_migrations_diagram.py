@@ -36,17 +36,16 @@ def _uid() -> str:
 
 
 @pytest.fixture()
-def alembic_config(tmp_path, monkeypatch):
+def alembic_config(tmp_path, monkeypatch, override_settings):
     """env.py всегда читает app.config.DATABASE_URL напрямую (см. alembic/env.py: `from
     app.config import DATABASE_URL`), игнорируя Config.set_main_option("sqlalchemy.url", ...) —
     поэтому URL временной БД подставляется через monkeypatch самого атрибута модуля, а не через
     Config. env.py исполняется заново при каждом вызове command.upgrade()/downgrade(), поэтому
     `from app.config import DATABASE_URL` там каждый раз подхватывает актуальное пропатченное
     значение."""
-    import app.config as app_config
 
     db_path = tmp_path / "migration_test.db"
-    monkeypatch.setattr(app_config, "DATABASE_URL", f"sqlite:///{db_path}")
+    override_settings(database_url=f"sqlite:///{db_path}")
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     cfg.attributes["configure_logger"] = False

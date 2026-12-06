@@ -158,8 +158,8 @@ class TestApplySecurityHeaders:
 
         assert "content-security-policy" not in headers and headers["x-content-type-options"] == "nosniff"
 
-    def test_empty_csp_setting_disables_only_that_header(self, monkeypatch):
-        monkeypatch.setattr(security_headers, "CSP_POLICY", "")
+    def test_empty_csp_setting_disables_only_that_header(self, monkeypatch, override_settings):
+        override_settings(csp_policy="")
         headers = MutableHeaders(raw=[])
 
         apply_security_headers(headers, "/")

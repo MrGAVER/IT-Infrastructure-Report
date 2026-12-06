@@ -327,9 +327,9 @@ def main() -> int:
     if backup_skipped_by_environment():
         print(f"Резервная копия базы пропущена: {SKIP_BACKUP_ENV} задана.")
         return 0
-    from ..config import DATABASE_URL
+    from .. import config
 
-    db_path = sqlite_database_path(DATABASE_URL)
+    db_path = sqlite_database_path(config.settings.database_url)
     if db_path is None:
         print("Резервная копия перед миграцией: база не SQLite — копию делает оператор средствами СУБД (README, «Обновление»).")
         return 0

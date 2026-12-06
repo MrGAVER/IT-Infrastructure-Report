@@ -10,7 +10,8 @@ from typing import Optional
 
 from fastapi import HTTPException, Request
 
-from ...config import MIN_SETUP_TOKEN_LENGTH, SETUP_TOKEN, weak_setup_token
+from ... import config
+from ...config import MIN_SETUP_TOKEN_LENGTH, weak_setup_token
 from ...constants import ErrorCode, UserRole
 from ...models import User
 from ..login_throttle import LoginThrottle
@@ -55,7 +56,7 @@ def _is_direct_localhost(request: Request) -> bool:
 def _effective_setup_token() -> str:
     """Токен, который сервер действительно принимает. Слабый (заглушка из .env.example или короче MIN_SETUP_TOKEN_LENGTH) — это
     публично известное значение, а не секрет, поэтому он приравнен к незаданному: пустая строка."""
-    return "" if weak_setup_token(SETUP_TOKEN) else SETUP_TOKEN
+    return "" if weak_setup_token(config.settings.setup_token) else config.settings.setup_token
 
 
 def _setup_denied_message() -> str:
@@ -63,7 +64,7 @@ def _setup_denied_message() -> str:
         "Первичная настройка аутентификации доступна только с localhost или по токену установки (заголовок "
         "X-Setup-Token, переменная INFRA_REGISTRY_SETUP_TOKEN)."
     )
-    if weak_setup_token(SETUP_TOKEN):
+    if weak_setup_token(config.settings.setup_token):
         # Само значение не называем — только причину: администратор по сообщению поймёт, почему верный на вид токен не принят.
         message += (
             " Токен установки на сервере слишком слабый (совпадает с заглушкой из .env.example или короче "

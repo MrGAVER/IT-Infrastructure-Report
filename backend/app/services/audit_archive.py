@@ -55,8 +55,8 @@ class AuditArchiveError(RuntimeError):
 
 
 def audit_archive_dir() -> Path:
-    """Каталог архивов. Каталог отчётов читается при вызове, а не при импорте: тесты подменяют `config.REPORT_DIR`."""
-    return audit_report_dir(config.REPORT_DIR)
+    """Каталог архивов. Каталог отчётов читается при вызове, а не при импорте: тесты подменяют `config.settings.report_dir`."""
+    return audit_report_dir(config.settings.report_dir)
 
 
 def _cell(value: Any) -> str:

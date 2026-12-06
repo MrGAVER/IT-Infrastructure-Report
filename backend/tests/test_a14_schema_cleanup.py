@@ -25,10 +25,10 @@ import pytest
 import sqlalchemy as sa
 from alembic import command
 
-import app.config as app_config
 from migration_support import alembic_config as _alembic_config
 from migration_support import insert_row as _insert
 from test_migrations_postgres import ScratchDatabase
+from settings_support import settings_override
 
 BEFORE = "c5d2e8a4b713"  # индексы внешних ключей (до A-14 ч.2)
 NOT_NULL = "d7a3f1c8b254"  # A-14 ч.2
@@ -50,12 +50,8 @@ class SqliteDatabase:
         self.engine = sa.create_engine(self.url, future=True)
 
     def _run(self, action, revision: str) -> None:
-        original = app_config.DATABASE_URL
-        app_config.DATABASE_URL = self.url
-        try:
+        with settings_override(database_url=self.url):
             action(_alembic_config(), revision)
-        finally:
-            app_config.DATABASE_URL = original
 
     def upgrade(self, revision: str = "head") -> None:
         self._run(command.upgrade, revision)
@@ -72,12 +68,8 @@ def _downgrade(database, revision: str) -> None:
     if isinstance(database, SqliteDatabase):
         database.downgrade(revision)
         return
-    original = app_config.DATABASE_URL
-    app_config.DATABASE_URL = database.url
-    try:
+    with settings_override(database_url=database.url):
         command.downgrade(_alembic_config(), revision)
-    finally:
-        app_config.DATABASE_URL = original
 
 
 @pytest.fixture(params=[pytest.param("sqlite", marks=pytest.mark.sqlite_only), pytest.param("postgres", marks=pytest.mark.postgres_only)])

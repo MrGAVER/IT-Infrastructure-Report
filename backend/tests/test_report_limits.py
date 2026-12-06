@@ -25,11 +25,10 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 
 
 @pytest.fixture()
-def report_dir(tmp_path, monkeypatch):
-    from app.api import report_builder, reports
+def report_dir(tmp_path, monkeypatch, override_settings):
 
-    monkeypatch.setattr(reports, "REPORT_DIR", tmp_path)
-    monkeypatch.setattr(report_builder, "REPORT_DIR", tmp_path)
+    override_settings(report_dir=tmp_path)
+    override_settings(report_dir=tmp_path)
     return tmp_path
 
 

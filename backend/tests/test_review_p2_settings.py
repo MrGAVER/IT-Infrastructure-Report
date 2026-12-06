@@ -145,7 +145,8 @@ class TestSettings:
 
     def test_old_module_names_stay_aliases_of_the_settings_values(self):
         assert config.APP_DATA_DIR == config.settings.data_dir
-        assert config.settings.report_dir == config.settings.data_dir / "reports"
+        # config.settings в тестах подменяется (report_dir указывает во временный каталог теста), поэтому проверяется сам псевдоним
+        assert config.REPORT_DIR == config.APP_DATA_DIR / "reports"
         assert config.ALLOWED_HOSTS == list(config.settings.allowed_hosts) and isinstance(config.ALLOWED_HOSTS, list)
         assert config.DB_POOL_OPTIONS == dict(config.settings.db_pool_options)
         assert config.CSP_POLICY == config.settings.csp_policy

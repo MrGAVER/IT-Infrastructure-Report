@@ -99,9 +99,8 @@ class TestAuditSubdirectory:
     def test_generating_an_audit_report_makes_room_for_it_only_in_the_audit_directory(
         self, client, tmp_path, monkeypatch, override_settings
     ):
-        from app.api import reports
 
-        monkeypatch.setattr(reports, "REPORT_DIR", tmp_path)
+        override_settings(report_dir=tmp_path)
         override_settings(report_max_files=3)
         root_files = _make_reports(tmp_path, 3)  # квота корня уже занята
         assert client.post("/api/v1/reports/audit-log").status_code == 200
@@ -294,11 +293,10 @@ class TestThrottle:
 # ---------------------------------------------------------------------------------------------------------------------
 class TestEndpointsKeepTheQuota:
     @pytest.fixture()
-    def report_dir(self, tmp_path, monkeypatch):
-        from app.api import report_builder, reports
+    def report_dir(self, tmp_path, monkeypatch, override_settings):
 
-        monkeypatch.setattr(reports, "REPORT_DIR", tmp_path)
-        monkeypatch.setattr(report_builder, "REPORT_DIR", tmp_path)
+        override_settings(report_dir=tmp_path)
+        override_settings(report_dir=tmp_path)
         return tmp_path
 
     @pytest.mark.parametrize("retention_days", [30, 0], ids=["retention-30", "retention-disabled"])

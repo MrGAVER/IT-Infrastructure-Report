@@ -25,39 +25,7 @@ CONFIG = ROOT / "backend" / "app" / "config.py"
 SCANNED = (ROOT / "backend" / "app", ROOT / "backend" / "alembic", ROOT / "launcher.py")
 
 # (файл относительно корня репозитория, имя алиаса): существующие импорты по значению. Только убывает.
-ALLOWED: frozenset[tuple[str, str]] = frozenset(
-    {
-        ("backend/alembic/env.py", "APP_DATA_DIR"),
-        ("backend/alembic/env.py", "DATABASE_URL"),
-        ("backend/app/api/auth.py", "AUTH_SESSION_TTL_HOURS"),
-        ("backend/app/api/frontend_assets.py", "FRONTEND_DIR"),
-        ("backend/app/api/report_builder.py", "REPORT_DIR"),
-        ("backend/app/api/reports.py", "REPORT_DIR"),
-        ("backend/app/db.py", "DATABASE_URL"),
-        ("backend/app/db.py", "DB_POOL_OPTIONS"),
-        ("backend/app/main.py", "ACCEPT_IP_HOSTS"),
-        ("backend/app/main.py", "ALLOWED_CLIENTS"),
-        ("backend/app/main.py", "ALLOWED_HOSTS"),
-        ("backend/app/main.py", "CORS_ALLOWED_ORIGINS"),
-        ("backend/app/main.py", "DATABASE_URL"),
-        ("backend/app/main.py", "ENABLE_DOCS"),
-        ("backend/app/main.py", "FORWARDED_ALLOW_IPS"),
-        ("backend/app/main.py", "FRONTEND_DIR"),
-        ("backend/app/main.py", "MAX_REQUEST_BODY_BYTES"),
-        ("backend/app/main.py", "SETUP_TOKEN"),
-        ("backend/app/services/audit_retention.py", "AUDIT_RETENTION_DAYS"),
-        ("backend/app/services/auth/guards.py", "SETUP_TOKEN"),
-        ("backend/app/services/auth/lockout.py", "AUTH_KNOWN_CLIENT_DAYS"),
-        ("backend/app/services/auth/lockout.py", "AUTH_LOCKOUT_MINUTES"),
-        ("backend/app/services/auth/lockout.py", "AUTH_MAX_FAILED_ATTEMPTS"),
-        ("backend/app/services/auth/login.py", "AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS"),
-        ("backend/app/services/auth/passwords.py", "AUTH_MIN_PASSWORD_LENGTH"),
-        ("backend/app/services/auth/proxy_headers.py", "FORWARDED_ALLOW_IPS"),
-        ("backend/app/services/auth/security_headers.py", "CSP_POLICY"),
-        ("backend/app/services/auth/sessions.py", "AUTH_SESSION_TTL_HOURS"),
-        ("backend/app/services/db_backup.py", "DATABASE_URL"),
-    }
-)
+ALLOWED: frozenset[tuple[str, str]] = frozenset({})
 
 
 def _mentions_settings(node: ast.AST) -> bool:
@@ -98,6 +66,21 @@ def alias_imports(source: str, relative_path: str, aliases: set[str]) -> set[tup
     return found
 
 
+def alias_attribute_reads(source: str, aliases: set[str]) -> set[str]:
+    """Обращения вида `config.DATABASE_URL` / `app_config.DATABASE_URL` в коде (не в комментариях и не в строках).
+
+    Такое чтение так же опасно, как импорт по значению: тест подменяет `config.settings`, а модуль берёт неизменённый псевдоним
+    (так `audit_archive_dir()` писал бы архив аудита мимо временного каталога теста)."""
+    return {
+        node.attr
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Attribute)
+        and node.attr in aliases
+        and isinstance(node.value, ast.Name)
+        and node.value.id in ("config", "app_config")
+    }
+
+
 def _python_files() -> list[Path]:
     files: list[Path] = []
     for root in SCANNED:
@@ -118,7 +101,9 @@ def test_aliases_are_found_so_the_ratchet_is_not_vacuous():
 
     assert {"DATABASE_URL", "FORWARDED_ALLOW_IPS", "AUTH_SESSION_TTL_HOURS", "APP_DATA_DIR"} <= aliases
     assert "ensure_data_dirs" not in aliases and "AUDIT_REPORT_SUBDIR" not in aliases, "функции и константы без снимка — не алиасы"
-    assert len(_current_imports()) > 10
+    # Потребителей, импортирующих псевдонимы по значению, больше нет: все модули читают `config.settings.<поле>` в момент вызова
+    # (код-ревью 2026-12-02, п. 15). Сам сканер жив — его работу доказывают синтетические примеры ниже.
+    assert _current_imports() == set()
 
 
 def test_no_new_imports_of_settings_aliases_by_value():
@@ -151,3 +136,19 @@ def test_detector_sees_every_import_form_and_ignores_the_rest():
     found = alias_imports(source, "x.py", aliases)
 
     assert found == {("x.py", "DATABASE_URL"), ("x.py", "REPORT_DIR")}
+
+
+def test_no_code_reads_a_settings_alias_through_the_config_module():
+    found = {
+        (str(path.relative_to(ROOT)), alias)
+        for path in _python_files()
+        for alias in alias_attribute_reads(path.read_text(encoding="utf-8"), settings_aliases(CONFIG.read_text(encoding="utf-8")))
+    }
+    assert not found, f"чтение псевдонима через модуль: {sorted(found)}. Читайте `config.settings.<поле>` в момент вызова."
+
+
+def test_the_attribute_scanner_finds_reads_and_ignores_comments_and_strings():
+    source = (
+        "from .. import config\nx = config.REPORT_DIR  # config.DATABASE_URL\ny = 'config.SETUP_TOKEN'\nz = config.settings.report_dir\n"
+    )
+    assert alias_attribute_reads(source, {"REPORT_DIR", "DATABASE_URL", "SETUP_TOKEN"}) == {"REPORT_DIR"}

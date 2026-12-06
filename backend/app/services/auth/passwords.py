@@ -16,7 +16,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 
-from ...config import AUTH_MIN_PASSWORD_LENGTH
+from ... import config
 from ...constants import ErrorCode
 
 PBKDF2_ALGORITHM = "pbkdf2_sha256"
@@ -82,11 +82,11 @@ def needs_rehash(stored: str) -> bool:
 
 
 def validate_password_strength(password: str, *, username: Optional[str] = None) -> None:
-    if len(password) < AUTH_MIN_PASSWORD_LENGTH:
+    if len(password) < config.settings.auth_min_password_length:
         raise HTTPException(
             422,
             {
-                "message": f"Пароль должен быть не короче {AUTH_MIN_PASSWORD_LENGTH} символов.",
+                "message": f"Пароль должен быть не короче {config.settings.auth_min_password_length} символов.",
                 "code": ErrorCode.WEAK_PASSWORD,
             },
         )

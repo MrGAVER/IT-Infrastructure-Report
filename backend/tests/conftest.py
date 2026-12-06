@@ -39,6 +39,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from skip_budget import POSTGRES_ONLY_REASON, SQLITE_ONLY_REASON, pytest_sessionfinish  # noqa: F401  (хук бюджета пропусков, ИА-08)
+from settings_support import settings_override
 
 
 # Серверный режим приложения работает на PostgreSQL (docker-compose.yml), а по умолчанию тесты идут на SQLite.
@@ -104,7 +105,6 @@ def _rebuild_schema_with_migrations(engine) -> None:
     (см. tests/test_migrations_diagram.py), поэтому адрес подставляется в сам модуль на время миграции."""
     from pathlib import Path
 
-    import app.config as app_config
     from alembic import command
     from alembic.config import Config
 
@@ -115,12 +115,8 @@ def _rebuild_schema_with_migrations(engine) -> None:
     cfg = Config(str(backend_dir / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend_dir / "alembic"))
     cfg.attributes["configure_logger"] = False
-    original = app_config.DATABASE_URL
-    app_config.DATABASE_URL = TEST_DATABASE_URL
-    try:
+    with settings_override(database_url=TEST_DATABASE_URL):
         command.upgrade(cfg, "head")
-    finally:
-        app_config.DATABASE_URL = original
 
 
 def _truncate_all(engine) -> None:
@@ -229,18 +225,15 @@ def _fast_password_hashing(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _isolated_audit_archive_dir(tmp_path, monkeypatch):
-    """Очистка журнала аудита перед удалением пишет архив в `<REPORT_DIR>/audit/` (services/audit_archive.py). Каталог читается при вызове
-    из `app.config.REPORT_DIR`, поэтому каждому тесту — свой: файлы не копятся в общем каталоге данных и не попадают в проверки соседних
-    тестов, которые считают содержимое `reports/audit/`. Модули, привязавшие REPORT_DIR при импорте
-    (api/reports.py, api/report_builder.py), не затрагиваются — но только если они импортированы ДО подмены: иначе при запуске
-    части тестов (`pytest tests/test_api.py -k TestReports`) первый же импорт происходил бы под подменой, и модуль писал бы отчёты
-    в каталог первого теста, а не туда, откуда их читает test_api.py."""
-    import app.api.report_builder  # noqa: F401  (привязывает боевой REPORT_DIR до подмены)
-    import app.api.reports  # noqa: F401
-    import app.config as app_config
+def _isolated_audit_archive_dir(tmp_path, override_settings):
+    """Каждому тесту — свой каталог отчётов: `config.settings.report_dir` указывает в его временную папку.
 
-    monkeypatch.setattr(app_config, "REPORT_DIR", tmp_path / "reports")
+    Раньше изолировался только архив журнала аудита `<report_dir>/audit/` (services/audit_archive.py): только он читал
+    `config.REPORT_DIR` в момент вызова, а эндпоинты отчётов держали собственные копии значения, взятые при импорте, и писали в
+    общий каталог сессии. Теперь источник один (`config.settings`), и изолированы и архив, и отчёты: файлы одного теста не попадают
+    в проверки другого, а ручной запуск набора не оставляет мусора в `reports/audit/` проекта. Тесты, которые ищут созданные файлы,
+    читают `config.settings.report_dir` в момент вызова, а не `app.config.REPORT_DIR` (псевдоним хранит неизменённый путь сессии)."""
+    override_settings(report_dir=tmp_path / "reports")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -261,7 +254,7 @@ def _reuse_alembic_upgrades_on_empty_sqlite(tmp_path_factory):
     cached_files: dict[tuple, Path] = {}
 
     def _empty_sqlite_file() -> Path | None:
-        url = make_url(app_config.DATABASE_URL)
+        url = make_url(app_config.settings.database_url)
         if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
             return None
         path = Path(url.database)
@@ -394,7 +387,7 @@ def client_factory(db_session, monkeypatch):
     test_session_factory = sessionmaker(bind=db_session.get_bind(), autoflush=False, autocommit=False, expire_on_commit=False)
     monkeypatch.setattr(app_main, "SessionLocal", test_session_factory)
     monkeypatch.setattr(app_db, "SessionLocal", test_session_factory)
-    # lifespan создаёт каталоги данных (config.ensure_data_dirs), а `_isolated_audit_archive_dir` подменяет REPORT_DIR на
+    # lifespan создаёт каталоги данных (config.ensure_data_dirs), а `_isolated_audit_archive_dir` подменяет report_dir на
     # `<tmp_path>/reports`: без заглушки этот каталог появлялся бы в tmp_path, содержимое которого проверяют тесты отчётов. Тесты,
     # которым важен сам
     # вызов, ставят свой шпион.

@@ -34,8 +34,8 @@ from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .. import config
 from .. import db as app_db  # через модуль, а не `from ..db import SessionLocal`: тесты подменяют app.db.SessionLocal
-from ..config import AUDIT_RETENTION_DAYS
 from ..constants import AUDIT_RETENTION_MAX_DAYS, AuditAction
 from ..models import AuditLog, AuditSettings
 from .actor_context import Actor
@@ -107,14 +107,14 @@ def effective_retention_days(row: Optional[AuditSettings]) -> int:
     """Действующий срок: заданный в форме, а если не задан — из окружения. 0 — не удалять."""
     if row is not None and row.retention_days is not None:
         return row.retention_days
-    return AUDIT_RETENTION_DAYS
+    return config.settings.audit_retention_days
 
 
 def retention_state(row: Optional[AuditSettings]) -> RetentionState:
     return RetentionState(
         retention_days=effective_retention_days(row),
         is_default=row is None or row.retention_days is None,
-        default_retention_days=AUDIT_RETENTION_DAYS,
+        default_retention_days=config.settings.audit_retention_days,
         max_retention_days=AUDIT_RETENTION_MAX_DAYS,
         last_cleanup_at=row.last_cleanup_at if row is not None else None,
     )

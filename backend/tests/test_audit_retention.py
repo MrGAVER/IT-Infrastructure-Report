@@ -100,8 +100,8 @@ class TestDefaultBehaviourIsUnchanged:
         )
         assert retention_state(get_audit_settings(db_session)) == expected
 
-    def test_environment_default_applies_until_the_form_overrides_it(self, db_session, now, monkeypatch):
-        monkeypatch.setattr(audit_retention, "AUDIT_RETENTION_DAYS", 30)
+    def test_environment_default_applies_until_the_form_overrides_it(self, db_session, now, monkeypatch, override_settings):
+        override_settings(audit_retention_days=30)
         _seed(db_session, *_old(now, 2, days=40), _entry(now - timedelta(days=10), details="свежая"))
 
         assert run_scheduled_cleanup(db_session, now=now) == 2
@@ -276,8 +276,8 @@ class TestPinningTheDefaultValue:
         (entry,) = db_session.scalars(select(AuditLog).where(AuditLog.entity_type == AUDIT_ENTITY)).all()
         assert "зафиксирован" in entry.details and "→" not in entry.details, entry.details
 
-    def test_pinning_the_environment_default_value_reads_the_same_way(self, db_session, now, monkeypatch):
-        monkeypatch.setattr(audit_retention, "AUDIT_RETENTION_DAYS", 30)
+    def test_pinning_the_environment_default_value_reads_the_same_way(self, db_session, now, monkeypatch, override_settings):
+        override_settings(audit_retention_days=30)
 
         update_retention(db_session, 30, now=now)
 
@@ -350,8 +350,8 @@ class TestOverlappingScheduledRuns:
         assert get_audit_settings(db_session).last_cleanup_at is None, "остаток удалит следующий запуск без ожидания суток"
         assert run_scheduled_cleanup(db_session, now=now + timedelta(minutes=1)) == 2
 
-    def test_the_settings_row_is_created_for_the_environment_default(self, db_session, now, monkeypatch):
-        monkeypatch.setattr(audit_retention, "AUDIT_RETENTION_DAYS", 30)
+    def test_the_settings_row_is_created_for_the_environment_default(self, db_session, now, monkeypatch, override_settings):
+        override_settings(audit_retention_days=30)
         _seed(db_session, *_old(now, 2))
         assert get_audit_settings(db_session) is None
 
@@ -406,9 +406,9 @@ class TestOverlappingRunsOnPostgres:
 class TestScheduledRunNeverRaises:
     """Контракт `run_scheduled_cleanup`: «не бросает» — любой сбой очистки (не только БД) пишется в журнал приложения и возвращает 0."""
 
-    def test_an_overflowing_period_is_logged_and_does_not_escape(self, db_session, now, monkeypatch, caplog):
+    def test_an_overflowing_period_is_logged_and_does_not_escape(self, db_session, now, monkeypatch, caplog, override_settings):
         # Срок из окружения без верхней границы: now - timedelta(days=10**6) → OverflowError («date value out of range»).
-        monkeypatch.setattr(audit_retention, "AUDIT_RETENTION_DAYS", 10**6)
+        override_settings(audit_retention_days=10**6)
 
         with caplog.at_level(logging.ERROR, logger="app.services.audit_retention"):
             assert run_scheduled_cleanup(db_session, now=now) == 0

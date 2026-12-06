@@ -18,7 +18,7 @@ from __future__ import annotations
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from ...config import CSP_POLICY
+from ... import config
 
 _SECURITY_HEADERS = {
     # Базовый набор против MIME-sniffing и кликджекинга для встроенного Vue-интерфейса.
@@ -57,9 +57,9 @@ def apply_security_headers(headers: MutableHeaders, path: str = "", scheme: str 
         headers.setdefault("Strict-Transport-Security", HSTS_VALUE)
     # Content-Security-Policy — второй рубеж после DOMPurify: токен сессии лежит в localStorage, и любая
     # XSS означала бы его кражу. Политику можно заменить или отключить через INFRA_REGISTRY_CSP
-    # (см. config.CSP_POLICY) — например, когда её выставляет обратный прокси.
-    if CSP_POLICY and path not in _CSP_EXEMPT_PATHS:
-        headers.setdefault("Content-Security-Policy", CSP_POLICY)
+    # (см. config.settings.csp_policy) — например, когда её выставляет обратный прокси.
+    if config.settings.csp_policy and path not in _CSP_EXEMPT_PATHS:
+        headers.setdefault("Content-Security-Policy", config.settings.csp_policy)
     # Данные реестра не должны оседать в кэше браузера и промежуточных прокси — на общем компьютере их потом откроет следующий
     # пользователь. setdefault: ответ, у которого обработчик сам задал Cache-Control, остаётся как есть.
     if path.startswith(_NO_STORE_PREFIX):

@@ -129,7 +129,8 @@ class Settings:
     """Настройки приложения из переменных окружения: неизменяемый снимок, собираемый одним местом (``from_env``).
 
     Разбор окружения ничего не создаёт на диске: каталоги создаёт ``ensure_data_dirs()`` — при старте приложения (lifespan), в launcher.py и
-    в alembic/env.py. Прежние имена ``config.APP_DATA_DIR``, ``config.DATABASE_URL`` и т. д. остались псевдонимами значений этого
+    в alembic/env.py. Прежние имена ``config.settings.data_dir``, ``config.settings.database_url`` и т. д. остались
+    псевдонимами значений этого
     объекта: на них ссылаются десятки модулей, а тесты подменяют их через monkeypatch. Менять настройки в рантайме нельзя и не
     нужно — для тестов
     ``Settings.from_env({...})`` собирает объект из своего словаря, не трогая ``os.environ``."""
@@ -238,7 +239,7 @@ def ensure_data_dirs(*directories: Path) -> None:
 
     Вызывается явно: из lifespan приложения, launcher.py (EXE) и alembic/env.py (миграции из командной строки и из docker-entrypoint.sh,
     где SQLite-файл лежит в каталоге данных). Значения по умолчанию читаются при вызове, а не при импорте: тесты подменяют
-    ``config.REPORT_DIR``. Нельзя создать каталог (нет прав, диск только для чтения) — ``OSError`` с путём в тексте, а не
+    ``config.settings.report_dir``. Нельзя создать каталог (нет прав, диск только для чтения) — ``OSError`` с путём в тексте, а не
     молчаливое продолжение."""
     for directory in directories or (APP_DATA_DIR, REPORT_DIR):
         directory.mkdir(parents=True, exist_ok=True)

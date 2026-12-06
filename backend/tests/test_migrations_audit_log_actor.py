@@ -19,11 +19,10 @@ ACTOR_COLUMNS = {"actor_id", "actor_username", "actor_ip"}
 
 
 @pytest.fixture()
-def alembic_config(tmp_path, monkeypatch):
-    import app.config as app_config
+def alembic_config(tmp_path, monkeypatch, override_settings):
 
     db_path = tmp_path / "migration_test.db"
-    monkeypatch.setattr(app_config, "DATABASE_URL", f"sqlite:///{db_path}")
+    override_settings(database_url=f"sqlite:///{db_path}")
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     cfg.attributes["configure_logger"] = False
