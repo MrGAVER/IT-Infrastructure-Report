@@ -16,10 +16,10 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from app.config import AUTH_MIN_PASSWORD_LENGTH
 from app.constants import ErrorCode
 from app.services.auth import passwords
 from app.services.auth.passwords import hash_password, needs_rehash, validate_password_strength, verify_password
+from app import config as app_config
 
 # Соль и «хэш» для вручную собранных строк; настоящий хэш делает фикстура stored.
 _SALT, _DIGEST = "c2FsdA==", "ZGlnZXN0"
@@ -111,10 +111,10 @@ class TestPasswordStrength:
         return caught.value.detail
 
     def test_too_short_password_is_rejected_with_the_limit_in_the_message(self):
-        short = "a1" * ((AUTH_MIN_PASSWORD_LENGTH - 1) // 2)  # короче предела, но с буквами и цифрами
+        short = "a1" * ((app_config.settings.auth_min_password_length - 1) // 2)  # короче предела, но с буквами и цифрами
 
-        assert len(short) < AUTH_MIN_PASSWORD_LENGTH
-        assert self._rejected(short)["message"] == f"Пароль должен быть не короче {AUTH_MIN_PASSWORD_LENGTH} символов."
+        assert len(short) < app_config.settings.auth_min_password_length
+        assert self._rejected(short)["message"] == f"Пароль должен быть не короче {app_config.settings.auth_min_password_length} символов."
 
     def test_password_equal_to_the_username_is_rejected_ignoring_case_and_outer_spaces(self):
         detail = self._rejected("Administrator1", username="  administrator1 ")

@@ -189,8 +189,8 @@ def _security_app(*, allowed_hosts, cors_origins) -> TestClient:
 
 class TestCorsAndHost:
     def test_defaults_are_same_origin_only(self):
-        assert "*" not in app_config.CORS_ALLOWED_ORIGINS
-        assert "*" not in app_config.ALLOWED_HOSTS
+        assert "*" not in app_config.settings.cors_allowed_origins
+        assert "*" not in app_config.settings.allowed_hosts
 
     def test_csv_env_parsing(self, monkeypatch):
         monkeypatch.setenv("X_TEST_LIST", " a , b,,c ")

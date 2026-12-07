@@ -95,15 +95,15 @@ def _sync_linked_table(key: str, model, items: Any, system_id: str, session: Ses
         for col in inspect(model).columns:
             if col.key not in {"id", "created_at", "updated_at", "information_system_id"} and col.key in item:
                 value = item[col.key]
-                # An empty string from a disabled/unselected <select> must not be written into a
-                # foreign-key column: it is not NULL, so SQLite/Postgres reject it with a FK violation
-                # instead of treating it as "no value". Normalize to NULL for FK columns only.
+                # Пустая строка из отключённого или не выбранного <select> не должна попасть в колонку внешнего ключа:
+                # это не NULL, и SQLite/PostgreSQL отклонят её нарушением внешнего ключа вместо «значения нет».
+                # Приводим к NULL только для колонок внешних ключей.
                 if value == "" and col.foreign_keys:
                     value = None
                 setattr(obj, col.key, value)
-        # obj.id is only needed below to tell which *existing* rows are still referenced — for
-        # existing rows it's already known from the query above, so a single flush() after the
-        # loop (not one per item) is enough; id generation for new rows isn't needed here.
+        # obj.id ниже нужен только затем, чтобы отличить *существующие* строки, на которые ещё есть ссылки: у них он уже
+        # известен из запроса выше, поэтому достаточно одного flush() после цикла (а не по одному на запись);
+        # идентификатор для новых строк здесь не требуется.
         if obj.id:
             seen.add(obj.id)
     session.flush()

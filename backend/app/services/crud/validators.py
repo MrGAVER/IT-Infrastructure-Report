@@ -109,9 +109,8 @@ def _validate_physical_device_vlan(data: dict[str, Any], session: Session) -> No
     vlan = session.get(VLAN, data.get("vlan_id")) if data.get("vlan_id") else None
     if not device or not vlan:
         raise HTTPException(422, "Необходимо указать физическое устройство и VLAN")
-    # A device may define a local VLAN, or use a VLAN from a shared domain.
-    # The old device-type VLAN catalog remains compatible, but is no longer
-    # required for a newly created device-local VLAN.
+    # Устройство может определять собственный VLAN или использовать VLAN общего домена. Справочник VLAN типа устройства
+    # по-прежнему допустим, но для нового собственного VLAN устройства он не обязателен.
     if vlan.domain_id:
         member = session.scalar(
             select(VLANDomainDevice.id).where(

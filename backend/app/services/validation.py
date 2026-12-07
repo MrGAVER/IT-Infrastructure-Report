@@ -254,8 +254,8 @@ def validate_connection(
     # Блокировка — после всех дешёвых 422-проверок (запрос с заведомо неверными данными ничего не блокирует) и ДО чтения занятости: иначе
     # чужое незафиксированное подключение осталось бы невидимым. Блокировка держится до commit/rollback вызывающей стороны.
     lock_interfaces(session, (source_id, destination_id))
-    # One physical/logical interface can participate in only one active connection.
-    # During editing, the current connection itself is ignored.
+    # Порт (физический или логический) может участвовать только в одном активном подключении.
+    # При редактировании само редактируемое подключение не учитывается.
     stmt = select(Connection).where(
         Connection.is_active.is_not(False),
         (

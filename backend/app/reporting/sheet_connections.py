@@ -14,10 +14,9 @@ from .labels import device_os_label, join_values, open_port_label
 class _ConnectionRows:
     """Сборщик строк листа 'Организация подключений' по загруженным данным `d`.
 
-    Every physical port must appear — connected ports show both ends of the link (own device +
-    neighbor), disconnected ports still get a row of their own, though ports on the same device
-    with no connection that share an IP signature (including "no IP") may be grouped into a
-    single row rather than one row each.
+    Каждый физический порт должен попасть в отчёт: подключённые порты показывают оба конца связи (своё устройство и
+    соседа), неподключённые получают собственную строку, но порты одного устройства без подключения с одинаковой
+    «подписью» IP (в том числе «без IP») могут быть сгруппированы в одну строку, а не выводиться по строке на порт.
 
     Подинтерфейсы порта выводятся ВНУТРИ строки порта, а не отдельными строками: подпись порта, IP, открытые
     порты, VLAN и назначение собираются из самого порта и его подинтерфейсов (шапка колонки «Номер физического
@@ -67,7 +66,7 @@ class _ConnectionRows:
         return open_text, proto_text
 
     def management_ips(self, device):
-        """A device's management IPs: physical management interfaces plus VLAN-based management (incl. VLAN)."""
+        """IP управления устройства: физические порты управления плюс управление через VLAN (в том числе подинтерфейсы)."""
         d = self.d
         mgmt_ifaces = [i for i in d.ifaces_by_device.get(device.id, []) if i.is_management]
         mgmt_vlan = [x for x in d.device_vlan_by_device.get(device.id, []) if x.is_management]
@@ -223,8 +222,8 @@ class _ConnectionRows:
     def numbered_rows(self) -> list:
         pending, connected_iface_ids = self.connected_rows()
         pending += self.disconnected_rows(connected_iface_ids)
-        # Group consecutively by "own" device (stable sort preserves the connected-then-disconnected,
-        # per-connection order within each device) instead of interleaving devices row by row.
+        # Строки идут подряд по «своему» устройству, а не вперемешку: сортировка устойчивая, поэтому внутри устройства
+        # сохраняется порядок «сначала подключённые, потом неподключённые, по подключениям».
         device_order = {dev.id: idx for idx, dev in enumerate(self.d.devices)}
         pending.sort(key=lambda pair: device_order.get(pair[0].id, len(self.d.devices)))
         numbered = []

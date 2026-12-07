@@ -228,8 +228,8 @@ def _read_sync_payload(payload: dict[str, Any]) -> tuple[list[Any], Any, bool]:
 def _allowed_vlans_for_device(device: PhysicalDevice, session: Session) -> set[str]:
     """VLAN, допустимые для портов устройства: VLAN его типа и собственные VLAN устройства.
 
-    Allowed VLANs depend only on the device (its type and its own local VLANs), not on the
-    interface, so they're resolved once per sync instead of once per interface inside the loop."""
+    Допустимые VLAN зависят только от устройства (его типа и собственных VLAN), а не от порта, поэтому определяются
+    один раз на синхронизацию, а не на каждый порт внутри цикла."""
     allowed_type = set(session.scalars(select(DeviceTypeVLAN.vlan_id).where(DeviceTypeVLAN.device_type_id == device.device_type_id)).all())
     allowed_device = set(
         session.scalars(select(PhysicalDeviceVLAN.vlan_id).where(PhysicalDeviceVLAN.physical_device_id == device.id)).all()

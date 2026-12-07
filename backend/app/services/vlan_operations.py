@@ -98,9 +98,9 @@ def _ensure_domain_vlan_definitions(
     """Для каждого VLAN источника находит или создаёт определение VLAN в домене.
 
     Возвращает (определение домена по id VLAN источника, определения домена по номеру, сколько создано).
-    Domain-local VLAN definitions are shared by every member device, so each source VLAN is
-    resolved/created here once — not once per (device, source VLAN) pair as before, which was an
-    N+1 query (member devices × source VLANs) inside the loop of the caller."""
+    Определения VLAN домена общие для всех его устройств, поэтому каждый VLAN источника находится или создаётся здесь
+    один раз, а не на каждую пару (устройство, VLAN источника): иначе в цикле вызывающего получился бы N+1 запрос
+    (устройства домена × VLAN источника)."""
     domain_vlans_by_number = {v.vlan_id: v for v in session.scalars(select(VLAN).where(VLAN.domain_id == domain_id)).all()}
     target_by_source_id: dict[str, VLAN] = {}
     created = 0
@@ -228,7 +228,7 @@ def copy_device_vlans(session: Session, device_id: str, source_device_id: str | 
             skipped += 1
             continue
         already_on_target.add((sv.vlan_id, sv.name))
-        # Copy creates a device-local definition so same ID/name can diverge later.
+        # Копия создаёт собственное определение VLAN устройства, чтобы один и тот же номер/имя могли потом разойтись.
         v = VLAN(vlan_id=sv.vlan_id, name=sv.name, description=sv.description, domain_id=None)
         session.add(v)
         session.flush()

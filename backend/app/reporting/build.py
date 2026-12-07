@@ -39,8 +39,8 @@ def build_report(session: Session, report_dir: Path, only_is: Optional[str] = No
     ws4 = wb.create_sheet("Организация управления ВМ")
     setup_sheet(ws4, HEADERS4)
 
-    # Load the registry in batches. This avoids the old N+1 pattern and guarantees that
-    # information entered in the UI is represented in the report.
+    # Реестр загружается пачками (по одному запросу на таблицу), а не по записи: так нет N+1 запросов, и всё,
+    # что внесено в интерфейсе, попадает в отчёт.
     data = load_report_data(session, only_is, structural_unit_ids)
 
     populate_sheet1(ws1, data)

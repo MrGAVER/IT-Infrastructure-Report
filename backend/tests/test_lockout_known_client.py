@@ -180,7 +180,7 @@ def test_environment_variable_parsing(monkeypatch, raw, expected):
     monkeypatch.setenv("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", raw)
     try:
         reloaded = importlib.reload(config)
-        assert reloaded.AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS is expected
+        assert reloaded.settings.auth_lockout_known_client_bypass is expected
     finally:
         monkeypatch.delenv("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", raising=False)
         importlib.reload(config)

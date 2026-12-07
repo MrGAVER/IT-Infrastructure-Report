@@ -424,11 +424,10 @@ def _apply_structural_unit_filter(d: ReportData, structural_unit_ids: Optional[l
 
 
 def load_report_data(session: Session, only_is: Optional[str], structural_unit_ids: Optional[list] = None) -> ReportData:
-    """Batch-load the whole registry needed to build all 4 sheets. Kept as one entry point (rather
-    than one per sheet) because several lookups are shared across sheets (device_map, ifaces_by_device,
-    embedded_os, etc.) and loading them once avoids redundant queries; внутри — шаги, каждый возвращает свой кусок
-    полей (порядок важен: VLAN нужны загруженные порты, раскладка подинтерфейсов опирается на справочник VLAN, фильтр —
-    на всё загруженное).
+    """Загружает пачками весь реестр, нужный для четырёх листов. Это одна точка входа, а не по одной на лист: многие справочники
+    общие для листов (device_map, ifaces_by_device, embedded_os и др.), и однократная загрузка не плодит лишние запросы. Внутри —
+    шаги, каждый возвращает свой кусок полей (порядок важен: VLAN нужны загруженные порты, раскладка подинтерфейсов опирается на
+    справочник VLAN, фильтр — на всё загруженное).
 
     structural_unit_ids — необязательный фильтр по структурным единицам (см.
     _allowed_device_ids_for_structural_units): если задан, devices/vms/systems в конце функции

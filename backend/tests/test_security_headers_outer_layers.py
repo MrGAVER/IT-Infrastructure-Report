@@ -21,10 +21,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.datastructures import MutableHeaders
 
-from app.config import CSP_POLICY, MAX_REQUEST_BODY_BYTES
 from app.main import install_http_security
 from app.services.auth import security_headers
 from app.services.auth.security_headers import SecurityHeadersMiddleware, apply_security_headers
+from app import config as app_config
 
 API = "/api/v1"
 BASIC = {
@@ -42,8 +42,8 @@ def _assert_secured(response, *, csp: bool = True) -> None:
     for name, value in BASIC.items():
         assert response.headers.get(name) == value, f"{name}: {response.headers.get(name)!r} в ответе {response.status_code}"
     if csp:
-        assert CSP_POLICY, "тест рассчитан на политику CSP по умолчанию (INFRA_REGISTRY_CSP не должен её отключать)"
-        assert response.headers.get("content-security-policy") == CSP_POLICY
+        assert app_config.settings.csp_policy, "тест рассчитан на политику CSP по умолчанию (INFRA_REGISTRY_CSP не должен её отключать)"
+        assert response.headers.get("content-security-policy") == app_config.settings.csp_policy
 
 
 def _assert_no_duplicates(response) -> None:
@@ -71,7 +71,9 @@ class TestRealApplication:
         _assert_secured(response)
 
     def test_oversized_body_gets_413_with_security_headers(self, client):
-        response = client.post(f"{API}/seed", content=b"x" * (MAX_REQUEST_BODY_BYTES + 1), headers={"Content-Type": "application/json"})
+        response = client.post(
+            f"{API}/seed", content=b"x" * (app_config.settings.max_request_body_bytes + 1), headers={"Content-Type": "application/json"}
+        )
 
         assert response.status_code == 413
         _assert_secured(response)
@@ -137,7 +139,7 @@ class TestApplySecurityHeaders:
         apply_security_headers(headers, "/api/v1/health")
 
         assert {name: headers[name] for name in BASIC} == BASIC
-        assert headers["content-security-policy"] == CSP_POLICY
+        assert headers["content-security-policy"] == app_config.settings.csp_policy
 
     def test_does_not_overwrite_a_header_that_is_already_there_whatever_its_case(self):
         headers = MutableHeaders(raw=[])
@@ -189,7 +191,7 @@ class TestSecurityHeadersMiddleware:
         sent = self._run(app, {"type": "http", "path": "/api/v1/x"})
 
         start = MutableHeaders(raw=sent[0]["headers"])
-        assert start["x-frame-options"] == "DENY" and start["content-security-policy"] == CSP_POLICY
+        assert start["x-frame-options"] == "DENY" and start["content-security-policy"] == app_config.settings.csp_policy
         assert sent[1]["type"] == "http.response.body", "тело ответа проходит без изменений"
 
     def test_non_http_scopes_pass_through_untouched(self):

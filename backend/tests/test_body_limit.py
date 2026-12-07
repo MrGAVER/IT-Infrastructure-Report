@@ -19,10 +19,10 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from app.config import MAX_REQUEST_BODY_BYTES
 from app.constants import ErrorCode
 from app.main import install_http_security
 from app.services.body_limit import BodySizeLimitMiddleware, describe_limit, too_large_detail
+from app import config as app_config
 
 API = "/api/v1"
 LIMIT = 1000
@@ -294,24 +294,24 @@ def test_error_detail_has_code_and_message_like_other_api_errors():
 # (д) настоящее приложение: предел подключён и не мешает обычной работе
 # ---------------------------------------------------------------------------------------------------------------------
 def test_default_limit_is_two_mebibytes():
-    assert MAX_REQUEST_BODY_BYTES == 2 * 1024 * 1024
+    assert app_config.settings.max_request_body_bytes == 2 * 1024 * 1024
 
 
 def test_real_app_rejects_oversized_body(client):
     response = client.post(
         f"{API}/diagrams",
-        content=json.dumps({"name": "Большая", "description": "x" * (MAX_REQUEST_BODY_BYTES + 1)}),
+        content=json.dumps({"name": "Большая", "description": "x" * (app_config.settings.max_request_body_bytes + 1)}),
         headers={"Content-Type": "application/json"},
     )
-    _assert_too_large(response, MAX_REQUEST_BODY_BYTES)
+    _assert_too_large(response, app_config.settings.max_request_body_bytes)
 
 
 def test_real_app_rejects_oversized_chunked_body(client):
     """Тот же запрос без Content-Length: проверка подключена к настоящему приложению, а не только к тестовому."""
-    payload = json.dumps({"name": "Большая", "description": "x" * (MAX_REQUEST_BODY_BYTES + 1)}).encode()
+    payload = json.dumps({"name": "Большая", "description": "x" * (app_config.settings.max_request_body_bytes + 1)}).encode()
     chunks = [payload[i : i + 256 * 1024] for i in range(0, len(payload), 256 * 1024)]
     response = client.post(f"{API}/diagrams", content=iter(chunks), headers={"Content-Type": "application/json"})
-    _assert_too_large(response, MAX_REQUEST_BODY_BYTES)
+    _assert_too_large(response, app_config.settings.max_request_body_bytes)
 
 
 def test_real_app_still_accepts_ordinary_requests(client):
@@ -330,7 +330,9 @@ def test_layout_for_maximum_node_count_fits_with_margin():
 
     positions = {f"{i:0{MAX_LAYOUT_KEY_LENGTH}d}": {"x": 123456.789, "y": -123456.789} for i in range(MAX_LAYOUT_NODES)}
     size = _json_size({"node_positions": positions, "viewport": {"x": 1.5, "y": 2.5, "zoom": 1.25}})
-    assert size < MAX_REQUEST_BODY_BYTES, f"предельная раскладка ({size} байт) не помещается в предел {MAX_REQUEST_BODY_BYTES}"
+    assert size < app_config.settings.max_request_body_bytes, (
+        f"предельная раскладка ({size} байт) не помещается в предел {app_config.settings.max_request_body_bytes}"
+    )
 
 
 def test_largest_useful_svg_icon_fits_with_margin():
@@ -340,7 +342,9 @@ def test_largest_useful_svg_icon_fits_with_margin():
 
     markup = "я" * MAX_CUSTOM_ICON_SVG_LENGTH
     size = len(json.dumps({"name": "Иконка", "svg_markup": markup}, ensure_ascii=True).encode("ascii"))
-    assert size < MAX_REQUEST_BODY_BYTES, f"иконка предельной длины ({size} байт) не помещается в предел {MAX_REQUEST_BODY_BYTES}"
+    assert size < app_config.settings.max_request_body_bytes, (
+        f"иконка предельной длины ({size} байт) не помещается в предел {app_config.settings.max_request_body_bytes}"
+    )
 
 
 def test_device_with_large_interface_stack_fits_with_margin():
@@ -357,4 +361,4 @@ def test_device_with_large_interface_stack_fits_with_margin():
         for i in range(200)
     ]
     size = _json_size({"interfaces": interfaces})
-    assert size < MAX_REQUEST_BODY_BYTES // 2, f"стек из 200 портов занимает {size} байт — больше половины предела"
+    assert size < app_config.settings.max_request_body_bytes // 2, f"стек из 200 портов занимает {size} байт — больше половины предела"

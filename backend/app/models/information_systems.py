@@ -53,8 +53,8 @@ class SupportMethod(TimestampMixin, Base):
 
 
 class PlacementAsset(TimestampMixin, Base):
-    """Catalog of equipment / software / interfaces an information system can be hosted on,
-    used where a specific physical device, VM or container source is not applicable."""
+    """Справочник оборудования, ПО и интерфейсов, на которых может размещаться информационная система;
+    применяется там, где конкретное физическое устройство, ВМ или контейнер указать нельзя."""
 
     __tablename__ = "placement_assets"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))

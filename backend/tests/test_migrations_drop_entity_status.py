@@ -133,7 +133,7 @@ class TestStripStatusPaths:
 
 @pytest.fixture()
 def database(tmp_path, monkeypatch, override_settings):
-    """Одноразовая SQLite: env.py читает app.config.DATABASE_URL при каждом запуске команды (см. test_migrations_diagram.py)."""
+    """Одноразовая SQLite: env.py читает config.settings.database_url при каждом запуске команды (см. test_migrations_diagram.py)."""
 
     path = tmp_path / "status_migration.db"
     override_settings(database_url=f"sqlite:///{path}")

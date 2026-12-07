@@ -27,7 +27,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 # Must be set before importing app.config/app.db, which read these at import time.
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 # Keeps generated reports (see TestReports in test_api.py) out of the real project
-# directory/reports folder — app.config.REPORT_DIR defaults to <project>/reports otherwise.
+# directory/reports folder — config.settings.report_dir defaults to <project>/reports otherwise.
 os.environ.setdefault("INFRA_REGISTRY_DATA_DIR", tempfile.mkdtemp(prefix="infra_registry_tests_"))
 # TrustedHostMiddleware (app/main.py) по умолчанию пускает только localhost/127.0.0.1, а TestClient ходит на
 # Host: testserver — разрешаем его явно, как оператор разрешил бы своё имя хоста.
@@ -101,7 +101,7 @@ def _postgres_engine():
 
 
 def _rebuild_schema_with_migrations(engine) -> None:
-    """Пустая схема public → `alembic upgrade head`. env.py читает app.config.DATABASE_URL при каждом запуске команды
+    """Пустая схема public → `alembic upgrade head`. env.py читает config.settings.database_url при каждом запуске команды
     (см. tests/test_migrations_diagram.py), поэтому адрес подставляется в сам модуль на время миграции."""
     from pathlib import Path
 
@@ -229,10 +229,10 @@ def _isolated_audit_archive_dir(tmp_path, override_settings):
     """Каждому тесту — свой каталог отчётов: `config.settings.report_dir` указывает в его временную папку.
 
     Раньше изолировался только архив журнала аудита `<report_dir>/audit/` (services/audit_archive.py): только он читал
-    `config.REPORT_DIR` в момент вызова, а эндпоинты отчётов держали собственные копии значения, взятые при импорте, и писали в
+    `config.settings.report_dir` в момент вызова, а эндпоинты отчётов держали собственные копии значения, взятые при импорте, и писали в
     общий каталог сессии. Теперь источник один (`config.settings`), и изолированы и архив, и отчёты: файлы одного теста не попадают
     в проверки другого, а ручной запуск набора не оставляет мусора в `reports/audit/` проекта. Тесты, которые ищут созданные файлы,
-    читают `config.settings.report_dir` в момент вызова, а не `app.config.REPORT_DIR` (псевдоним хранит неизменённый путь сессии)."""
+    читают `config.settings.report_dir` в момент вызова, а не `config.settings.report_dir` (псевдоним хранит неизменённый путь сессии)."""
     override_settings(report_dir=tmp_path / "reports")
 
 

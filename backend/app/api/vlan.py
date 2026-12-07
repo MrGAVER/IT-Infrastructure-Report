@@ -21,7 +21,7 @@ router = APIRouter(tags=["VLAN"])
 
 @router.get("/api/v1/vlan-dashboard")
 def vlan_dashboard(session: Session = Depends(get_db)):
-    """Dashboard-friendly VLAN view: same VLAN ID can have different definitions."""
+    """VLAN для дашборда: один и тот же номер VLAN может иметь разные определения (в разных доменах)."""
     return build_vlan_dashboard(session)
 
 

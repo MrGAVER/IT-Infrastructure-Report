@@ -119,12 +119,12 @@ def install_http_security(
       DELETE к /api/ с чужого origin (CSRF: CORS защищает чтение, но не мешает браузеру отправить сам запрос). Origin'ы
       из cors_origins считаются доверенными; X-Forwarded-Host учитывается при trust_forwarded_host. Стоит внутри CORS
       и проверки Host, но снаружи AuthGateMiddleware: чужая страница получает отказ раньше, чем 401/обработчик.
-    - BodySizeLimitMiddleware (если задан max_body_bytes) — 413 REQUEST_BODY_TOO_LARGE на тело больше предела (раньше тело любого размера
-      целиком читалось в память). Стоит САМЫМ внутренним из слоёв этой функции: внутри CORS, чтобы 413
+    - BodySizeLimitMiddleware (если задан max_body_bytes) — 413 REQUEST_BODY_TOO_LARGE на тело больше предела (тело любого размера иначе
+      целиком читалось бы в память). Стоит САМЫМ внутренним из слоёв этой функции: внутри CORS, чтобы 413
       дошёл до браузера на dev-сервере с понятным текстом, а не CORS-ошибкой, и внутри проверок клиента, Host и origin — чужие
       запросы отсекаются раньше. Снаружи AuthGateMiddleware: тело больше предела не читается и до проверки входа.
-    allow_credentials=False: авторизация идёт через заголовок Authorization: Bearer <токен>, а не через
-    куки — широкий allow_origins вместе с allow_credentials=True был бы лишним риском без пользы."""
+    allow_credentials=False: cookie сессии (SameSite=Strict) чужой origin не получает, а скриптам вне браузера хватает заголовка
+    Authorization: Bearer <токен> — широкий allow_origins вместе с allow_credentials=True был бы лишним риском без пользы."""
     if max_body_bytes is not None:
         app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_body_bytes)
     app.add_middleware(SameOriginGuardMiddleware, extra_origins=cors_origins, trust_forwarded_host=trust_forwarded_host)
@@ -322,7 +322,7 @@ def _warn_if_insecure_server_config(auth_enabled: bool) -> None:
     problems = []
     if not auth_enabled:
         problems.append("аутентификация выключена (AuthSettings.enabled=False)")
-    if tuple(config.settings.cors_allowed_origins) == ("*",):  # поле Settings — кортеж (раньше псевдоним был списком)
+    if tuple(config.settings.cors_allowed_origins) == ("*",):  # поле Settings — кортеж
         problems.append("CORS разрешён для любого origin (INFRA_REGISTRY_CORS_ORIGINS=*)")
     if problems:
         logger.warning(

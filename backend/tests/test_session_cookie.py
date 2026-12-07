@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.config import AUTH_SESSION_TTL_HOURS
 from app.services.auth import SESSION_COOKIE_NAME
+from app import config as app_config
 
 API = "/api/v1"
 ADMIN = ("admin", "Admin1234")
@@ -50,7 +50,7 @@ class TestLoginSetsTheCookie:
         header = _set_cookie(response)
         attributes = {part.strip().lower() for part in header.split(";")[1:]}
         assert {"httponly", "samesite=strict", "path=/api"} <= attributes
-        assert f"max-age={int(AUTH_SESSION_TTL_HOURS * 3600)}" in attributes
+        assert f"max-age={int(app_config.settings.auth_session_ttl_hours * 3600)}" in attributes
         assert "secure" not in attributes, "по HTTP флаг Secure сделал бы cookie невидимой для браузера"
         assert header.split(";")[0] == f"{SESSION_COOKIE_NAME}={response.json()['token']}"
 

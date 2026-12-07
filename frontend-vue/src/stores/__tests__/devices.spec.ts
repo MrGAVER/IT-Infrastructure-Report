@@ -156,3 +156,135 @@ describe('useDevicesStore', () => {
     expect(store.filtered.map((d) => d.id)).toEqual(['d0', 'd1', 'd6', 'd12'])
   })
 })
+
+// Код-ревью 2026-12-02, п. 5: сохранение или удаление одного устройства не должно перетягивать весь реестр.
+describe('useDevicesStore: точечные обновления', () => {
+  /** fetch-заглушка: считает запросы списка (`/devices`) и одиночной записи (`/resources/devices/<id>`). */
+  function stubCounting(single: (id: string) => Response | null) {
+    const calls = { list: 0, single: [] as string[] }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const one = /\/resources\/devices\/([^/?]+)$/.exec(url)
+        if (one) {
+          calls.single.push(one[1])
+          const response = single(one[1])
+          if (!response) throw new TypeError('network down')
+          return response
+        }
+        if (/\/devices$/.test(url)) {
+          calls.list += 1
+          return new Response(JSON.stringify(devicesFixture))
+        }
+        return new Response(JSON.stringify({ items: [], total: 0, offset: 0, limit: 1000 }))
+      }),
+    )
+    return calls
+  }
+  const fixtureDevice = (id: string) => devicesFixture.items.find((d) => d.id === id)!
+
+  it('upsert заменяет запись на месте, добавляет новую и сохраняет естественный порядок по имени', async () => {
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+
+    store.upsert({ ...fixtureDevice('dev-2'), system_name: 'aaa-first' })
+    expect(store.all.map((d) => d.id)).toEqual(['dev-2', 'dev-1', 'dev-3'])
+    expect(store.all[0].system_name).toBe('aaa-first')
+
+    store.upsert({ ...fixtureDevice('dev-1'), id: 'dev-new', system_name: 'srv-db-00' })
+    expect(store.all.map((d) => d.id)).toEqual(['dev-2', 'dev-new', 'dev-1', 'dev-3'])
+    expect(store.total).toBe(4)
+  })
+
+  it('remove убирает запись, обновляет счётчик и не оставляет страницу за последней', async () => {
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+    store.setPageSize(5)
+    store.page = 1
+
+    store.remove('dev-1')
+
+    expect(store.all.map((d) => d.id)).toEqual(['dev-2', 'dev-3'])
+    expect(store.total).toBe(2)
+    expect(store.page).toBe(1)
+  })
+
+  it('refreshOne перечитывает только одну запись и не трогает список', async () => {
+    const calls = stubCounting((id) => new Response(JSON.stringify({ ...fixtureDevice(id), management_ips: '10.99.0.1' })))
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+    expect(calls.list).toBe(1)
+
+    expect(await store.refreshOne('dev-2')).toBe(true)
+
+    expect(calls.single).toEqual(['dev-2'])
+    expect(calls.list).toBe(1)
+    expect(store.all.find((d) => d.id === 'dev-2')?.management_ips).toBe('10.99.0.1')
+  })
+
+  it('refreshOne при ошибке возвращает false и оставляет список как был', async () => {
+    stubCounting(() => null)
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+    const before = store.all
+
+    expect(await store.refreshOne('dev-2')).toBe(false)
+
+    expect(store.all).toBe(before)
+  })
+
+  it('refreshAfterSave: устройство вне стека — перечитывается только оно, список не загружается заново', async () => {
+    const calls = stubCounting((id) => new Response(JSON.stringify({ ...fixtureDevice(id), interface_count: 24 })))
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+
+    await store.refreshAfterSave(fixtureDevice('dev-3'))
+
+    expect(calls.single).toEqual(['dev-3'])
+    expect(calls.list).toBe(1)
+    expect(store.all.find((d) => d.id === 'dev-3')?.interface_count).toBe(24)
+  })
+
+  it('refreshAfterSave: участник стека — полная перезагрузка (VLAN стека меняют соседей)', async () => {
+    const calls = stubCounting((id) => new Response(JSON.stringify(fixtureDevice(id))))
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+
+    await store.refreshAfterSave({ ...fixtureDevice('dev-1'), stack_id: 'stack-1' })
+
+    expect(calls.single).toEqual([])
+    expect(calls.list).toBe(2)
+  })
+
+  it('refreshAfterSave: если одиночная запись не прочиталась — откат на полную перезагрузку', async () => {
+    const calls = stubCounting(() => null)
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+
+    await store.refreshAfterSave(fixtureDevice('dev-3'))
+
+    expect(calls.list).toBe(2)
+  })
+
+  it('refreshAfterDelete: вне стека — запись убирается локально без запросов', async () => {
+    const calls = stubCounting((id) => new Response(JSON.stringify(fixtureDevice(id))))
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+
+    await store.refreshAfterDelete(fixtureDevice('dev-3'))
+
+    expect(store.all.map((d) => d.id)).not.toContain('dev-3')
+    expect(calls.list).toBe(1)
+    expect(calls.single).toEqual([])
+  })
+
+  it('refreshAfterDelete: участник стека — полная перезагрузка', async () => {
+    const calls = stubCounting((id) => new Response(JSON.stringify(fixtureDevice(id))))
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+
+    await store.refreshAfterDelete({ ...fixtureDevice('dev-1'), stack_id: 'stack-1' })
+
+    expect(calls.list).toBe(2)
+  })
+})

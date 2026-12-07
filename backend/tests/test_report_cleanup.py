@@ -357,7 +357,7 @@ class TestConfig:
         if value is not None:
             env["INFRA_REGISTRY_REPORT_MAX_FILES"] = value
         return subprocess.run(
-            [sys.executable, "-c", "import app.config as c; print(c.REPORT_MAX_FILES)"],
+            [sys.executable, "-c", "import app.config as c; print(c.settings.report_max_files)"],
             env=env,
             capture_output=True,
             text=True,
@@ -378,6 +378,6 @@ class TestConfig:
         assert "INFRA_REGISTRY_REPORT_MAX_FILES" in result.stderr
 
     def test_default_is_200(self):
-        from app.config import REPORT_MAX_FILES
+        from app.config import Settings
 
-        assert REPORT_MAX_FILES == 200
+        assert Settings.from_env({}).report_max_files == 200

@@ -147,7 +147,7 @@ def test_flag_env_unset_is_false(monkeypatch):
 
 
 def test_accept_ip_hosts_is_off_without_env():
-    assert app_config.ACCEPT_IP_HOSTS is False
+    assert app_config.settings.accept_ip_hosts is False
 
 
 # --- Предупреждение при «*» и выключенной аутентификации ---------------------------------------------------------------------

@@ -24,7 +24,7 @@ def alembic_config() -> Config:
 
 
 def migrate(url: str, revision: str = "head", *, downgrade: bool = False) -> None:
-    """upgrade/downgrade до ревизии на базе `url`. env.py читает app.config.DATABASE_URL при каждом запуске команды — подставляем
+    """upgrade/downgrade до ревизии на базе `url`. env.py читает config.settings.database_url при каждом запуске команды — подставляем
     адрес на время миграции."""
     with settings_override(database_url=url):
         (command.downgrade if downgrade else command.upgrade)(alembic_config(), revision)

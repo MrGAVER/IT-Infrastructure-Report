@@ -66,7 +66,7 @@ class ScratchDatabase:
         self.engine = sa.create_engine(self.url, future=True)
 
     def upgrade(self, revision: str = "head") -> None:
-        """env.py читает app.config.DATABASE_URL при каждом запуске команды — подставляем адрес на время миграции."""
+        """env.py читает config.settings.database_url при каждом запуске команды — подставляем адрес на время миграции."""
         with settings_override(database_url=self.url):
             command.upgrade(_config(), revision)
 

@@ -33,7 +33,7 @@ def _uid() -> str:
 @pytest.fixture()
 def alembic_config(tmp_path, monkeypatch, override_settings):
     """См. идентичную fixture в test_migrations_open_ports_catalog.py — env.py читает
-    app.config.DATABASE_URL напрямую, поэтому URL временной БД подставляется через monkeypatch
+    config.settings.database_url напрямую, поэтому URL временной БД подставляется через monkeypatch
     атрибута модуля."""
 
     db_path = tmp_path / "migration_test.db"

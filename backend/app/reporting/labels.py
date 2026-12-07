@@ -62,7 +62,7 @@ def open_ports_by_number(ports, d: ReportData) -> list:
 
 
 def interface_port_count_label(ifaces, interface_types):
-    """Return a compact count grouped by interface type, e.g. 10 RJ45 + 4 SFP."""
+    """Число портов, сгруппированное по типу интерфейса, одной строкой: например, «10 RJ45 + 4 SFP»."""
     counts = Counter()
     for iface in ifaces:
         it = interface_types.get(iface.interface_type_id)
