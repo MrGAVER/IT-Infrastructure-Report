@@ -39,11 +39,11 @@ def call(method: str, path: str, body=None, expect=(200, 201)):
 
 def main() -> int:
     sys.path.insert(0, os.getcwd())  # скрипт запускают из каталога backend; пакет app лежит там
-    from app.config import (
-        DATABASE_URL,
-    )  # тот же разбор переменных окружения, что у сервера (DATABASE_URL или INFRA_REGISTRY_DB_HOST + POSTGRES_*)
+    from app import config
 
-    if not DATABASE_URL.startswith("postgresql"):
+    # тот же разбор переменных окружения, что у сервера (DATABASE_URL или INFRA_REGISTRY_DB_HOST + POSTGRES_*)
+    database_url = config.settings.database_url
+    if not database_url.startswith("postgresql"):
         print("Нужен PostgreSQL: задайте DATABASE_URL или INFRA_REGISTRY_DB_HOST (+ POSTGRES_USER/PASSWORD/DB)", file=sys.stderr)
         return 2
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)

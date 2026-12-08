@@ -21,6 +21,8 @@ import_shape_database). Статический анализ импортов т�
 from __future__ import annotations
 
 import ast
+import functools
+import os
 from pathlib import Path
 
 import pytest
@@ -70,17 +72,21 @@ ALEMBIC_SCRIPTS = [ALEMBIC_DIR / "env.py", *sorted((ALEMBIC_DIR / "versions").gl
 
 
 def _is_app_module(dotted: str) -> bool:
-    """Модуль пакета app (файл .py или пакет с __init__.py), а не атрибут модуля (`from app.models import Base` — Base не модуль)."""
-    path = BACKEND_DIR.joinpath(*dotted.split("."))
-    return dotted.split(".")[0] == "app" and (path.with_suffix(".py").is_file() or (path / "__init__.py").is_file())
+    """Модуль пакета app (файл .py или пакет с __init__.py), а не атрибут модуля (`from app.models import Base` — Base не модуль).
+
+    Сверка идёт с набором модулей, найденных обходом каталога (имена с настоящим регистром), а не через `is_file()`: на Windows и macOS
+    `Base.py` «существует», если есть `base.py`, и класс принимался бы за модуль.
+    """
+    return dotted in _app_modules_on_disk()
 
 
-def _app_modules_on_disk() -> set[str]:
+@functools.cache
+def _app_modules_on_disk() -> frozenset[str]:
     modules: set[str] = set()
     for path in (BACKEND_DIR / "app").rglob("*.py"):
         parts = path.relative_to(BACKEND_DIR).with_suffix("").parts
         modules.add(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
-    return modules
+    return frozenset(modules)
 
 
 def _app_modules_imported_by_alembic_scripts() -> dict[str, set[str]]:
@@ -130,6 +136,30 @@ def test_hiddenimports_do_not_list_nonexistent_modules(monkeypatch):
     """Обратная сторона: после переименования модуля устаревшая строка в списке не должна оставаться."""
     stale = sorted(module for module in evaluate_spec(monkeypatch)["hiddenimports"] if not _is_app_module(module))
     assert not stale, f"в hiddenimports перечислены несуществующие модули: {stale}"
+
+
+def test_is_app_module_does_not_confuse_a_class_with_a_module_on_a_case_insensitive_filesystem(monkeypatch):
+    """Регрессия: на Windows (и macOS) файловая система не различает регистр, и `Base.py` находит `base.py`.
+
+    После разбиения models.py на пакет в нём появился модуль `base.py`, а alembic/env.py делает `from app.models import Base` — класс.
+    Проверка по `is_file()` принимала его за модуль `app.models.Base`, и CI на Windows требовал такой строки в hiddenimports, хотя
+    правильная строка — `app.models.base`. Здесь регистронезависимость имитируется подменой `Path.is_file`,
+    чтобы тест ловил ошибку и на Linux.
+    """
+
+    def case_insensitive_is_file(path: Path) -> bool:
+        try:
+            return any(entry.name.lower() == path.name.lower() and entry.is_file() for entry in os.scandir(path.parent))
+        except OSError:
+            return False
+
+    monkeypatch.setattr(Path, "is_file", case_insensitive_is_file)
+
+    assert not _is_app_module("app.models.Base")
+    assert _is_app_module("app.models.base")
+    assert _is_app_module("app.models")
+    assert _is_app_module("app")
+    assert not _is_app_module("app.models.NoSuchModule")
 
 
 def test_hiddenimports_guard_sees_env_py_and_the_lazy_migration_imports():

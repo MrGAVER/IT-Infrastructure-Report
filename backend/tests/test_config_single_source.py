@@ -6,7 +6,7 @@
 Псевдонимы удалены; этот тест не даёт им вернуться:
 
 * `config.py` не определяет модульных значений, производных от `settings` (кроме самого `settings`);
-* ни приложение, ни alembic, ни launcher не обращаются к удалённым именам — ни импортом по значению, ни через модуль
+* ни приложение, ни alembic, ни launcher, ни тесты и скрипты CI не обращаются к удалённым именам — ни импортом по значению, ни через модуль
   (`config.REPORT_DIR`), ни через псевдоним модуля в тестах-помощниках.
 
 Запуск: pytest backend/tests/test_config_single_source.py -v
@@ -19,7 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CONFIG = ROOT / "backend" / "app" / "config.py"
-SCANNED_DIRECTORIES = ("backend/app", "backend/alembic")
+# backend/tests охвачен целиком: в tests/tools лежат скрипты CI (pg_app_smoke.py) — pytest их не запускает
+SCANNED_DIRECTORIES = ("backend/app", "backend/alembic", "backend/tests")
 SCANNED_FILES = ("launcher.py",)
 EXCLUDED_PARTS = {"__pycache__", "versions"}  # миграции — исторические снимки, они config не читают
 
