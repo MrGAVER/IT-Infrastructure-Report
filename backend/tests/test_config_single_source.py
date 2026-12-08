@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CONFIG = ROOT / "backend" / "app" / "config.py"
-# backend/tests охвачен целиком: tests/tools содержит скрипты CI (pg_app_smoke.py), которые pytest не запускает и потому не поймал бы их поломку
+# backend/tests охвачен целиком: в tests/tools лежат скрипты CI (pg_app_smoke.py) — pytest их не запускает
 SCANNED_DIRECTORIES = ("backend/app", "backend/alembic", "backend/tests")
 SCANNED_FILES = ("launcher.py",)
 EXCLUDED_PARTS = {"__pycache__", "versions"}  # миграции — исторические снимки, они config не читают
