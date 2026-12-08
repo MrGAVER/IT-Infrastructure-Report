@@ -1,6 +1,9 @@
+# Образ PostgreSQL закреплён по digest индекса (одинаково в db, db-backup и db-backup-scheduled), как базовые образы backend/Dockerfile: тег
+# `16-alpine` мог бы смениться на другую сборку между проверкой и запуском. Digest и тег обновляет Dependabot (блок docker-compose в
+# .github/dependabot.yml), мажорную линию PostgreSQL — нет: 16 → 17 это миграция данных, а не замена образа.
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-infra_registry}
@@ -20,7 +23,7 @@ services:
   # Для SQLite копию при старте делает сам образ (docker-entrypoint.sh).
   db-backup:
     profiles: ["backup"]
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     depends_on:
       db:
         condition: service_healthy
@@ -52,7 +55,7 @@ services:
   # Работает с сервисом `db` из этого файла; для внешнего PostgreSQL (DATABASE_URL) используйте средства поставщика или pg_dump на хосте.
   db-backup-scheduled:
     profiles: ["backup-schedule"]
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     restart: unless-stopped
     depends_on:
       db:

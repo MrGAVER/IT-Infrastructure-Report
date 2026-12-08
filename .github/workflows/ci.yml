@@ -345,8 +345,8 @@ jobs:
           test "$tables" -gt 10
 
       - name: Корень контейнера только для чтения (read_only), а отчёты и экспорт диаграммы всё равно работают
-        # Код-ревью main 2026-12-02, п. 9: read_only включается только после запуска контейнера с миграциями и созданием отчётов. Здесь
-        # это и проверяется: корень не пишется (проба от root, чтобы упереться именно в read-only, а не в права), /tmp и том данных
+        # read_only безопасен только если контейнер реально запускали с миграциями и созданием отчётов: статические тесты этого не видят.
+        # Здесь это и проверяется: корень не пишется (проба от root, чтобы упереться именно в read-only, а не в права), /tmp и том данных
         # пишутся, а Excel-отчёт, документ Word и экспорт диаграммы (vsdx собирается в /tmp) создаются и скачиваются.
         run: |
           set -eu
@@ -355,11 +355,6 @@ jobs:
           docker compose exec -T -u root app sh -c '! touch /app/read-only-probe 2>/dev/null'
           docker compose exec -T app sh -c 'touch /tmp/probe /app/data/probe && rm /tmp/probe /app/data/probe'
           python3 backend/tests/tools/compose_read_only_smoke.py
-
-      - name: ВРЕМЕННО — digest образа postgres:16-alpine (в аннотацию проверки)
-        run: |
-          digest=$(docker buildx imagetools inspect postgres:16-alpine | awk '/^Digest:/ {print $2; exit}')
-          echo "::notice title=postgres-digest::$digest"
 
       - name: Журналы контейнеров (при падении)
         if: failure()
