@@ -49,6 +49,19 @@ updates:
       - dependency-name: "python"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
+  # Образ PostgreSQL в docker-compose.yml: тег и digest обновляются вместе, как у образов backend/Dockerfile. Три сервиса (db, db-backup,
+  # db-backup-scheduled) держат один и тот же digest, Dependabot меняет все строки одним PR (проверяет test_docker_hardening.py).
+  # Следующая мажорная линия PostgreSQL не предлагается: переход 16 → 17 — миграция данных (pg_dump/pg_restore или pg_upgrade) по плану
+  # владельца, а не обновление образа, после которого том pgdata перестаёт читаться. Снимается правкой этого блока.
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+
   # Действия CI закреплены по SHA с комментарием версии (# v4): Dependabot обновляет и SHA, и комментарий.
   - package-ecosystem: "github-actions"
     directory: "/"

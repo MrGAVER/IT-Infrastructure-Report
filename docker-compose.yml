@@ -104,8 +104,13 @@ services:
     # Поднимается сам после сбоя процесса и перезагрузки хоста (остановленный вручную `docker compose stop` не запускается).
     restart: unless-stopped
     # Процесс идёт не от root (Dockerfile: USER app), слушает порт 8000 и не использует setuid-программы: новые привилегии и
-    # capabilities ему не нужны. `read_only: true` не включён: перед этим нужно прогнать контейнер с миграциями и созданием отчётов
-    # (запись нужна в /app/data и /tmp) — docker в окружении разработки недоступен.
+    # capabilities ему не нужны. Корень контейнера только для чтения: писать приложению нужно лишь в /app/data (том appdata: отчёты,
+    # журнал аудита, копии SQLite, а при SQLite — и база; это же домашний каталог пользователя app) и во /tmp (временный каталог
+    # экспорта Visio; он в памяти и очищается при перезапуске). Работу при read_only проверяет job compose-postgres в CI: он создаёт
+    # отчёты и экспортирует диаграмму (backend/tests/tools/compose_read_only_smoke.py).
+    read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
