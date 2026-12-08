@@ -3,7 +3,7 @@
 # читателя и для Dependabot (.github/dependabot.yml, docker): он предлагает обновление тега и digest одним PR. Вручную:
 # `docker buildx imagetools inspect python:3.12-slim` → строка Digest (не digest отдельной платформы). Значения взяты из
 # docker-library/repo-info (образы от 04–05.11.2026); сборку образа проверяет шаг CI «Проверка сборки Docker-образа backend».
-FROM node:26-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS frontend-vue-build
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS frontend-vue-build
 WORKDIR /frontend-vue
 # Сначала только манифесты — слой с npm ci кешируется, пока package-lock.json не меняется.
 COPY frontend-vue/package.json frontend-vue/package-lock.json ./
@@ -11,7 +11,7 @@ RUN npm ci
 COPY frontend-vue/ ./
 RUN npm run build
 
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 WORKDIR /app
 # Версии берутся из requirements.lock (с хешами), а не из диапазонов requirements.txt: образ, собранный завтра, получает те
 # же пакеты, что и сегодня. Обновление lock — см. README, раздел «Зависимости backend».
