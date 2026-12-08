@@ -10,7 +10,7 @@ import type { OpenPortDraftRow } from './workloads'
  * sync_interfaces) — он одним запросом создаёт/обновляет/удаляет интерфейсы и их IP по diff'у с
  * тем, что уже есть в БД, и заодно валидирует vlan_ids. См. DeviceInterfacesEditor.vue.
  *
- * vlan_mode (фикс п.1.3.9) — хранится на самом интерфейсе (backend/app/models.py), а не выводится
+ * vlan_mode (фикс п.1.3.9) — хранится на самом интерфейсе (backend/app/models/), а не выводится
  * из InterfaceVLAN.mode: при 0 назначенных VLAN связей нет вовсе, и без своей колонки режим
  * "access" было неоткуда восстановить при следующей загрузке (см. миграцию 5b5ea0e81d32).
  *
@@ -75,7 +75,7 @@ export interface InterfaceIpDraftRow {
  * vlan_mode (п.1.4.3.2) — режим порта: 'access' (ровно один VLAN) или 'trunk' (несколько VLAN,
  * в т.ч. "все" — это просто состояние, когда vlan_ids покрывает весь vlanOptions, отдельного
  * флага под это не заводили). Хранится на самом DeviceInterface.vlan_mode (фикс п.1.3.9,
- * backend/app/models.py + миграция 5b5ea0e81d32) — round-trip'ится через loadDeviceInterfaceDraftRows
+ * backend/app/models/ + миграция 5b5ea0e81d32) — round-trip'ится через loadDeviceInterfaceDraftRows
  * / persistDeviceInterfaces напрямую, без вывода из связей. Раньше режим хранился только на
  * каждой связи InterfaceVLAN.mode и выводился как "trunk, если связей нет или их mode не везде
  * 'access'" — при 0 VLAN на порту связей не было вовсе, и access-режим без выбранного VLAN молча
@@ -157,7 +157,7 @@ export interface InterfaceDraftRow {
    * КОНКРЕТНОГО интерфейса — раньше один общий список (DeviceFormModal.vue) относился ко всему
    * устройству разом, что не позволяло корректно заполнить Лист 3 отчёта (колонка "Перечень
    * открытых портов" относится к конкретному физическому/логическому порту, см.
-   * backend/app/reporting.py:_port_open_info) и не давало скопировать набор портов с одного
+   * backend/app/reporting/:_port_open_info) и не давало скопировать набор портов с одного
    * интерфейса на другой. Персистится атомарно вместе с интерфейсом, см.
    * api/deviceInterfaces.ts:persistDeviceInterfaces. */
   open_ports: OpenPortDraftRow[]

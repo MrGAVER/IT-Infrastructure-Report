@@ -77,8 +77,7 @@ describe('reports API', () => {
       return new Response(JSON.stringify({ detail }), { status, headers })
     }
 
-    it('запрашивает файл через fetch с заголовком Authorization — не голым <a href> (без заголовков)', async () => {
-      localStorage.setItem('itr:auth-token', 'test-token-123')
+    it('запрашивает файл через fetch (а не голым <a href>), без токена в заголовках: сессию прикладывает браузер (HttpOnly-cookie)', async () => {
       const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => mockBlobResponse())
       vi.stubGlobal('fetch', fetchMock)
       vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:fake'), revokeObjectURL: vi.fn() })
@@ -94,13 +93,12 @@ describe('reports API', () => {
 
       const [url, init] = fetchMock.mock.calls[0]
       expect(url).toBe('/api/v1/reports/download/отчёт.xlsx')
-      expect(init!.headers).toEqual({ Authorization: 'Bearer test-token-123' })
+      expect(init?.headers).toBeUndefined()
       expect(clickSpy).toHaveBeenCalled()
-      localStorage.clear()
     })
 
-    it('без токена скачивает без заголовка Authorization (неаутентифицированный режим приложения)', async () => {
-      localStorage.clear()
+    it('токен, оставшийся в localStorage от прежней версии, в заголовок не попадает', async () => {
+      localStorage.setItem('itr:auth-token', 'legacy-token')
       const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => mockBlobResponse())
       vi.stubGlobal('fetch', fetchMock)
       vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:fake'), revokeObjectURL: vi.fn() })
@@ -108,7 +106,8 @@ describe('reports API', () => {
       await downloadReport({ file_name: 'a.xlsx', download_url: '/api/v1/reports/download/a.xlsx' })
 
       const [, init] = fetchMock.mock.calls[0]
-      expect(init!.headers).toEqual({})
+      expect(init?.headers).toBeUndefined()
+      localStorage.clear()
     })
 
     // ИБ-02: раньше при любой ошибке показывалось «Не удалось скачать файл (403)»; текст сервера пользователь не видел.

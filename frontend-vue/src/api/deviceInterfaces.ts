@@ -78,7 +78,7 @@ export async function loadDeviceInterfaceDraftRows(deviceId: string): Promise<In
       // нет или их mode не везде 'access') — при 0 VLAN на порту связей не было вовсе, и
       // access-режим без выбранного VLAN откатывался в trunk после каждого сохранения+
       // перезагрузки формы. Теперь режим читается напрямую с самого интерфейса
-      // (DeviceInterface.vlan_mode, backend/app/models.py) — источник истины, не вывод.
+      // (DeviceInterface.vlan_mode, backend/app/models/) — источник истины, не вывод.
       vlan_mode: x.vlan_mode,
       // Принадлежность порта группе: ключ группы = её id (см. InterfaceGroupDraft.key).
       group_key: x.group_id ?? '',

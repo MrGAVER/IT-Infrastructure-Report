@@ -3,7 +3,7 @@ import sqlite3
 from datetime import date, datetime
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
-from .config import DATABASE_URL, DB_POOL_OPTIONS
+from . import config
 
 
 def _unicode_lower(value):
@@ -53,13 +53,13 @@ def engine_connect_args(database_url: str) -> dict:
 
 
 register_sqlite_adapters()
-connect_args = engine_connect_args(DATABASE_URL)
+connect_args = engine_connect_args(config.settings.database_url)
 # Размер пула — только для серверных СУБД: у SQLite (файл или память) свои классы пула, и параметры QueuePool
 # для них недопустимы.
-pool_options = {} if DATABASE_URL.startswith("sqlite") else DB_POOL_OPTIONS
-engine = create_engine(DATABASE_URL, connect_args=connect_args, future=True, pool_pre_ping=True, **pool_options)
+pool_options = {} if config.settings.database_url.startswith("sqlite") else config.settings.db_pool_options
+engine = create_engine(config.settings.database_url, connect_args=connect_args, future=True, pool_pre_ping=True, **pool_options)
 
-if DATABASE_URL.startswith("sqlite"):
+if config.settings.database_url.startswith("sqlite"):
 
     @event.listens_for(engine, "connect")
     def _configure_sqlite(dbapi_connection, connection_record):

@@ -9,7 +9,7 @@ from typing import Optional
 
 from fastapi import Request
 
-from ...config import FORWARDED_ALLOW_IPS
+from ... import config
 
 # Имя логгера прежнее — «app.services.auth», как до нарезки модуля на пакет: настройки журнала и фильтры
 # по этому имени продолжают работать. Логгер подмодуля с именем по умолчанию назывался бы «app.services.auth.proxy_headers».
@@ -101,6 +101,6 @@ def warn_once_if_proxy_untrusted(request: Request) -> None:
         "Сообщение выводится один раз за процесс.",
         header,
         request.client.host if request.client else "—",
-        ", ".join(FORWARDED_ALLOW_IPS) if FORWARDED_ALLOW_IPS else "не задана, по умолчанию 127.0.0.1",
+        ", ".join(config.settings.forwarded_allow_ips) if config.settings.forwarded_allow_ips else "не задана, по умолчанию 127.0.0.1",
         hint,
     )

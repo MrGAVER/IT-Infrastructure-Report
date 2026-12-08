@@ -1,5 +1,5 @@
 """
-Тесты на backend/app/reporting.py (генерация Excel-отчета).
+Тесты на backend/app/reporting/ (генерация Excel-отчета).
 
 Запуск:  python3 -m unittest discover -s backend/tests -v
 Не требует установленных fastapi/sqlalchemy — использует mock_sqlalchemy.py.
@@ -220,7 +220,7 @@ class Sheet2PhysicalDevices(ReportingTestCase):
         wb = self.build(Path("/tmp/test_reports_5"))
         rows = self.sheet_rows(wb, "Инвентаризац. физ. устройств ИС")
         header = rows[0]
-        port_col_idx = header.index("Номер порта управления устройством, если устройство является управлемым")
+        port_col_idx = header.index("Номер порта управления устройством, если устройство является управляемым")
         self.assertIn("VLAN 100", rows[1][port_col_idx])
 
 
@@ -330,7 +330,7 @@ class Sheet3Connections(ReportingTestCase):
         C = self.C
         dev1, _ = self._two_devices_two_connections()
         # if1 = eth0 устройства d1 (см. _two_devices_two_connections) — порты вешаем именно на него.
-        # protocol_catalog_id обязателен (port/protocol больше не колонки OpenPort, см. models.py) —
+        # protocol_catalog_id обязателен (port/protocol больше не колонки OpenPort, см. models/) —
         # значения резолвятся join'ом к protocol_port_catalogs при построении отчёта.
         cat_ssh = C["ProtocolPortCatalog"](id="cat-ssh", port=22, protocol_type="SSH")
         cat_snmp = C["ProtocolPortCatalog"](id="cat-snmp", port=161, protocol_type="SNMP")
@@ -453,7 +453,7 @@ class Sheet4VirtualMachines(ReportingTestCase):
         """Код-ревью (объединение DeviceSoftware/VMSoftware в DeployedSoftware, owner_type/
         owner_id): ветка owner_type='physical_device' раньше не была отдельно проверена этим
         мок-набором тестов (только ВМ-путь выше) — до этого теста перепутанная ветка если/иначе в
-        _load_report_data (например, если бы owner_type сравнивался неверно) не была бы поймана."""
+        load_report_data (например, если бы owner_type сравнивался неверно) не была бы поймана."""
         C = self.C
         dev = C["PhysicalDevice"](id="d1", serial_number="SN1", system_name="SRV-1C")
         sw = C["SoftwareAsset"](id="sw1", name="1С:Предприятие")

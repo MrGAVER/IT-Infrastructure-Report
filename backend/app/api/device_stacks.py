@@ -25,7 +25,7 @@ def device_stack_detail(stack_id: str, session: Session = Depends(get_db)):
     "Связывающее" (внутристековое) подключение вычисляется на лету по членству — Connection, у
     которого ОБА конца (source/destination interface) принадлежат устройствам ИЗ ЭТОГО стека, —
     а не хранится отдельным флагом на самом Connection (см. docstring класса DeviceStack в
-    models.py, почему: иначе флаг рассинхронизировался бы при добавлении/удалении обычных
+    models/, почему: иначе флаг рассинхронизировался бы при добавлении/удалении обычных
     Connection в обход стека, например когда участника переносят в другой стек)."""
     return stack_detail(session, stack_id)
 

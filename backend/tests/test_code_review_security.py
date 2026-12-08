@@ -27,7 +27,6 @@ from app import config as app_config
 from app.main import install_http_security
 from app.models import AuditLog, User
 from app.services import auth as auth_module
-from app.services.auth import guards as guards_module
 from app.services.auth import passwords as passwords_module
 from app.services.diagram_export import export_svg
 from app.services.diagram_icons import validate_svg_markup
@@ -87,22 +86,22 @@ class TestSetupAccess:
         assert r.status_code == 403
         assert r.json()["detail"]["code"] == "SETUP_ACCESS_DENIED"
 
-    def test_setup_token_lets_a_remote_client_in(self, client_factory, monkeypatch):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", STRONG_SETUP_TOKEN)
+    def test_setup_token_lets_a_remote_client_in(self, client_factory, monkeypatch, override_settings):
+        override_settings(setup_token=STRONG_SETUP_TOKEN)
         remote = client_factory("203.0.113.7")
         assert remote.post("/api/v1/auth/users", json=ADMIN).status_code == 403
         assert remote.post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": "wrong"}).status_code == 403
         r = remote.post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": STRONG_SETUP_TOKEN})
         assert r.status_code == 201, r.text
 
-    def test_with_a_configured_token_localhost_needs_it_too(self, client, monkeypatch):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", STRONG_SETUP_TOKEN)
+    def test_with_a_configured_token_localhost_needs_it_too(self, client, monkeypatch, override_settings):
+        override_settings(setup_token=STRONG_SETUP_TOKEN)
         assert client.post("/api/v1/auth/users", json=ADMIN).status_code == 403
         assert client.post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": STRONG_SETUP_TOKEN}).status_code == 201
 
-    def test_enabled_auth_still_requires_an_admin_token_not_the_setup_token(self, client, monkeypatch):
+    def test_enabled_auth_still_requires_an_admin_token_not_the_setup_token(self, client, monkeypatch, override_settings):
         token = _enable_auth_and_login(client)
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", STRONG_SETUP_TOKEN)
+        override_settings(setup_token=STRONG_SETUP_TOKEN)
         assert client.get("/api/v1/auth/users", headers={"X-Setup-Token": STRONG_SETUP_TOKEN}).status_code == 401
         assert client.get("/api/v1/auth/users", headers=_bearer(token)).status_code == 200
 
@@ -123,8 +122,8 @@ class TestWeakSetupToken:
     ]
 
     @pytest.mark.parametrize("weak", WEAK_TOKENS)
-    def test_a_remote_client_is_denied_even_with_the_exact_weak_token(self, client_factory, monkeypatch, weak):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", weak)
+    def test_a_remote_client_is_denied_even_with_the_exact_weak_token(self, client_factory, monkeypatch, weak, override_settings):
+        override_settings(setup_token=weak)
         remote = client_factory("203.0.113.7")
         for headers in ({}, {"X-Setup-Token": weak}, {"X-Setup-Token": weak.strip()}):
             r = remote.post("/api/v1/auth/users", json=ADMIN, headers=headers)
@@ -132,8 +131,8 @@ class TestWeakSetupToken:
             assert r.json()["detail"]["code"] == "SETUP_ACCESS_DENIED"
         assert remote.put("/api/v1/auth/settings", json={"enabled": True}, headers={"X-Setup-Token": weak}).status_code == 403
 
-    def test_the_denial_explains_why_but_never_echoes_the_token(self, client_factory, monkeypatch):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", "change_me_long_random_string")
+    def test_the_denial_explains_why_but_never_echoes_the_token(self, client_factory, monkeypatch, override_settings):
+        override_settings(setup_token="change_me_long_random_string")
         message = (
             client_factory("203.0.113.7")
             .post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": "change_me_long_random_string"})
@@ -142,8 +141,8 @@ class TestWeakSetupToken:
         assert "слишком слаб" in message and "заглушк" in message and "openssl rand -hex 24" in message
         assert "change_me_long_random_string" not in message
 
-    def test_an_ordinary_denial_does_not_blame_the_token(self, client_factory, monkeypatch):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", STRONG_SETUP_TOKEN)
+    def test_an_ordinary_denial_does_not_blame_the_token(self, client_factory, monkeypatch, override_settings):
+        override_settings(setup_token=STRONG_SETUP_TOKEN)
         message = (
             client_factory("203.0.113.7")
             .post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": "wrong"})
@@ -151,25 +150,25 @@ class TestWeakSetupToken:
         )
         assert "слишком слаб" not in message
 
-    def test_direct_localhost_still_works_like_with_no_token_at_all(self, client, monkeypatch):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", "change_me_long_random_string")
+    def test_direct_localhost_still_works_like_with_no_token_at_all(self, client, monkeypatch, override_settings):
+        override_settings(setup_token="change_me_long_random_string")
         assert client.post("/api/v1/auth/users", json=ADMIN).status_code == 201
         assert client.put("/api/v1/auth/settings", json={"enabled": True}).status_code == 200
 
-    def test_localhost_behind_a_proxy_is_still_not_trusted(self, client, monkeypatch):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", "change_me")
+    def test_localhost_behind_a_proxy_is_still_not_trusted(self, client, monkeypatch, override_settings):
+        override_settings(setup_token="change_me")
         r = client.post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": "change_me", "X-Forwarded-For": "198.51.100.9"})
         assert r.status_code == 403
 
-    def test_a_strong_token_is_accepted(self, client_factory, monkeypatch):
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", STRONG_SETUP_TOKEN)
+    def test_a_strong_token_is_accepted(self, client_factory, monkeypatch, override_settings):
+        override_settings(setup_token=STRONG_SETUP_TOKEN)
         r = client_factory("203.0.113.7").post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": STRONG_SETUP_TOKEN})
         assert r.status_code == 201, r.text
 
-    def test_the_token_at_exactly_the_minimum_length_is_accepted(self, client_factory, monkeypatch):
+    def test_the_token_at_exactly_the_minimum_length_is_accepted(self, client_factory, monkeypatch, override_settings):
         token = "x7" * (app_config.MIN_SETUP_TOKEN_LENGTH // 2)
         assert len(token) == app_config.MIN_SETUP_TOKEN_LENGTH
-        monkeypatch.setattr(guards_module, "SETUP_TOKEN", token)
+        override_settings(setup_token=token)
         r = client_factory("203.0.113.7").post("/api/v1/auth/users", json=ADMIN, headers={"X-Setup-Token": token})
         assert r.status_code == 201, r.text
 
@@ -190,8 +189,8 @@ def _security_app(*, allowed_hosts, cors_origins) -> TestClient:
 
 class TestCorsAndHost:
     def test_defaults_are_same_origin_only(self):
-        assert "*" not in app_config.CORS_ALLOWED_ORIGINS
-        assert "*" not in app_config.ALLOWED_HOSTS
+        assert "*" not in app_config.settings.cors_allowed_origins
+        assert "*" not in app_config.settings.allowed_hosts
 
     def test_csv_env_parsing(self, monkeypatch):
         monkeypatch.setenv("X_TEST_LIST", " a , b,,c ")

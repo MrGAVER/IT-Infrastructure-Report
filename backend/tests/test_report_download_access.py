@@ -20,7 +20,7 @@ import unicodedata
 import pytest
 from test_resources_access import _enable_auth_with_viewer, _headers
 
-from app.config import REPORT_DIR
+from app import config
 from app.services.audit_export import AUDIT_REPORT_PREFIX, audit_report_dir, build_audit_log_report, is_audit_report_name
 
 AUDIT_URL = "/api/v1/reports/audit-log"
@@ -59,14 +59,14 @@ def test_the_audit_report_is_written_to_the_audit_subdirectory(db_session, tmp_p
 def test_the_response_points_to_the_dedicated_audit_endpoint(client):
     body = _generate(client, AUDIT_URL)
     assert body["download_url"] == AUDIT_DOWNLOAD.format(body["file_name"])
-    assert (REPORT_DIR / "audit" / body["file_name"]).is_file()
-    assert not (REPORT_DIR / body["file_name"]).exists()
+    assert (config.settings.report_dir / "audit" / body["file_name"]).is_file()
+    assert not (config.settings.report_dir / body["file_name"]).exists()
 
 
 def test_ordinary_reports_keep_the_general_endpoint(client):
     body = _generate(client, INVENTORY_URL)
     assert body["download_url"] == DOWNLOAD.format(body["file_name"])
-    assert (REPORT_DIR / body["file_name"]).is_file()
+    assert (config.settings.report_dir / body["file_name"]).is_file()
 
 
 # --- Права на скачивание -------------------------------------------------------------------------------------------------------
@@ -135,7 +135,7 @@ def test_viewer_cannot_bypass_the_name_check_by_changing_the_name_form(client, r
 def test_a_leftover_audit_report_in_the_root_stays_admin_only(client, reports):
     """Отчёты, сформированные прежними версиями, лежат в корне каталога: второй слой (проверка по имени) продолжает их защищать."""
     admin, viewer, _, _ = reports
-    legacy = REPORT_DIR / f"{AUDIT_REPORT_PREFIX}2026-01-01_00-00-00_legacy01.xlsx"
+    legacy = config.settings.report_dir / f"{AUDIT_REPORT_PREFIX}2026-01-01_00-00-00_legacy01.xlsx"
     legacy.write_bytes(b"x")
     try:
         assert client.get(DOWNLOAD.format(legacy.name), headers=_headers(viewer)).status_code == 403

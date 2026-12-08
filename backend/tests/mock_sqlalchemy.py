@@ -1,5 +1,5 @@
 """
-Лёгкая замена SQLAlchemy/session для тестирования backend/app/reporting.py без установки
+Лёгкая замена SQLAlchemy/session для тестирования пакета backend/app/reporting/ без установки
 реальных зависимостей (fastapi/sqlalchemy). Раньше такие проверки писались как одноразовые
 скрипты в ходе ручной отладки — здесь они оформлены как переиспользуемый, запускаемый набор.
 
@@ -125,7 +125,7 @@ class FakeSession:
 
 
 def load_reporting_module():
-    """Импортирует backend/app/reporting.py с подменёнными sqlalchemy/app.models,
+    """Импортирует пакет backend/app/reporting/ с подменёнными sqlalchemy/app.models,
     возвращает (build_report, model_classes).
 
     Код-ревью (тест-изоляция): раньше подмены sys.modules['app.models'] и т.п. НИКОГДА не
@@ -137,10 +137,11 @@ def load_reporting_module():
     как только в проекте появился файл test_validate_resource_registry.py (по алфавиту он
     идёт последним), падать стал уже он с ImportError: cannot import name 'Base', хотя причина
     была не в нём. Теперь исходные записи sys.modules сохраняются и гарантированно
-    восстанавливаются в finally: mod.__dict__ уже захватил прямые ссылки на поддельные классы/
-    функции к моменту exec() (`from app.models import *` в reporting.py биндит имена в globals
-    исполняемого модуля), поэтому восстановление sys.modules сразу после exec() ничего не
-    ломает в уже собранном build_report."""
+    восстанавливаются в finally. Модули пакета (app.reporting.*) загружаются обычным импортом
+    с диска под подменой и после загрузки убираются из sys.modules вместе с подменами: их
+    globals уже захватили прямые ссылки на поддельные классы и функции, поэтому восстановление
+    sys.modules ничего не ломает в уже собранном build_report. Реальный пакет app.reporting,
+    если он был импортирован раньше, откладывается и возвращается на место."""
     fake_modules: dict[str, types.ModuleType] = {}
 
     sa = types.ModuleType("sqlalchemy")
@@ -159,7 +160,7 @@ def load_reporting_module():
     fake_modules["app.models"] = models_module
 
     app_module = types.ModuleType("app")
-    app_module.__path__ = []  # делает "app" пакетом, чтобы относительные импорты reporting.py работали
+    app_module.__path__ = []  # делает "app" пакетом, чтобы относительные импорты модулей reporting/ работали
     fake_modules["app"] = app_module
 
     services_module = types.ModuleType("app.services")
@@ -186,30 +187,29 @@ def load_reporting_module():
     excel_layout_spec.loader.exec_module(excel_layout_module)
     fake_modules["app.services.excel_layout"] = excel_layout_module
 
+    # Пакет app.reporting (код-ревью 2026-12-02, п. 4) состоит из нескольких модулей, поэтому загружается с диска обычным импортом
+    # под теми же подменами; реальный пакет, если он уже импортирован, откладывается и возвращается на место.
+    package_dir = APP_DIR / "reporting"
+
+    def reporting_names() -> list[str]:
+        return [name for name in sys.modules if name == "app.reporting" or name.startswith("app.reporting.")]
+
     saved_modules = {name: sys.modules.get(name) for name in fake_modules}
+    saved_modules.update({name: sys.modules[name] for name in reporting_names()})
     sys.modules.update(fake_modules)
+    for name in reporting_names():
+        del sys.modules[name]
     try:
-        src = (APP_DIR / "reporting.py").read_text()
-        src = src.replace(
-            "from .models import *  # noqa: F401,F403",
-            "from app.models import *  # noqa: F401,F403",
+        spec = importlib.util.spec_from_file_location(
+            "app.reporting", package_dir / "__init__.py", submodule_search_locations=[str(package_dir)]
         )
-        src = src.replace(
-            "from .services.computed import ip_label, device_management_ports_and_ips",
-            "from app.services.computed import ip_label, device_management_ports_and_ips",
-        )
-        src = src.replace(
-            "from .services.excel_safety import append_safe_row",
-            "from app.services.excel_safety import append_safe_row",
-        )
-        src = src.replace(
-            "from .services.excel_layout import apply_sheet_layout",
-            "from app.services.excel_layout import apply_sheet_layout",
-        )
-        mod = types.ModuleType("app.reporting")
-        exec(compile(src, str(APP_DIR / "reporting.py"), "exec"), mod.__dict__)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["app.reporting"] = mod
+        spec.loader.exec_module(mod)
         return mod.build_report, model_classes
     finally:
+        for name in reporting_names():
+            del sys.modules[name]  # модули, загруженные под подменой, не должны остаться в sys.modules
         for name, original in saved_modules.items():
             if original is None:
                 sys.modules.pop(name, None)

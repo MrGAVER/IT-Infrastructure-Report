@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from sqlalchemy import select
 
 from app.models import AuditLog
-from app.reporting import _open_ports_by_number
+from app.reporting import open_ports_by_number
 
 API = "/api/v1"
 
@@ -206,6 +206,6 @@ class TestReportOrdersVmPortsByNumber:
         ssh_tcp = SimpleNamespace(id="c", protocol_catalog_id="c22", transport_protocol="TCP")
         orphan = SimpleNamespace(id="d", protocol_catalog_id="нет", transport_protocol="TCP")
 
-        ordered = _open_ports_by_number([orphan, https, ssh_udp, ssh_tcp], d)
+        ordered = open_ports_by_number([orphan, https, ssh_udp, ssh_tcp], d)
 
         assert [p.id for p in ordered] == ["c", "b", "a", "d"]

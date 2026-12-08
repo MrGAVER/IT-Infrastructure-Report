@@ -21,7 +21,7 @@ export interface VMsResponse {
 
 /** GET /api/v1/resources/ip-addresses?owner_type=...&owner_id=... — единая модель вместо
  * прежних отдельных InterfaceIP/VMIP и IP-адреса(ов) на строке InformationSystemSource
- * (backend/app/models.py:IPAddress, миграция d8e35a1c7f60), тот же паттерн owner_type/owner_id,
+ * (backend/app/models/network.py:IPAddress, миграция d8e35a1c7f60), тот же паттерн owner_type/owner_id,
  * что уже применён к OpenPort/DeployedSoftware. Лист 4 требует "IP-адрес виртуальной
  * машины/контейнера" — у одного владельца их может быть несколько, поэтому отдельная таблица, а
  * не колонка на владельце. */
@@ -36,7 +36,7 @@ export interface IPAddress {
 }
 
 /** GET /api/v1/resources/open-ports?owner_type=...&owner_id=... — полиморфная таблица (owner_type
- * сейчас 'virtual_machine' или 'physical_device', см. backend/app/models.py:OpenPort), поэтому один
+ * сейчас 'virtual_machine' или 'physical_device', см. backend/app/models/interfaces.py:OpenPort), поэтому один
  * и тот же тип и один и тот же компонент-редактор (OpenPortListEditor.vue) годятся для обоих
  * владельцев — отличается только owner_type/owner_id, которые подставляет вызывающий код. */
 export interface OpenPort {
@@ -71,7 +71,7 @@ export interface VmIpDraftRow {
  *
  * Без port/protocol (правка "убрать текстовые поля Порт/Протокол — эта информация уже есть в
  * справочнике портов"): единственный вход теперь — protocol_catalog_id; port/protocol больше не
- * колонки backend-модели вовсе (см. models.py, миграция b7f2c1e5a904) — сервер вычисляет их из
+ * колонки backend-модели вовсе (см. models/, миграция b7f2c1e5a904) — сервер вычисляет их из
  * справочника на КАЖДОЕ чтение (services/serialization.py:enrich_open_port(s)) и возвращает в
  * ответе OpenPort ниже — черновику их хранить не нужно. */
 export interface OpenPortDraftRow {
@@ -82,7 +82,7 @@ export interface OpenPortDraftRow {
 }
 
 /** GET /api/v1/resources/deployed-software?owner_type=...&owner_id=... — единая модель вместо
- * прежних отдельных VMSoftware/DeviceSoftware (backend/app/models.py:DeployedSoftware,
+ * прежних отдельных VMSoftware/DeviceSoftware (backend/app/models/workloads.py:DeployedSoftware,
  * миграция c4a91e6f2b83), тот же паттерн owner_type/owner_id, что уже применён к OpenPort. */
 export interface DeployedSoftware {
   id: string

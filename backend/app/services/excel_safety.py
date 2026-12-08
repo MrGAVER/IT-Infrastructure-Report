@@ -1,6 +1,6 @@
 """Защита от Excel Formula Injection.
 
-reporting.py (`ws.append(...)` в _populate_sheet1..4), services/audit_export.py и services/report_grid.py
+reporting/ (`ws.append(...)` в populate_sheet1..4), services/audit_export.py и services/report_grid.py
 (`xl_cell.value = ...`) записывают пользовательские текстовые поля в ячейки openpyxl. openpyxl автоматически
 помечает строку, начинающуюся с «=», тегом <f> (формула) в итоговом .xlsx: пользователь с правом записи может внести
 в имя устройства/ИС/примечание значение вида "=HYPERLINK(...)", а получатель отчёта (часто с более высокими правами)
@@ -25,7 +25,7 @@ from typing import Any
 _FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@", "\t", "\r")
 
 # Исключение: одиночный "-" (без ничего после) — не пользовательский ввод, а зарезервированный по всему проекту
-# плейсхолдер "нет данных" (reporting.py: _link_purpose_label, _connection_row_values_list и т.п.). Формулой одиночный
+# плейсхолдер "нет данных" (reporting/sheet_connections.py:_ConnectionRows, connection_row_values_list и т.п.). Формулой одиночный
 # дефис быть не может, а признак на каждой пустой ячейке только раздул бы стили. Любая строка вида "-что-то"
 # (потенциальный payload вроде "-2+3+cmd|...") по-прежнему защищается.
 _SAFE_PLACEHOLDER = "-"

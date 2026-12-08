@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from ...config import AUTH_KNOWN_CLIENT_DAYS, AUTH_LOCKOUT_MINUTES, AUTH_MAX_FAILED_ATTEMPTS
+from ... import config
 from ...constants import AuditAction, ErrorCode
 from ...models import AuditLog, User
 from ..actor_context import Actor
@@ -43,7 +43,7 @@ def is_known_client(session: Session, user_id: str, client_ip: Optional[str], no
     растёт. Неизвестный адрес (нет данных о клиенте) знакомым не считается; неудачные входы и чужие входы с того же адреса — тоже."""
     if not client_ip:
         return False
-    since = now - timedelta(days=AUTH_KNOWN_CLIENT_DAYS)
+    since = now - timedelta(days=config.settings.auth_known_client_days)
     found = session.scalar(
         select(AuditLog.id)
         .where(
@@ -84,7 +84,7 @@ def register_failed_password(
     AUTH_LOCKOUT_MINUTES при достижении AUTH_MAX_FAILED_ATTEMPTS, запись LOGIN_FAILED в журнал аудита. Возвращает True, если эта
     попытка заблокировала учётную запись. actor не передан — автор берётся из контекста запроса (см. crud.audit)."""
     new_attempts = _increment_failed_attempts(session, user.id)
-    locked_now = new_attempts >= AUTH_MAX_FAILED_ATTEMPTS
+    locked_now = new_attempts >= config.settings.auth_max_failed_attempts
     if locked_now:
         # Тоже атомарный UPDATE, не user.locked_until = ...; session.commit() — user здесь
         # уже мог устареть относительно счётчика, только что изменённого выше отдельным
@@ -93,7 +93,7 @@ def register_failed_password(
             update(User)
             .where(User.id == user.id)
             .values(
-                locked_until=now + timedelta(minutes=AUTH_LOCKOUT_MINUTES),
+                locked_until=now + timedelta(minutes=config.settings.auth_lockout_minutes),
                 failed_attempts=0,
             )
         )

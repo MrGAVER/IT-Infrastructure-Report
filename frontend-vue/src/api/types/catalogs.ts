@@ -47,7 +47,7 @@ export interface EmbeddedOperatingSystem extends CatalogItem {
 
 /** GET /api/v1/resources/protocol-port-catalog — справочник "порт + протокол" для быстрого выбора
  * в OpenPortListEditor.vue. Не входит в общий CatalogItem/CATALOGS в stores/catalogs.ts, т.к. у
- * записи нет поля name (см. backend/app/models.py:ProtocolPortCatalog) — это сломало бы
+ * записи нет поля name (см. backend/app/models/information_systems.py:ProtocolPortCatalog) — это сломало бы
  * catalogs.label(), который читает item.name. */
 export interface ProtocolPortCatalogEntry {
   id: string

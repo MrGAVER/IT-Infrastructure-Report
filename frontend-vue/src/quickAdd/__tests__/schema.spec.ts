@@ -16,7 +16,7 @@ describe('QUICK_ADD_FIELDS', () => {
 
   // Фикс п.4: "непонятно зачем используется справочник 'Организация'. Если он не используется,
   // то нужно его удалить" — на organizations нигде не было ни одной FK-ссылки (см. миграцию
-  // e519c184f3ae, backend/app/models.py), справочник целиком удалён из UI и из БД.
+  // e519c184f3ae, backend/app/models/), справочник целиком удалён из UI и из БД.
   it('справочник "organizations" удалён — ни на что не ссылался по FK', () => {
     expect(QUICK_ADD_FIELDS).not.toHaveProperty('organizations')
     expect(QUICK_ADD_LABELS).not.toHaveProperty('organizations')

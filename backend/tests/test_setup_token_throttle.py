@@ -33,10 +33,10 @@ class FakeClock:
 
 
 @pytest.fixture
-def clock(monkeypatch) -> FakeClock:
+def clock(monkeypatch, override_settings) -> FakeClock:
     """Токен задан, троттлинг идёт на управляемых часах (чтобы «прошла задержка» без sleep)."""
     fake = FakeClock()
-    monkeypatch.setattr(guards_module, "SETUP_TOKEN", TOKEN)
+    override_settings(setup_token=TOKEN)
     monkeypatch.setattr(
         guards_module,
         "setup_token_throttle",
@@ -148,8 +148,8 @@ def test_the_settings_endpoint_is_throttled_by_the_same_counter(client_factory, 
     assert blocked.status_code == 429  # счётчик общий для всех мест, где проверяется токен установки
 
 
-def test_without_a_configured_token_nothing_is_counted(client_factory, monkeypatch):
-    monkeypatch.setattr(guards_module, "SETUP_TOKEN", "")
+def test_without_a_configured_token_nothing_is_counted(client_factory, monkeypatch, override_settings):
+    override_settings(setup_token="")
     remote = client_factory(ATTACKER)
     for _ in range(FREE * 3):
         assert _guess(remote).status_code == 403  # токена нет — сравнивать и считать нечего; остаётся обычный отказ по адресу

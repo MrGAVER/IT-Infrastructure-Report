@@ -18,7 +18,7 @@ FastAPI разбирал бы в память. При выключенной а�
 (то есть не как ``HTTPException``) и превращалось в 400; от этого здесь был обход с подменой любого ответа приложения на 413. Обход убран.
 Вернёт ли кто-то ``BaseHTTPMiddleware`` в стек — поймает tests/test_review_p1_auth_gate_asgi.py.
 
-Предел — ``INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES`` (config.MAX_REQUEST_BODY_BYTES); 0 отключает проверку. Все тела запросов
+Предел — ``INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES`` (config.settings.max_request_body_bytes); 0 отключает проверку. Все тела запросов
 приложения — JSON (загрузок файлов нет). Самый тяжёлый легитимный запрос — SVG-иконка: её длину ограничивает
 ``validate_svg_markup`` (``MAX_CUSTOM_ICON_SVG_LENGTH`` — 256 К символов; длиннее иконка бесполезна, экспорт диаграммы её
 пропускает). Такая иконка в JSON — до 1,5 МБ даже при экранировании каждого символа как ``\\uXXXX``,

@@ -96,10 +96,10 @@ function closeModal() {
   modalDevice.value = null
   copyFromDevice.value = null
 }
-async function onSaved(_saved: Device) {
+async function onSaved(saved: Device) {
   const wasEdit = modalDevice.value !== null
   closeModal()
-  await devices.reload()
+  await devices.refreshAfterSave(saved)
   notify(wasEdit ? 'Устройство обновлено' : 'Устройство добавлено', 'success')
 }
 
@@ -109,7 +109,7 @@ async function removeDevice(d: Device) {
   deletingId.value = d.id
   try {
     await deleteResource('devices', d.id)
-    await devices.reload()
+    await devices.refreshAfterDelete(d)
     notify('Устройство удалено', 'success')
   } catch (err) {
     // REFERENCED_BY_OTHER_RECORDS и любые другие ошибки удаления одинаково

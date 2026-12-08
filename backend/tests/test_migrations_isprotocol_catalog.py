@@ -31,14 +31,13 @@ def _uid() -> str:
 
 
 @pytest.fixture()
-def alembic_config(tmp_path, monkeypatch):
+def alembic_config(tmp_path, monkeypatch, override_settings):
     """См. идентичную fixture в test_migrations_open_ports_catalog.py — env.py читает
-    app.config.DATABASE_URL напрямую, поэтому URL временной БД подставляется через monkeypatch
+    config.settings.database_url напрямую, поэтому URL временной БД подставляется через monkeypatch
     атрибута модуля."""
-    import app.config as app_config
 
     db_path = tmp_path / "migration_test.db"
-    monkeypatch.setattr(app_config, "DATABASE_URL", f"sqlite:///{db_path}")
+    override_settings(database_url=f"sqlite:///{db_path}")
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     cfg.attributes["configure_logger"] = False
@@ -151,7 +150,7 @@ def _insert_information_system_source(
 
 def _insert_legacy_is_protocol(conn: sqlite3.Connection, is_id: str, *, protocol: str | None, port: int | None) -> str:
     """Строка information_system_protocols без protocol_catalog_id — состояние, возможное до этой
-    миграции (protocol_catalog_id было опциональным полем, см. models.py до правки)."""
+    миграции (protocol_catalog_id было опциональным полем, см. models/ до правки)."""
     protocol_id = _uid()
     now = datetime.now(timezone.utc).isoformat()
     conn.execute(

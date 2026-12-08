@@ -42,13 +42,12 @@ VALID_CONFIG = {
 
 
 @pytest.fixture()
-def report_dir(tmp_path, monkeypatch):
+def report_dir(tmp_path, monkeypatch, override_settings):
     """Каталог отчётов — временный, одинаковый для всех эндпоинтов; очистку не троттлим между тестами."""
-    from app.api import report_builder, reports
     from app.services import report_cleanup
 
-    monkeypatch.setattr(reports, "REPORT_DIR", tmp_path)
-    monkeypatch.setattr(report_builder, "REPORT_DIR", tmp_path)
+    override_settings(report_dir=tmp_path)
+    override_settings(report_dir=tmp_path)
     monkeypatch.setattr(report_cleanup, "_last_age_scan", {})
     return tmp_path
 

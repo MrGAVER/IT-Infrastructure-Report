@@ -4,7 +4,8 @@
 каталоге), а лаунчер выставлял переменные окружения ДО импорта приложения, не имея защиты от нарушения этого порядка. Теперь:
 
 * окружение разбирает ``Settings.from_env()`` (можно передать свой словарь, не трогая ``os.environ``), объект неизменяем;
-* прежние имена ``config.APP_DATA_DIR``, ``config.ALLOWED_HOSTS`` и т. д. остались псевдонимами его значений;
+* единственный источник настроек — ``config.settings`` (прежних псевдонимов ``config.APP_DATA_DIR`` и т. п. нет,
+  см. test_config_single_source.py);
 * каталоги создаёт ``ensure_data_dirs()`` — из lifespan, launcher.py и alembic/env.py;
 * ``launcher.apply_environment`` отказывается менять окружение, если ``app.config`` уже импортирован.
 
@@ -43,9 +44,9 @@ class TestImportHasNoSideEffects:
         data_dir = tmp_path / "not-created-yet"
         script = (
             f"import json, sys\nsys.path.insert(0, {str(BACKEND_DIR)!r})\nimport app.config as config\n"
-            "after_import = [config.APP_DATA_DIR.exists(), config.REPORT_DIR.exists()]\n"
-            "config.ensure_data_dirs()\nafter_call = [config.APP_DATA_DIR.exists(), config.REPORT_DIR.exists()]\n"
-            f"print(json.dumps({{'after_import': after_import, 'after_call': after_call, 'reports': str(config.REPORT_DIR)}}))\n"
+            "after_import = [config.settings.data_dir.exists(), config.settings.report_dir.exists()]\n"
+            "config.ensure_data_dirs()\nafter_call = [config.settings.data_dir.exists(), config.settings.report_dir.exists()]\n"
+            f"print(json.dumps({{'after_import': after_import, 'after_call': after_call, 'reports': str(config.settings.report_dir)}}))\n"
         )
         result = subprocess.run(
             [sys.executable, "-c", script],
@@ -86,11 +87,11 @@ class TestEnsureDataDirs:
         config.ensure_data_dirs(first, second)
         assert first.is_dir() and second.is_dir()
 
-    def test_without_arguments_uses_the_current_config_values(self, tmp_path, monkeypatch):
+    def test_without_arguments_uses_the_current_config_values(self, tmp_path, override_settings):
         data_dir = tmp_path / "data"
-        monkeypatch.setattr(config, "APP_DATA_DIR", data_dir)
-        monkeypatch.setattr(config, "REPORT_DIR", data_dir / "reports")
+        override_settings(data_dir=data_dir, report_dir=data_dir / "reports")
         config.ensure_data_dirs()
+        assert data_dir.is_dir()
         assert (data_dir / "reports").is_dir()
 
     def test_an_uncreatable_directory_is_an_explicit_error(self, tmp_path):
@@ -143,12 +144,11 @@ class TestSettings:
         with pytest.raises(TypeError):
             settings.db_pool_options["pool_size"] = 99  # type: ignore[index]
 
-    def test_old_module_names_stay_aliases_of_the_settings_values(self):
-        assert config.APP_DATA_DIR == config.settings.data_dir
-        assert config.settings.report_dir == config.settings.data_dir / "reports"
-        assert config.ALLOWED_HOSTS == list(config.settings.allowed_hosts) and isinstance(config.ALLOWED_HOSTS, list)
-        assert config.DB_POOL_OPTIONS == dict(config.settings.db_pool_options)
-        assert config.CSP_POLICY == config.settings.csp_policy
+    def test_default_report_directory_is_inside_the_data_directory(self):
+        """Каталог отчётов по умолчанию — `reports` внутри каталога данных (в тестах `config.settings` подменён conftest-ом, поэтому
+        проверяется свежий разбор окружения, а не живой объект)."""
+        fresh = config.Settings.from_env({"INFRA_REGISTRY_DATA_DIR": "/data"})
+        assert fresh.report_dir == fresh.data_dir / "reports"
 
 
 class TestLifespanAndLauncher:

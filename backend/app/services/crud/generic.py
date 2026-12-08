@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, func, or_, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.inspection import inspect
 from sqlalchemy.orm import Session
@@ -52,7 +52,7 @@ def _apply_search(stmt, model, q: str | None):
     """Поиск q: подстрока без учёта регистра по всем текстовым колонкам модели."""
     if not q:
         return stmt
-    text_cols = [c for c in inspect(model).columns if str(c.type).upper().startswith(("VARCHAR", "TEXT", "CHAR"))]
+    text_cols = [c for c in inspect(model).columns if isinstance(c.type, String)]  # Text — подкласс String
     if not text_cols:
         return stmt
     return stmt.where(
@@ -60,8 +60,36 @@ def _apply_search(stmt, model, q: str | None):
     )  # autoescape: «%» и «_» из поиска — обычные символы, а не шаблон LIKE
 
 
+_TRUE_TEXTS = frozenset({"1", "true", "yes"})
+_FALSE_TEXTS = frozenset({"0", "false", "no"})
+
+
+def _coerce_filter_value(col, value: str):
+    """Приводит строку из query-параметра к python-типу колонки (bool, int); остальные типы — как есть.
+
+    Без приведения значение уходит в запрос строкой: на PostgreSQL сравнение boolean/integer с varchar — ошибка (500),
+    а на SQLite «flag = 'true'» молча ничего не находит. Непригодное значение — 422 с именем поля, а не ошибка SQL."""
+    try:
+        python_type = col.type.python_type
+    except NotImplementedError:  # тип без python_type (например, JSON): сравниваем как есть
+        return value
+    text = value.strip().lower()
+    if python_type is bool:
+        if text in _TRUE_TEXTS:
+            return True
+        if text in _FALSE_TEXTS:
+            return False
+        raise HTTPException(422, f"Поле {col.key}: ожидается true или false, получено {value!r}")
+    if python_type is int:
+        try:
+            return int(text)
+        except ValueError:
+            raise HTTPException(422, f"Поле {col.key}: ожидается целое число, получено {value!r}") from None
+    return value
+
+
 def _apply_filters(stmt, model, filters: dict[str, str] | None):
-    """Фильтры «поле = значение»; пустое значение означает IS NULL; неизвестное поле — 422."""
+    """Фильтры «поле = значение» (значение приводится к типу колонки); пустое значение означает IS NULL; неизвестное поле — 422."""
     if not filters:
         return stmt
     column_names = {c.key for c in inspect(model).columns}
@@ -69,7 +97,7 @@ def _apply_filters(stmt, model, filters: dict[str, str] | None):
         if key not in column_names:
             raise HTTPException(422, f"Неизвестное поле фильтра: {key}")
         col = getattr(model, key)
-        stmt = stmt.where(col.is_(None)) if value == "" else stmt.where(col == value)
+        stmt = stmt.where(col.is_(None)) if value == "" else stmt.where(col == _coerce_filter_value(col, value))
     return stmt
 
 
@@ -96,12 +124,12 @@ def list_resource(
     date_to: str | None = None,
 ):
     model = model_for(resource)
-    stmt = _apply_ordering(select(model), model)
-    stmt = _apply_search(stmt, model, q)
+    stmt = _apply_search(select(model), model, q)
     stmt = _apply_filters(stmt, model, filters)
     stmt = _apply_date_range(stmt, model, date_from, date_to)
+    # Сортировка — только для страницы: в подзапросе подсчёта ORDER BY лишняя работа (особенно на PostgreSQL).
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = session.scalars(stmt.offset(offset).limit(limit)).all()
+    rows = session.scalars(_apply_ordering(stmt, model).offset(offset).limit(limit)).all()
     return {"items": _enrich_rows(model, rows, session), "total": total, "offset": offset, "limit": limit}
 
 

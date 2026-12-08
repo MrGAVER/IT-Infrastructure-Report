@@ -3,7 +3,8 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from app.models import Base
 from app.alembic_filters import make_include_object
-from app.config import APP_DATA_DIR, DATABASE_URL, ensure_data_dirs
+from app import config as app_config
+from app.config import ensure_data_dirs
 from app.db import register_sqlite_adapters
 
 config = context.config
@@ -20,12 +21,14 @@ if config.config_file_name is not None:
     # как отдельный CLI-процесс).
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 target_metadata = Base.metadata
-ensure_data_dirs(APP_DATA_DIR)  # app.config при импорте каталоги не создаёт, а SQLite-файл по умолчанию лежит в каталоге данных
+ensure_data_dirs(
+    app_config.settings.data_dir
+)  # app.config при импорте каталоги не создаёт, а SQLite-файл по умолчанию лежит в каталоге данных
 register_sqlite_adapters()  # миграции передают date/datetime драйверу напрямую: без явных адаптеров Python 3.12+ предупреждает
 
 
 def _url():
-    return DATABASE_URL
+    return app_config.settings.database_url  # читается при каждом запуске команды: тесты и launcher подставляют адрес через settings
 
 
 def run_migrations_offline():

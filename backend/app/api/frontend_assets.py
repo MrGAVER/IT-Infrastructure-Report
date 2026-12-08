@@ -6,7 +6,7 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from ..config import FRONTEND_DIR
+from .. import config
 
 router = APIRouter()
 
@@ -15,7 +15,7 @@ router = APIRouter()
 def frontend_icons():
     """Спрайт иконок Vue-интерфейса (frontend-vue/public/icons.svg, копируется в dist при
     сборке) — компоненты ссылаются на него абсолютным путём '<use href="/icons.svg#i-...">'."""
-    icons = FRONTEND_DIR / "icons.svg"
+    icons = config.settings.frontend_dir / "icons.svg"
     if icons.is_file():
         return FileResponse(icons, media_type="image/svg+xml")
     raise HTTPException(404, "icons.svg не найден")
@@ -31,7 +31,7 @@ def favicon():
     Браузер просит её сам по /favicon.ico, даже когда в index.html нет <link rel="icon">, а за пределами /api/ запросы не
     проходят проверку аутентификации — поэтому иконка видна и на экране входа. Тип задан явно (а не угадывается по
     расширению платформой), кэш — сутки: файл меняется только с новой сборкой."""
-    icon = FRONTEND_DIR / "favicon.ico"
+    icon = config.settings.frontend_dir / "favicon.ico"
     if icon.is_file():
         return FileResponse(icon, media_type="image/x-icon", headers={"Cache-Control": FAVICON_CACHE_CONTROL})
     raise HTTPException(404, "favicon.ico не найден")

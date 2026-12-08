@@ -1,6 +1,6 @@
 """
 Тесты на backend/app/services/report_registry_rows.py — "виртуальные" сущности конструктора
-отчётов, переиспользующие логику reporting.py, и на саму точку интеграции с движком конструктора
+отчётов, переиспользующие логику reporting/, и на саму точку интеграции с движком конструктора
 (report_meta.build_entity_metadata() / report_engine.ReportContext.all_rows()).
 
 Главный тест — ExactParityTestCase: строит регламентированный отчёт (reporting.build_report()) и
@@ -163,7 +163,7 @@ def _seed_rich_dataset(session):
     протокол через справочник, подразделения. ИС привязана к оборудованию/ВМ через
     InformationSystemSource — единственный механизм этой связи с миграции b7f2c1e5a904 (legacy-
     таблицы information_system_devices/vms/containers/ips удалены вместе с их fallback-веткой в
-    _is_row_values, см. её докстринг)."""
+    is_row_values, см. её докстринг)."""
     category = DeviceCategory(name="Серверы и СХД")
     session.add(category)
     session.flush()

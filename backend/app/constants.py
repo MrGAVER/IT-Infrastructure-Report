@@ -70,7 +70,7 @@ class SourceType:
 
 class OwnerType:
     """Допустимые значения owner_type для полиморфных связей без FK на уровне БД: OpenPort,
-    DeployedSoftware, IPAddress (см. их докстринги в models.py) — общий набор владельцев, но не
+    DeployedSoftware, IPAddress (см. их докстринги в models/) — общий набор владельцев, но не
     каждая модель использует все значения (например, у DeployedSoftware нет DEVICE_INTERFACE —
     ПО разворачивается на устройстве целиком, а не на конкретном порту)."""
 

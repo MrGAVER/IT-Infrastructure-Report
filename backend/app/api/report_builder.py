@@ -6,11 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from ..config import REPORT_DIR
+from .. import config
 from ..constants import AuditAction
 from ..db import get_db
 from ..models import ReportTemplate, ReportTemplateVersion
 from ..services.report_cleanup import cleanup_before_new_report
+from ..services.report_limits import report_slot
 from ..services.crud import audit
 from ..services.report_engine import ReportBuilderError, validate_config
 from ..services.report_grid import preview_grid, validate_grid_config
@@ -244,9 +245,12 @@ def generate_template_report(
     body: ReportGenerateRequest | None = None, t: ReportTemplate = Depends(_existing_template), session: Session = Depends(get_db)
 ):
     body = body or ReportGenerateRequest()
-    cleanup_before_new_report(REPORT_DIR)
-    try:
-        path = build_report_from_template(session, t, REPORT_DIR, params=body.params, structural_unit_ids=body.structural_unit_ids)
-    except ReportBuilderError as e:
-        raise HTTPException(422, str(e)) from e
+    with report_slot():
+        cleanup_before_new_report(config.settings.report_dir)
+        try:
+            path = build_report_from_template(
+                session, t, config.settings.report_dir, params=body.params, structural_unit_ids=body.structural_unit_ids
+            )
+        except ReportBuilderError as e:
+            raise HTTPException(422, str(e)) from e
     return {"file_name": path.name, "download_url": f"/api/v1/reports/download/{path.name}"}

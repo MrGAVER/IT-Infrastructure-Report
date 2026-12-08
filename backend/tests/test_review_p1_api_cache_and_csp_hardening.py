@@ -14,8 +14,8 @@ from __future__ import annotations
 import pytest
 from starlette.datastructures import MutableHeaders
 
-from app.config import CSP_POLICY
 from app.services.auth.security_headers import apply_security_headers
+from app import config as app_config
 
 API = "/api/v1"
 
@@ -94,11 +94,11 @@ def _directives(policy: str) -> dict[str, list[str]]:
 
 
 def test_default_csp_is_present_for_this_test():
-    assert CSP_POLICY, "тест рассчитан на политику CSP по умолчанию (INFRA_REGISTRY_CSP не должен её отключать)"
+    assert app_config.settings.csp_policy, "тест рассчитан на политику CSP по умолчанию (INFRA_REGISTRY_CSP не должен её отключать)"
 
 
 def test_csp_forbids_inline_and_eval_scripts():
-    directives = _directives(CSP_POLICY)
+    directives = _directives(app_config.settings.csp_policy)
     # Скрипты регулирует script-src, а если его нет — default-src.
     script_sources = directives.get("script-src", directives.get("default-src", []))
     assert script_sources, "для скриптов не задано ни script-src, ни default-src — разрешено всё"
@@ -108,14 +108,14 @@ def test_csp_forbids_inline_and_eval_scripts():
 
 def test_unsafe_inline_is_allowed_only_for_styles():
     """Известный компромисс: Vue и DOMPurify ставят style-атрибуты. Больше нигде 'unsafe-inline' не появляется, 'unsafe-eval' — нигде."""
-    for name, sources in _directives(CSP_POLICY).items():
+    for name, sources in _directives(app_config.settings.csp_policy).items():
         assert "'unsafe-eval'" not in sources, name
         if name != "style-src":
             assert "'unsafe-inline'" not in sources, name
 
 
 def test_csp_keeps_the_other_basics():
-    directives = _directives(CSP_POLICY)
+    directives = _directives(app_config.settings.csp_policy)
     assert directives["object-src"] == ["'none'"]
     assert directives["frame-ancestors"] == ["'none'"]
     assert directives["connect-src"] == ["'self'"]
@@ -123,4 +123,4 @@ def test_csp_keeps_the_other_basics():
 
 
 def test_csp_is_sent_on_api_responses(client):
-    assert client.get(f"{API}/health").headers["content-security-policy"] == CSP_POLICY
+    assert client.get(f"{API}/health").headers["content-security-policy"] == app_config.settings.csp_policy

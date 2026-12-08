@@ -128,7 +128,7 @@ def test_rule_is_not_duplicated_outside_the_module():
 
 # --- Все прежние точки входа дают одну подпись -------------------------------------------------------------------------------
 def test_every_former_implementation_agrees_on_a_blank_name():
-    from app.reporting import device_label as reporting_label
+    from app.reporting.sheet_is import device_label as reporting_label
     from app.services.crud.stack_vlan_settings import device_label as stack_label
     from app.services.structural_appendix import _device_label as appendix_label
 

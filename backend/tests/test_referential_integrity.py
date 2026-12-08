@@ -47,7 +47,7 @@ class ReferentialIntegrityTestCase(unittest.TestCase):
         Base.metadata.create_all(self.engine)
         Session = sessionmaker(bind=self.engine)
         self.session = Session()
-        # category_id обязателен на DeviceType (диаграмма топологии сети, см. app/models.py) —
+        # category_id обязателен на DeviceType (диаграмма топологии сети, см. app/models/) —
         # категория как таковая безразлична этим тестам, им нужна только валидная ссылка.
         category = DeviceCategory(name="Тестовая категория")
         self.session.add(category)

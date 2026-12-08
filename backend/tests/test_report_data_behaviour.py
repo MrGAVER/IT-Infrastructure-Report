@@ -1,7 +1,7 @@
-"""Загрузка данных для отчётов — app/reporting.py: _load_report_data (контейнер `d`).
+"""Загрузка данных для отчётов — app/reporting/: load_report_data (контейнер `d`).
 
 Фиксирует поведение до снижения сложности функции (код-ревью, п. 10; сложность 22). `d` — общий контракт: его
-читают листы Excel (reporting.py), конструктор отчётов (services/report_registry_rows.py) и структурное
+читают листы Excel (reporting/), конструктор отчётов (services/report_registry_rows.py) и структурное
 приложение (services/structural_appendix.py), поэтому проверяется состав и содержимое каждого значимого
 атрибута, а не только итоговый файл. Раньше эти ветви (порт «Все VLAN», контейнеры в фильтре по структурной
 единице) покрывались только через мок SQLAlchemy, который игнорирует `where`; здесь — настоящая БД и набор
@@ -12,16 +12,16 @@
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from report_seed import seed_registry  # noqa: E402
 
-from app.reporting import _load_report_data  # noqa: E402
+from app.reporting import ReportData, load_report_data  # noqa: E402
 
 
 @pytest.fixture()
@@ -45,8 +45,8 @@ def _ids(value):
     return value
 
 
-def _load(session, only_is=None, units=None) -> SimpleNamespace:
-    return _load_report_data(session, only_is, units)
+def _load(session, only_is=None, units=None) -> ReportData:
+    return load_report_data(session, only_is, units)
 
 
 ATTRIBUTES = {
@@ -113,13 +113,43 @@ ATTRIBUTES = {
 }
 
 
+def _field_names(d: ReportData) -> set[str]:
+    return {field.name for field in dataclasses.fields(d)}
+
+
 class TestContract:
-    def test_namespace_has_exactly_the_attributes_the_consumers_rely_on(self, registry):
-        assert set(vars(_load(registry))) == ATTRIBUTES
+    def test_report_data_has_exactly_the_fields_the_consumers_rely_on(self, registry):
+        assert _field_names(_load(registry)) == ATTRIBUTES
+
+    def test_the_declared_fields_are_the_contract_even_before_any_data_is_loaded(self):
+        """Состав описан самим типом: проверка не требует ни базы, ни загруженных данных (код-ревью 2026-12-02, п. 4)."""
+        assert {field.name for field in dataclasses.fields(ReportData)} == ATTRIBUTES
+
+    def test_report_data_is_immutable(self, registry):
+        d = _load(registry)
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            d.devices = []  # type: ignore[misc]
+
+    def test_an_unknown_attribute_is_an_error_not_a_silent_new_field(self, registry):
+        d = _load(registry)
+        with pytest.raises((AttributeError, TypeError)):
+            d.devcies = []  # type: ignore[attr-defined]  # опечатка в имени — ошибка сразу, а не молчаливый новый атрибут
+
+    def test_a_missing_or_extra_field_is_a_type_error_naming_the_field(self, db_session):
+        values = {field.name: None for field in dataclasses.fields(ReportData) if field.name != "allowed_device_ids"}
+        assert ReportData(**values).allowed_device_ids is None
+        del values["vms"]
+        with pytest.raises(TypeError, match="vms"):
+            ReportData(**values)
+        with pytest.raises(TypeError, match="surprise"):
+            ReportData(**{**values, "vms": [], "surprise": 1})
+
+    def test_unfiltered_load_has_no_allowed_ids(self, registry):
+        assert _load(registry).allowed_device_ids is None
 
     def test_attributes_are_present_even_for_an_empty_registry(self, db_session):
         d = _load(db_session)
-        assert set(vars(d)) == ATTRIBUTES
+        assert _field_names(d) == ATTRIBUTES
         assert d.allowed_device_ids is None and d.systems == [] and d.devices == []
         assert dict(d.ips_by_iface) == {} and dict(d.vlan_by_iface) == {} and dict(d.subs_by_device) == {}
 

@@ -17,7 +17,7 @@ export interface Device {
   rack_position: string | null
   description: string | null
   diagram_icon_id: string | null
-  // Необязательный блок "Сертификат ОАЦ" — см. models.PhysicalDevice в backend/app/models.py.
+  // Необязательный блок "Сертификат ОАЦ" — см. models.PhysicalDevice в backend/app/models/.
   oac_certificate_number: string | null
   oac_certificate_registry_date: string | null
   created_at?: string
@@ -29,7 +29,7 @@ export interface Device {
   embedded_os_name: string
   embedded_os_version: string
   vlan_summary: string
-  // Принадлежность к стеку устройств (DeviceStackMember) — см. models.py. Устройство состоит
+  // Принадлежность к стеку устройств (DeviceStackMember) — см. models/. Устройство состоит
   // максимум в одном стеке, все три поля либо все null (вне стека), либо все заполнены разом.
   stack_id: string | null
   stack_name: string | null

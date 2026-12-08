@@ -1,9 +1,8 @@
-// Стор аутентификации. Токен — источник истины в localStorage (см. api/client.ts:
-// getStoredToken/setStoredToken), а не только в этом сторе: любой вызов через api.* сам
-// подставляет заголовок Authorization из localStorage, стору не нужно прокидывать токен в
-// каждый запрос вручную — здесь только пользователь, статус тумблера и управление учётками.
+// Стор аутентификации: пользователь, статус тумблера и управление учётками. Токена сессии здесь нет: он живёт в
+// HttpOnly-cookie, которую ставит сервер и прикладывает браузер, а скрипты страницы не читают (см. api/client.ts) —
+// кто залогинен, узнаётся запросом /auth/me.
 import { defineStore } from 'pinia'
-import { ApiError, api, getStoredToken, setStoredToken } from '../api/client'
+import { ApiError, api, removeLegacyStoredToken } from '../api/client'
 import type { AuthMeResponse, AuthSessionInfo, AuthStatus, AuthUser, LoginResponse, UserRole } from '../api/types'
 import { createLatestRequest } from '../utils/latestRequest'
 
@@ -74,20 +73,15 @@ export const useAuthStore = defineStore('auth', {
   },
   actions: {
     /** Вызывается один раз на первую навигацию (см. router/index.ts:beforeEach). /auth/status
-     * публичен и не требует токена — безопасно вызывать ещё до восстановления сессии. */
+     * публичен и не требует сессии — безопасно вызывать ещё до восстановления входа. Токена сессии интерфейс не видит
+     * (он в HttpOnly-cookie), поэтому «залогинен ли я» узнаётся только запросом /auth/me: без cookie сервер ответит 401. */
     async init() {
       if (this.initialized) return
-      const hasToken = Boolean(getStoredToken())
+      removeLegacyStoredToken() // токен, оставшийся в localStorage от прежней версии, — ровно то, что мог бы унести XSS
       try {
         const status = await api.get<AuthStatus>('/auth/status')
         this.enabled = status.enabled
-        if (status.enabled && hasToken) {
-          await this.fetchMe()
-        } else if (!status.enabled) {
-          // Тумблер сейчас выключен — токен от прошлого включения (если остался) смысла не
-          // имеет, а привести к путанице при следующем включении вполне может.
-          setStoredToken(null)
-        }
+        if (status.enabled) await this.fetchMe()
       } catch {
         this.enabled = false
       } finally {
@@ -101,7 +95,6 @@ export const useAuthStore = defineStore('auth', {
         this.user = me.user
       } catch {
         this.user = null
-        setStoredToken(null)
       }
     },
     async login(username: string, password: string): Promise<boolean> {
@@ -110,8 +103,8 @@ export const useAuthStore = defineStore('auth', {
       this.errorCode = null
       this.errorRetryAfter = null
       try {
+        // Токен из тела ответа не нужен: сервер поставил HttpOnly-cookie, браузер приложит её к следующим запросам сам.
         const result = await api.post<LoginResponse>('/auth/login', { username, password })
-        setStoredToken(result.token)
         this.user = result.user
         this.enabled = true
         return true
@@ -128,9 +121,8 @@ export const useAuthStore = defineStore('auth', {
       try {
         await api.post('/auth/logout', {})
       } catch {
-        /* даже если запрос не прошёл (например, токен уже истёк) — разлогиниваем локально */
+        /* даже если запрос не прошёл (например, сессия уже истекла) — разлогиниваем локально */
       } finally {
-        setStoredToken(null)
         this.user = null
       }
     },
@@ -138,7 +130,6 @@ export const useAuthStore = defineStore('auth', {
      * истёк/отозван (logout на другой вкладке, смена пароля администратором и т.п.).
      * Подписка регистрируется в main.ts, не здесь — см. комментарий в client.ts про циклы импорта. */
     handleUnauthorized() {
-      setStoredToken(null)
       this.user = null
     },
     // Фикс auth п.1.1 (батч4): включение аутентификации должно СРАЗУ потребовать вход, а не
@@ -153,10 +144,7 @@ export const useAuthStore = defineStore('auth', {
     async setEnabled(enabled: boolean): Promise<AuthStatus> {
       const result = await api.put<AuthStatus>('/auth/settings', { enabled })
       this.enabled = result.enabled
-      if (enabled) {
-        setStoredToken(null)
-        this.user = null
-      }
+      if (enabled) this.user = null
       return result
     },
     async fetchUsers() {

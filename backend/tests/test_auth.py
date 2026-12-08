@@ -93,14 +93,13 @@ class TestLoginFlow:
         r = client.get("/api/v1/resources/manufacturers")
         assert r.status_code == 401
 
-    def test_account_locks_after_max_failed_attempts(self, client, monkeypatch):
+    def test_account_locks_after_max_failed_attempts(self, client, monkeypatch, override_settings):
         # Порог — настраиваемая константа (по умолчанию 10), а троттлинг входа по IP (см.
         # services/login_throttle.py) здесь отключён: тест проверяет именно блокировку аккаунта.
-        from app.services.auth import lockout as lockout_module
         from app.services.auth import login as login_module
         from app.services.login_throttle import LoginThrottle
 
-        monkeypatch.setattr(lockout_module, "AUTH_MAX_FAILED_ATTEMPTS", 5)  # порог читает модуль блокировки
+        override_settings(auth_max_failed_attempts=5)  # порог читает модуль блокировки
         monkeypatch.setattr(
             login_module, "login_throttle", LoginThrottle(free_attempts=1000)
         )  # authenticate читает троттлинг из модуля входа

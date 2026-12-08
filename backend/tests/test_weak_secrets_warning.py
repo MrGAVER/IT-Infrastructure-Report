@@ -24,12 +24,12 @@ STRONG_DB_URL = "postgresql+psycopg://infra:Xk9-vT2m-Qa7w@db:5432/infra_registry
 
 
 @pytest.fixture
-def secrets_config(monkeypatch):
+def secrets_config(override_settings):
     """Задаёт токен и адрес БД, которые читает _warn_if_weak_secrets."""
 
     def apply(token: str = STRONG_TOKEN, database_url: str = STRONG_DB_URL) -> None:
-        monkeypatch.setattr(main_module, "SETUP_TOKEN", token)
-        monkeypatch.setattr(main_module, "DATABASE_URL", database_url)
+        override_settings(setup_token=token)
+        override_settings(database_url=database_url)
 
     return apply
 
@@ -144,10 +144,10 @@ def test_a_password_with_special_characters_is_read_decoded(secrets_config, capl
     assert _warnings(caplog) == []
 
 
-def test_startup_runs_the_check_without_blocking(client, monkeypatch, caplog):
+def test_startup_runs_the_check_without_blocking(client, monkeypatch, caplog, override_settings):
     # Запуск не блокируется: seed_catalogs_on_startup доходит до конца и пишет предупреждение, а не поднимает исключение.
     # Фикстура client подменяет SessionLocal на тестовую БД (как в test_catalog_seed_marker.py) — стартовый seed идёт в неё.
-    monkeypatch.setattr(main_module, "SETUP_TOKEN", "change_me")
+    override_settings(setup_token="change_me")
     with caplog.at_level(logging.WARNING):
         main_module.seed_catalogs_on_startup()
     assert any("INFRA_REGISTRY_SETUP_TOKEN" in message for message in _warnings(caplog))

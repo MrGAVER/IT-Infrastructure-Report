@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from app.models import AuditLog, AuthSession, User
 from app.services import auth as auth_module
+from app import config
 from app.services.auth import lockout as lockout_module
 from app.services.auth import login as login_module
 from app.services.login_throttle import LoginThrottle
@@ -30,9 +31,9 @@ NEW_ADDRESS = "192.0.2.77"  # адрес, с которого владелец �
 
 
 @pytest.fixture()
-def setup(client, client_factory, monkeypatch):
+def setup(client, client_factory, monkeypatch, override_settings):
     """Администратор создан, аутентификация включена, порог блокировки — THRESHOLD, троттлинг входа не мешает."""
-    monkeypatch.setattr(lockout_module, "AUTH_MAX_FAILED_ATTEMPTS", THRESHOLD)
+    override_settings(auth_max_failed_attempts=THRESHOLD)
     monkeypatch.setattr(login_module, "login_throttle", LoginThrottle(free_attempts=1000))
     assert client.post("/api/v1/auth/users", json={"username": "admin", "password": "Admin1234", "role": "admin"}).status_code == 201
     assert client.put("/api/v1/auth/settings", json={"enabled": True}).status_code == 200
@@ -118,11 +119,11 @@ class TestWhatMakesAnAddressKnown:
         row = db_session.scalars(select(AuditLog).where(AuditLog.action == "LOGIN")).one()
         _lock_from(attacker)
 
-        row.created_at = utcnow_naive() - timedelta(days=lockout_module.AUTH_KNOWN_CLIENT_DAYS + 1)
+        row.created_at = utcnow_naive() - timedelta(days=config.settings.auth_known_client_days + 1)
         db_session.commit()
         assert _attempt(owner, "Admin1234").status_code == 423
 
-        row.created_at = utcnow_naive() - timedelta(days=lockout_module.AUTH_KNOWN_CLIENT_DAYS - 1)
+        row.created_at = utcnow_naive() - timedelta(days=config.settings.auth_known_client_days - 1)
         db_session.commit()
         assert _attempt(owner, "Admin1234").status_code == 200
 
@@ -159,8 +160,8 @@ class TestWhatMakesAnAddressKnown:
         assert lockout_module.is_known_client(db_session, "any-user", "", utcnow_naive()) is False
 
 
-def test_the_bypass_can_be_switched_off(setup, db_session, monkeypatch):
-    monkeypatch.setattr(login_module, "AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", False)
+def test_the_bypass_can_be_switched_off(setup, db_session, monkeypatch, override_settings):
+    override_settings(auth_lockout_known_client_bypass=False)
     owner, attacker = setup(OWNER_ADDRESS), setup(ATTACKER_ADDRESS)
     assert _attempt(owner, "Admin1234").status_code == 200
     _lock_from(attacker)
@@ -179,7 +180,7 @@ def test_environment_variable_parsing(monkeypatch, raw, expected):
     monkeypatch.setenv("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", raw)
     try:
         reloaded = importlib.reload(config)
-        assert reloaded.AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS is expected
+        assert reloaded.settings.auth_lockout_known_client_bypass is expected
     finally:
         monkeypatch.delenv("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", raising=False)
         importlib.reload(config)

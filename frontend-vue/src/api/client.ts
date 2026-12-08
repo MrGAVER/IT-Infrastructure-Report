@@ -7,29 +7,23 @@
 // Благодаря этому не нужен CORS в dev и не нужно переключать base URL между режимами.
 const API_BASE = '/api/v1'
 
-// --- Токен сессии (см. stores/auth.ts) -----------------------------------------------------
-// localStorage, а не Pinia-стейт как единственный источник истины: страница может быть
-// перезагружена (F5, прямой переход по URL — тот же SPA-фоллбэк, что и для остальных
-// маршрутов, см. backend/app/main.py:spa_fallback), и токен должен пережить перезагрузку без
-// повторного похода на /auth/login. Cookie здесь намеренно не используются (см. main.py:
-// allow_credentials=False) — токен передаётся только явным заголовком Authorization, который
-// в отличие от cookie браузер никогда не добавляет сам, а значит нет и CSRF-поверхности.
-const TOKEN_STORAGE_KEY = 'itr:auth-token'
+// --- Сессия входа (см. stores/auth.ts) -------------------------------------------------------
+// Токен сессии интерфейс НЕ хранит и не видит: сервер при входе ставит HttpOnly-cookie `itr_session` (SameSite=Strict, Path=/api),
+// браузер сам прикладывает её к запросам на тот же origin (fetch по умолчанию — credentials: 'same-origin'), а скрипт страницы её
+// прочитать не может. Раньше токен лежал в localStorage, откуда его мог унести любой XSS; теперь красть нечего.
+// Заголовок Authorization: Bearer остаётся только для скриптов и интеграций вне браузера (backend/app/services/auth/session_cookie.py).
+// Перезагрузка страницы сессию не теряет: cookie живёт до конца срока сессии, а кто залогинен, узнаёт GET /auth/me.
+// Защиту от CSRF, которой у Bearer-заголовка не требовалось, дают SameSite=Strict и проверка Origin на сервере (csrf_guard).
+//
+// Старые версии хранили токен в localStorage; он остаётся там после обновления, пока его не удалить: это ровно то, что XSS мог бы унести.
+const LEGACY_TOKEN_STORAGE_KEY = 'itr:auth-token'
 
-export function getStoredToken(): string | null {
+/** Удаляет токен, который прежние версии оставили в localStorage (вызывается при запуске приложения). */
+export function removeLegacyStoredToken(): void {
   try {
-    return localStorage.getItem(TOKEN_STORAGE_KEY)
+    localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY)
   } catch {
-    return null // приватный режим браузера иногда бросает исключение на доступ к localStorage
-  }
-}
-
-export function setStoredToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token)
-    else localStorage.removeItem(TOKEN_STORAGE_KEY)
-  } catch {
-    /* см. getStoredToken — молча игнорируем окружения без доступа к localStorage */
+    /* приватный режим браузера иногда бросает исключение на доступ к localStorage — удалять нечего */
   }
 }
 
@@ -53,7 +47,7 @@ export function setStoredSetupToken(token: string | null): void {
     if (token) sessionStorage.setItem(SETUP_TOKEN_STORAGE_KEY, token)
     else sessionStorage.removeItem(SETUP_TOKEN_STORAGE_KEY)
   } catch {
-    /* см. getStoredToken */
+    /* приватный режим браузера иногда бросает исключение на доступ к sessionStorage — токен просто не сохраняется */
   }
 }
 
@@ -215,14 +209,13 @@ function createRequestSignal(external: AbortSignal | null | undefined, timeoutMs
 /** Низкоуровневый запрос: то же, что `api.*`, но с произвольным `init` (свои заголовки, метод, тело). Служебные
  * заголовки добавляются, а не заменяются, поэтому `init.headers` безопасен. Обычному коду достаточно `api.*`. */
 export async function request<T>(path: string, init: RequestInit = {}, options: RequestOptions = {}): Promise<T> {
-  // Заголовки вызывающего кода дополняются, а не заменяются: служебные (Content-Type, Authorization, X-Setup-Token)
+  // Заголовки вызывающего кода дополняются, а не заменяются: служебные (Content-Type, X-Setup-Token)
   // выставляются только если вызывающий не задал их сам. Раньше `{ headers, ...init }` целиком подменял набор.
+  // Токена сессии здесь нет: его прикладывает браузер в HttpOnly-cookie (см. выше).
   const headers = new Headers(init.headers)
   // Content-Type описывает тело, поэтому ставится только когда оно есть: у GET/DELETE без тела лишний заголовок делал запрос
   // «непростым» для CORS (лишний preflight при отдельном dev-сервере).
   if (init.body !== undefined && init.body !== null && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const token = getStoredToken()
-  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
   // Токен установки уходит только на /auth/*: остальным эндпоинтам он ни к чему.
   const setupToken = path.startsWith('/auth/') ? getStoredSetupToken() : null
   if (setupToken && !headers.has('X-Setup-Token')) headers.set('X-Setup-Token', setupToken)

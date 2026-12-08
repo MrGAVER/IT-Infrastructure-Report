@@ -89,7 +89,7 @@ watch(
     softwareAssets.value = []
     for (const key of NESTED_KEYS) nestedIssues[key] = null
     if (!source) return
-    form.name = isCopy ? '' : source.name // VirtualMachine.name уникален (backend/app/models.py) — копию с тем же именем не сохранить
+    form.name = isCopy ? '' : source.name // VirtualMachine.name уникален (backend/app/models/) — копию с тем же именем не сохранить
     form.operating_system_id = source.operating_system_id ?? ''
     form.physical_device_id = source.physical_device_id ?? ''
     form.purpose = source.purpose ?? ''

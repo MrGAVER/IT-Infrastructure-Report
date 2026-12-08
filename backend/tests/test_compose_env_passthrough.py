@@ -48,7 +48,7 @@ def test_every_documented_env_key_is_forwarded_by_compose():
 
 
 def test_csp_is_never_forwarded_with_an_empty_default():
-    # Для INFRA_REGISTRY_CSP пустая строка — не «не задано», а «отключить Content-Security-Policy» (config.CSP_POLICY):
+    # Для INFRA_REGISTRY_CSP пустая строка — не «не задано», а «отключить Content-Security-Policy» (config.settings.csp_policy):
     # `${INFRA_REGISTRY_CSP:-}` в compose молча выключил бы защиту у каждого, кто эту переменную не задавал.
     assert not re.search(r"INFRA_REGISTRY_CSP\s*:\s*\$\{[^}]*:-\}", COMPOSE_TEXT)
 

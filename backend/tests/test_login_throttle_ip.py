@@ -3,7 +3,7 @@
 Ключ троттлинга (IP, логин) обходился сменой логина: каждая выдуманная пара получала «первую» попытку, и ни одна не
 задерживалась, при том что попытка с несуществующим логином стоит одного PBKDF2 (≈0,5 с CPU), а /login — синхронный
 эндпоинт в ограниченном пуле потоков. Теперь есть второй счётчик на адрес (services/auth/login.ip_throttle), число одновременных
-проверок пароля ограничено (_HASH_SLOTS → 503), а длина паролей — 256 символов.
+проверок пароля ограничено (passwords._HASH_SLOTS → 503), а длина паролей — 256 символов.
 
 Время в счётчике по адресу — управляемые часы: задержки проверяются точно и не зависят от скорости машины.
 """
@@ -18,6 +18,7 @@ from fastapi import HTTPException
 
 from app.schemas import MAX_PASSWORD_LENGTH
 from app.services.auth import login as login_module
+from app.services.auth import passwords as passwords_module
 from app.services.login_throttle import LoginThrottle
 
 LOGIN_URL = "/api/v1/auth/login"
@@ -80,7 +81,7 @@ class TestProductionSettings:
         assert login_module.ip_throttle.max_delay == 300.0
 
     def test_hash_slot_count_is_small(self):
-        assert login_module._HASH_SLOT_COUNT == 4
+        assert passwords_module.HASH_SLOT_COUNT == 4
 
 
 class TestThrottleByAddress:
@@ -165,7 +166,7 @@ class TestHashSlots:
         _bootstrap_admin(client)
         slots = threading.BoundedSemaphore(1)
         assert slots.acquire(blocking=False)
-        monkeypatch.setattr(login_module, "_HASH_SLOTS", slots)
+        monkeypatch.setattr(passwords_module, "_HASH_SLOTS", slots)
         for username in ("admin", "ghost"):
             r = client.post(LOGIN_URL, json={"username": username, "password": ADMIN_PASSWORD})
             assert r.status_code == 503, r.text
@@ -178,7 +179,7 @@ class TestHashSlots:
         _bootstrap_admin(client)
         slots = threading.BoundedSemaphore(1)
         slots.acquire()
-        monkeypatch.setattr(login_module, "_HASH_SLOTS", slots)
+        monkeypatch.setattr(passwords_module, "_HASH_SLOTS", slots)
         for i in range(5):
             assert client.post(LOGIN_URL, json={"username": "admin" if i % 2 else f"ghost-{i}", "password": "x1"}).status_code == 503
         assert len(login_module.ip_throttle) == 0
@@ -187,7 +188,7 @@ class TestHashSlots:
     def test_slots_are_released_after_every_outcome(self, client):
         """Утечка слота хоть на одном пути (успех, неверный пароль, неизвестный логин) через пару входов вернула бы 503 всем."""
         _bootstrap_admin(client)
-        for i in range(login_module._HASH_SLOT_COUNT + 2):
+        for i in range(passwords_module.HASH_SLOT_COUNT + 2):
             assert _admin_login(client).status_code == 200
             assert client.post(LOGIN_URL, json={"username": "admin", "password": "wrong-pass1"}).status_code == 401
             assert _fail_login(client, f"ghost-{i}").status_code == 401
@@ -195,22 +196,22 @@ class TestHashSlots:
 
     def test_slot_is_released_when_the_block_raises(self, monkeypatch):
         slots = threading.BoundedSemaphore(1)
-        monkeypatch.setattr(login_module, "_HASH_SLOTS", slots)
+        monkeypatch.setattr(passwords_module, "_HASH_SLOTS", slots)
         with pytest.raises(RuntimeError):
-            with login_module._password_hash_slot():
+            with passwords_module.password_hash_slot():
                 raise RuntimeError("сбой внутри хеширования")
         assert slots.acquire(blocking=False), "слот должен освободиться даже при исключении"
 
     def test_parallel_holders_never_exceed_the_slot_count(self, monkeypatch):
         """12 потоков одновременно: четверо удерживают слот, остальные восемь сразу получают 503 и не ждут в очереди."""
-        monkeypatch.setattr(login_module, "_HASH_SLOTS", threading.BoundedSemaphore(4))
+        monkeypatch.setattr(passwords_module, "_HASH_SLOTS", threading.BoundedSemaphore(4))
         gate = threading.Event()
         lock = threading.Lock()
         state = {"inside": 0, "peak": 0, "rejected": []}
 
         def worker() -> None:
             try:
-                with login_module._password_hash_slot():
+                with passwords_module.password_hash_slot():
                     with lock:
                         state["inside"] += 1
                         state["peak"] = max(state["peak"], state["inside"])

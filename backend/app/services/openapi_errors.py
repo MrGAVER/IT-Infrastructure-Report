@@ -91,7 +91,8 @@ def _operations_with_body(schema: dict[str, Any]) -> list[dict[str, Any]]:
 def apply_error_formats(schema: dict[str, Any], max_body_bytes: int) -> dict[str, Any]:
     """Правит схему OpenAPI на месте и возвращает её же. Повторный вызов ничего не меняет.
 
-    ``max_body_bytes`` — предел размера тела (config.MAX_REQUEST_BODY_BYTES); 0 означает «проверка выключена», тогда 413 не описывается.
+    ``max_body_bytes`` — предел размера тела (config.settings.max_request_body_bytes); 0 означает «проверка
+    выключена», тогда 413 не описывается.
     """
     schemas = schema.setdefault("components", {}).setdefault("schemas", {})
     if VALIDATION_ERROR_SCHEMA in schemas:  # его нет, если ни одна операция не может ответить 422

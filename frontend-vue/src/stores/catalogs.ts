@@ -35,7 +35,7 @@ export interface StructuralUnitNode extends StructuralUnit {
 
 // Ресурсы, которые реально используются на экране "Инвентаризация устройств".
 // Расширять по мере добавления новых экранов — не грузим то, что не показываем.
-// Фикс п.4: 'organizations' удалён отсюда вместе с самим справочником (backend/app/models.py,
+// Фикс п.4: 'organizations' удалён отсюда вместе с самим справочником (backend/app/models/,
 // миграция e519c184f3ae) — не путать с настройкой названия организации в шапке
 // сайдбара (stores/organization.ts, единственное число) — это два не связанных друг с другом
 // "organization".
@@ -294,7 +294,7 @@ export const useCatalogsStore = defineStore('catalogs', {
         this.items['diagram-icons'] = [...(this.items['diagram-icons'] ?? []), icon]
       })
     },
-    /** id единицы + все id её потомков — нужно для фильтра "включая дочерние" (см. reporting.py backend). */
+    /** id единицы + все id её потомков — нужно для фильтра "включая дочерние" (см. reporting/ backend). */
     unitAndDescendantIds(rootId: string): Set<string> {
       const result = new Set<string>([rootId])
       const children = new Map<string, string[]>()

@@ -21,21 +21,29 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.datastructures import MutableHeaders
 
-from app.config import CSP_POLICY, MAX_REQUEST_BODY_BYTES
 from app.main import install_http_security
 from app.services.auth import security_headers
 from app.services.auth.security_headers import SecurityHeadersMiddleware, apply_security_headers
+from app import config as app_config
 
 API = "/api/v1"
-BASIC = {"x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "same-origin"}
+BASIC = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "same-origin",
+    # Код-ревью main 2026-12-02, п. 14: изоляция окна и ресурсов, отключённые ненужные возможности браузера.
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+}
 
 
 def _assert_secured(response, *, csp: bool = True) -> None:
     for name, value in BASIC.items():
         assert response.headers.get(name) == value, f"{name}: {response.headers.get(name)!r} в ответе {response.status_code}"
     if csp:
-        assert CSP_POLICY, "тест рассчитан на политику CSP по умолчанию (INFRA_REGISTRY_CSP не должен её отключать)"
-        assert response.headers.get("content-security-policy") == CSP_POLICY
+        assert app_config.settings.csp_policy, "тест рассчитан на политику CSP по умолчанию (INFRA_REGISTRY_CSP не должен её отключать)"
+        assert response.headers.get("content-security-policy") == app_config.settings.csp_policy
 
 
 def _assert_no_duplicates(response) -> None:
@@ -63,7 +71,9 @@ class TestRealApplication:
         _assert_secured(response)
 
     def test_oversized_body_gets_413_with_security_headers(self, client):
-        response = client.post(f"{API}/seed", content=b"x" * (MAX_REQUEST_BODY_BYTES + 1), headers={"Content-Type": "application/json"})
+        response = client.post(
+            f"{API}/seed", content=b"x" * (app_config.settings.max_request_body_bytes + 1), headers={"Content-Type": "application/json"}
+        )
 
         assert response.status_code == 413
         _assert_secured(response)
@@ -129,7 +139,7 @@ class TestApplySecurityHeaders:
         apply_security_headers(headers, "/api/v1/health")
 
         assert {name: headers[name] for name in BASIC} == BASIC
-        assert headers["content-security-policy"] == CSP_POLICY
+        assert headers["content-security-policy"] == app_config.settings.csp_policy
 
     def test_does_not_overwrite_a_header_that_is_already_there_whatever_its_case(self):
         headers = MutableHeaders(raw=[])
@@ -150,8 +160,8 @@ class TestApplySecurityHeaders:
 
         assert "content-security-policy" not in headers and headers["x-content-type-options"] == "nosniff"
 
-    def test_empty_csp_setting_disables_only_that_header(self, monkeypatch):
-        monkeypatch.setattr(security_headers, "CSP_POLICY", "")
+    def test_empty_csp_setting_disables_only_that_header(self, monkeypatch, override_settings):
+        override_settings(csp_policy="")
         headers = MutableHeaders(raw=[])
 
         apply_security_headers(headers, "/")
@@ -181,7 +191,7 @@ class TestSecurityHeadersMiddleware:
         sent = self._run(app, {"type": "http", "path": "/api/v1/x"})
 
         start = MutableHeaders(raw=sent[0]["headers"])
-        assert start["x-frame-options"] == "DENY" and start["content-security-policy"] == CSP_POLICY
+        assert start["x-frame-options"] == "DENY" and start["content-security-policy"] == app_config.settings.csp_policy
         assert sent[1]["type"] == "http.response.body", "тело ответа проходит без изменений"
 
     def test_non_http_scopes_pass_through_untouched(self):
@@ -194,3 +204,42 @@ class TestSecurityHeadersMiddleware:
         sent = self._run(app, {"type": "lifespan"})
 
         assert seen == ["lifespan"] and sent == [{"type": "lifespan.startup.complete"}]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Код-ревью main 2026-12-02, п. 14: Strict-Transport-Security — только когда запрос пришёл по HTTPS
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def _mini_app() -> FastAPI:
+    app = FastAPI()
+
+    @app.get("/ping")
+    def ping() -> dict:
+        return {"ok": True}
+
+    app.add_middleware(SecurityHeadersMiddleware)
+    return app
+
+
+class TestStrictTransportSecurity:
+    def test_hsts_is_sent_for_https_requests(self):
+        response = TestClient(_mini_app(), base_url="https://testserver").get("/ping")
+        assert response.headers["strict-transport-security"] == security_headers.HSTS_VALUE
+
+    def test_hsts_is_not_sent_for_plain_http(self):
+        """По HTTP заголовок бесполезен (браузер его игнорирует), а в логах и проверках выглядел бы как ложная защита."""
+        response = TestClient(_mini_app(), base_url="http://testserver").get("/ping")
+        assert "strict-transport-security" not in response.headers
+
+    def test_hsts_does_not_cover_subdomains_and_lasts_at_least_six_months(self):
+        """includeSubDomains не ставим: на соседних поддоменах организации может быть HTTP, и браузеры отрезало бы от них на срок."""
+        value = security_headers.HSTS_VALUE
+        assert "includeSubDomains" not in value
+        assert int(value.split("max-age=")[1].split(";")[0]) >= 15_552_000
+
+    def test_an_hsts_header_set_by_a_proxy_is_kept(self):
+        headers = MutableHeaders({"Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload"})
+        apply_security_headers(headers, "/api/x", scheme="https")
+        assert headers["strict-transport-security"] == "max-age=63072000; includeSubDomains; preload"
+        assert len(headers.getlist("strict-transport-security")) == 1

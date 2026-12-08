@@ -4,9 +4,10 @@
 // сразу, см. backend/app/api/listings.py:list_devices) — тот же подход, что и в
 // прежнем vanilla-фронтенде, удалённом в 2.60.0 (кеш на limit=1000): грузим один раз,
 // дальше фильтруем/сортируем/пагинируем на клиенте. Это осознанный компромисс,
-// адекватный для объёма реестра одной организации, а не публичного SaaS.
+// адекватный для объёма реестра одной организации, а не публичного SaaS. Сохранение или удаление одного устройства вне стека
+// обновляет только его запись (refreshAfterSave/refreshAfterDelete); полный reload() остаётся для стеков и операций над несколькими записями.
 import { defineStore } from 'pinia'
-import { api } from '../api/client'
+import { api, getResource } from '../api/client'
 import type { Device, DevicesResponse } from '../api/types'
 import { useCatalogsStore } from './catalogs'
 import { PAGE_SIZE_OPTIONS, isAllowedPageSize, loadPageSize, pageAfterSizeChange, savePageSize } from '../utils/pageSize'
@@ -62,7 +63,7 @@ export const useDevicesStore = defineStore('devices', {
       if (state.structuralUnitIds.length) {
         // Устройство относится к единице через своё здание (building.structural_unit_id).
         // Выбор родительской единицы включает все дочерние — тот же принцип
-        // parent→child expansion, что в backend/app/reporting.py (см. память проекта).
+        // parent→child expansion, что в backend/app/reporting/ (см. память проекта).
         const wanted = new Set<string>()
         for (const id of state.structuralUnitIds) {
           for (const x of catalogs.unitAndDescendantIds(id)) wanted.add(x)
@@ -129,6 +130,46 @@ export const useDevicesStore = defineStore('devices', {
         },
         errorMessage: 'Не удалось загрузить устройства',
       })
+    },
+    /** Применяет подтверждённое сервером изменение одной записи к уже показанному списку, не перезагружая весь реестр.
+     * Порядок — естественный по system_name, как после reload(). Загрузка, начатая ДО изменения, принесла бы снимок без него и
+     * откатила бы запись, поэтому она отбрасывается (latest.invalidate) и, если шла, запускается заново. */
+    upsert(device: Device) {
+      const wasLoading = latest.invalidate(this)
+      const exists = this.all.some((d) => d.id === device.id)
+      const next = exists ? this.all.map((d) => (d.id === device.id ? device : d)) : [...this.all, device]
+      this.all = sortNaturally(next, (d) => d.system_name, { emptyFirst: true })
+      this.total = this.all.length
+      if (wasLoading) void this.reload()
+    },
+    /** Убирает запись, удалённую на сервере (то же правило, что у upsert); текущая страница не выходит за последнюю. */
+    remove(id: string) {
+      const wasLoading = latest.invalidate(this)
+      this.all = this.all.filter((d) => d.id !== id)
+      this.total = this.all.length
+      this.page = Math.min(this.page, this.pageCount)
+      if (wasLoading) void this.reload()
+    },
+    /** Перечитывает ОДНО устройство (GET /resources/devices/{id} отдаёт ту же обогащённую запись, что и список) и применяет её.
+     * `false` — перечитать не удалось (сеть, 404): вызывающий откатывается на полный reload(), чтобы список не остался устаревшим. */
+    async refreshOne(id: string): Promise<boolean> {
+      try {
+        this.upsert(await getResource<Device>('devices', id))
+        return true
+      } catch {
+        return false
+      }
+    },
+    /** Обновляет список после сохранения устройства формой. Устройство вне стека — точечно (перечитывается только оно); участник
+     * стека — полной перезагрузкой: VLAN стека применяются ко всем его участникам, и у соседей меняются vlan_summary и прочее.
+     * Ответ на сам POST/PUT для точечного обновления не годится: после него форма ещё сохраняет ПО, VLAN и порты (useDeviceSave). */
+    async refreshAfterSave(saved: Device): Promise<void> {
+      if (saved.stack_id || !(await this.refreshOne(saved.id))) await this.reload()
+    },
+    /** Обновляет список после удаления устройства: вне стека — точечно, участник стека — полной перезагрузкой (у стека меняется состав). */
+    async refreshAfterDelete(deleted: Device): Promise<void> {
+      if (deleted.stack_id) await this.reload()
+      else this.remove(deleted.id)
     },
     setPage(p: number) {
       this.page = Math.min(Math.max(1, p), this.pageCount)

@@ -4,7 +4,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { router } from '../index'
 import { usePreferencesStore } from '../../stores/preferences'
-import { setStoredToken } from '../../api/client'
 import { stubPreferencesApi, type PreferencesApiStub } from '../../stores/__tests__/preferencesApi'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -29,7 +28,6 @@ beforeEach(async () => {
   vi.unstubAllGlobals()
   setActivePinia(createPinia())
   localStorage.clear()
-  setStoredToken(null)
 })
 
 describe('router.beforeEach — настройки интерфейса', () => {
@@ -49,7 +47,6 @@ describe('router.beforeEach — настройки интерфейса', () => 
   })
 
   it('вход выполнен: настройки загружаются под конкретного пользователя', async () => {
-    setStoredToken('token-1')
     stubServer({ enabled: true, user: { id: 'user-7', username: 'engineer', role: 'viewer' } })
 
     await router.push('/containers')
@@ -62,7 +59,7 @@ describe('router.beforeEach — настройки интерфейса', () => 
   })
 
   it('нужен вход: настройки не запрашиваются, а ранее загруженные чужие сбрасываются', async () => {
-    stubServer({ enabled: true }) // без токена — сессии нет
+    stubServer({ enabled: true }) // /auth/me отвечает user: null — сессии нет
     const prefs = usePreferencesStore()
     prefs.user = { color_scheme: 'copper' }
     prefs.loadedFor = 'user-1'

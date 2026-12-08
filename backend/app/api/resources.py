@@ -64,9 +64,9 @@ def list_endpoint(
     session: Session = Depends(get_db),
 ):
     _guard(resource, request)
-    # Any query param other than q/offset/limit/date_from/date_to is treated as an equality filter
-    # on that column, e.g. GET /resources/interfaces?physical_device_id=<id> — validated against
-    # real model columns in list_resource, so this cannot be used to reach arbitrary attributes.
+    # Любой параметр запроса, кроме q/offset/limit/date_from/date_to, — фильтр «колонка = значение», например
+    # GET /resources/interfaces?physical_device_id=<id>. Имена проверяются по настоящим колонкам модели в list_resource,
+    # поэтому через них нельзя добраться до произвольных атрибутов.
     filters = {k: v for k, v in request.query_params.items() if k not in RESERVED_QUERY_PARAMS}
     return list_resource(resource, session, q, offset, limit, filters or None, date_from, date_to)
 

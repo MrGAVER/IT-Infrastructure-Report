@@ -11,19 +11,19 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from ..config import AUTH_SESSION_TTL_HOURS
+from .. import config
 from ..db import get_db
 from ..models import User
 from ..schemas import AuthSettingsUpdate, ChangePasswordRequest, LoginRequest, UserCreateRequest, UserUpdateRequest
 from ..services.auth import (
     authenticate,
     change_own_password,
+    clear_session_cookie,
     create_user,
     delete_user,
-    extract_bearer,
     get_or_create_auth_settings,
     list_active_sessions,
     require_admin,
@@ -31,15 +31,18 @@ from ..services.auth import (
     revoke_session_by_id,
     serialize_session,
     serialize_user,
+    session_token_from_request,
     set_auth_enabled,
+    set_session_cookie,
     update_user,
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Auth"])
 
 
-def _bearer_token(request: Request) -> str | None:
-    return extract_bearer(request.headers.get("authorization"))
+def _session_token(request: Request) -> str | None:
+    """Токен сессии запроса: заголовок Authorization (скрипты) главнее cookie `itr_session` (браузер)."""
+    return session_token_from_request(request)
 
 
 def _current_user(request: Request) -> User | None:
@@ -51,22 +54,27 @@ def auth_status(session: Session = Depends(get_db)) -> dict:
     """Публичный: нужен экрану логина ДО того, как у клиента появится токен, чтобы решить —
     показывать форму входа или пропускать пользователя сразу (однопользовательский режим)."""
     settings_row = get_or_create_auth_settings(session)
-    return {"enabled": settings_row.enabled, "session_ttl_hours": AUTH_SESSION_TTL_HOURS}
+    return {"enabled": settings_row.enabled, "session_ttl_hours": config.settings.auth_session_ttl_hours}
 
 
 @router.post("/login")
-def login(payload: LoginRequest, request: Request, session: Session = Depends(get_db)) -> dict:
+def login(payload: LoginRequest, request: Request, response: Response, session: Session = Depends(get_db)) -> dict:
+    """Вход. Браузер получает HttpOnly-cookie сессии (интерфейс токен не видит); токен остаётся и в теле ответа — для скриптов,
+    которые передают его заголовком Authorization: Bearer."""
     user, token = authenticate(session, payload.username, payload.password, request=request)
+    set_session_cookie(response, request, token)
     return {"token": token, "user": serialize_user(user)}
 
 
 @router.post("/logout")
-def logout(request: Request, session: Session = Depends(get_db)) -> dict:
+def logout(request: Request, response: Response, session: Session = Depends(get_db)) -> dict:
     """Идемпотентен: вызывающему важен результат «я разлогинен», а не то, был ли токен ещё
-    валиден на момент запроса — поэтому нет 401 на отсутствующий/уже недействительный токен."""
-    token = _bearer_token(request)
+    валиден на момент запроса — поэтому нет 401 на отсутствующий/уже недействительный токен.
+    Cookie сессии снимается всегда: даже если токен уже не действует, браузеру незачем её хранить."""
+    token = _session_token(request)
     if token:
         revoke_session(session, token)
+    clear_session_cookie(response, request)
     return {"status": "ok"}
 
 
@@ -86,7 +94,7 @@ def my_sessions(request: Request, session: Session = Depends(get_db)) -> list[di
     user = _current_user(request)
     if user is None:
         raise HTTPException(400, "Аутентификация выключена — сессии не отслеживаются.")
-    current_token = _bearer_token(request)
+    current_token = _session_token(request)
     return [serialize_session(row, current_token=current_token) for row in list_active_sessions(session, user.id)]
 
 
@@ -118,7 +126,7 @@ def change_my_password(payload: ChangePasswordRequest, request: Request, session
         user,
         current_password=payload.current_password,
         new_password=payload.new_password,
-        keep_token=_bearer_token(request),
+        keep_token=_session_token(request),
     )
     return serialize_user(updated)
 
@@ -127,7 +135,7 @@ def change_my_password(payload: ChangePasswordRequest, request: Request, session
 def update_auth_settings(payload: AuthSettingsUpdate, request: Request, session: Session = Depends(get_db)) -> dict:
     require_admin(request)
     settings_row = set_auth_enabled(session, payload.enabled, actor=_current_user(request))
-    return {"enabled": settings_row.enabled, "session_ttl_hours": AUTH_SESSION_TTL_HOURS}
+    return {"enabled": settings_row.enabled, "session_ttl_hours": config.settings.auth_session_ttl_hours}
 
 
 @router.get("/users")

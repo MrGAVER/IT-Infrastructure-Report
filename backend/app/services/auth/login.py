@@ -5,15 +5,13 @@
 
 from __future__ import annotations
 
-import threading
-from contextlib import contextmanager
 from datetime import datetime
 from typing import Optional
 
 from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
-from ...config import AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS
+from ... import config
 from ...constants import AuditAction
 from ...models import User
 from ..actor_context import Actor
@@ -21,7 +19,7 @@ from ..crud import audit
 from ..login_throttle import LoginThrottle
 from ._common import naive_utc_now, request_client_ip, too_many_attempts
 from .lockout import account_locked, is_known_client, register_failed_password
-from .passwords import hash_password, needs_rehash, verify_password
+from .passwords import hash_password, needs_rehash, password_hash_slot, verify_password
 from .proxy_headers import client_ip_is_reliable
 from .sessions import create_session
 from .users import find_user_by_username
@@ -36,26 +34,6 @@ login_throttle = LoginThrottle()
 # бывают много честных пользователей. Успешный вход этот счётчик НЕ сбрасывает — иначе нападающий с любой своей учётной
 # записью вставлял бы между подборами удачный вход и обнулял задержку; счётчик сам затухает по окну неактивности.
 ip_throttle = LoginThrottle(free_attempts=20, base_delay=1.0, max_delay=300.0)
-
-# Не больше стольких одновременных проверок пароля (PBKDF2) на входе. /login — синхронный эндпоинт в пуле потоков
-# (по умолчанию ~40), и без этого предела два десятка параллельных запросов заняли бы весь пул на ~0,5 с каждый: API
-# перестало бы отвечать ещё до аутентификации. Лишний запрос отклоняется сразу (503), а не ждёт в очереди и не держит поток.
-_HASH_SLOT_COUNT = 4
-_HASH_SLOTS = threading.BoundedSemaphore(_HASH_SLOT_COUNT)
-
-
-@contextmanager
-def _password_hash_slot():
-    """Занимает один из _HASH_SLOTS на время хеширования или проверки пароля; свободных нет — 503 с Retry-After.
-    Слот освобождается всегда, в том числе при исключении внутри блока. Отказ по занятым слотам не считается неудачной
-    попыткой входа: тот, кому отказали, пароль ещё не проверял."""
-    slots = _HASH_SLOTS  # тот же объект и на release, даже если модульное имя подменили посреди запроса
-    if not slots.acquire(blocking=False):
-        raise HTTPException(503, "Сервер занят проверкой паролей, повторите позже.", headers={"Retry-After": "2"})
-    try:
-        yield
-    finally:
-        slots.release()
 
 
 def _invalid_credentials() -> HTTPException:
@@ -79,13 +57,18 @@ def _record_login_failure(pair_key: tuple, ip_key: tuple) -> None:
 
 
 def _known_client_may_try(session: Session, user: User, request: Optional[Request], client_ip: Optional[str], now: datetime) -> bool:
-    """Пропускать ли проверку пароля при блокировке учётной записи: да — с «знакомого» адреса (см. config.AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS),
+    """Пропускать ли проверку пароля при блокировке учётной записи: да — с «знакомого» адреса (см.
+    config.settings.auth_lockout_known_client_bypass),
     иначе посторонний, посылая неверные пароли, держал бы владельца заблокированным. Троттлинг и счётчик неудач при этом действуют.
 
     Адрес должен быть определён надёжно (client_ip_is_reliable): за прокси, которому uvicorn не доверяет, или NAT у всех один адрес, и
     «знакомым» стал бы любой запрос через него — тогда блокировка действует как для незнакомого адреса. Надёжность
     проверяется раньше обращения к журналу аудита: дешёвая проверка отсекает лишний запрос к БД."""
-    return AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS and client_ip_is_reliable(request) and is_known_client(session, user.id, client_ip, now)
+    return (
+        config.settings.auth_lockout_known_client_bypass
+        and client_ip_is_reliable(request)
+        and is_known_client(session, user.id, client_ip, now)
+    )
 
 
 def authenticate(session: Session, username: str, password: str, *, request: Optional[Request] = None) -> tuple[User, str]:
@@ -95,7 +78,7 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     между защитой от перебора паролей и полной анонимностью логинов.
 
     Порядок защит: троттлинг по паре (адрес, логин) и по адресу (429) → поиск пользователя → блокировка учётной записи
-    (423) → проверка пароля под ограничением параллелизма (503, см. _password_hash_slot)."""
+    (423) → проверка пароля под ограничением параллелизма (503, см. passwords.password_hash_slot)."""
     client_ip = request_client_ip(request)
     throttle_key = (client_ip, username.strip().casefold())
     ip_key = (client_ip, None)
@@ -105,7 +88,7 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     if user is None or not user.is_active:
         # Тратим примерно то же время, что и на реальную проверку пароля — чтобы «нет такого
         # пользователя» не отвечал заметно быстрее «пароль неверный» (ещё один timing-сигнал).
-        with _password_hash_slot():
+        with password_hash_slot():
             hash_password(password)
         _record_login_failure(throttle_key, ip_key)
         raise _invalid_credentials()
@@ -114,7 +97,7 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     if user.locked_until and user.locked_until > now and not _known_client_may_try(session, user, request, client_ip, now):
         raise account_locked(user.locked_until, now)
 
-    with _password_hash_slot():
+    with password_hash_slot():
         verified = verify_password(password, user.password_hash)
         # Пересчёт устаревшего хеша — тоже PBKDF2, поэтому под тем же слотом.
         upgraded_hash = hash_password(password) if verified and needs_rehash(user.password_hash) else None

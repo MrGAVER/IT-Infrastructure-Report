@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import App from '../App.vue'
-import { api, getStoredToken } from '../api/client'
+import { api } from '../api/client'
 import type { AuthMeResponse, AuthUser } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 
@@ -16,8 +16,6 @@ vi.mock('../layout/AppShell.vue', () => ({ default: { template: '<div class="app
 vi.mock('../api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/client')>()),
   api: { get: vi.fn() },
-  getStoredToken: vi.fn(() => null),
-  setStoredToken: vi.fn(),
 }))
 
 const ADMIN: AuthUser = { id: 'u1', username: 'admin', role: 'admin', is_active: true, last_login_at: null, locked: false, created_at: '2026-01-01T00:00:00' }
@@ -28,7 +26,6 @@ beforeEach(() => {
   mockRoute.name = 'devices'
   mockRoute.fullPath = '/devices?x=1'
   vi.mocked(api.get).mockReset()
-  vi.mocked(getStoredToken).mockReturnValue(null)
 })
 
 describe('App.vue', () => {
@@ -89,7 +86,6 @@ describe('App.vue', () => {
       mockRoute.name = undefined // первая навигация ещё стоит в роутер-гарде: route стартовый
       mockRoute.fullPath = '/'
       const me = deferredMe()
-      vi.mocked(getStoredToken).mockReturnValue('token')
       vi.mocked(api.get).mockImplementation(((path: string) => (path === '/auth/status' ? Promise.resolve({ enabled: true }) : me.promise)) as typeof api.get)
       const auth = useAuthStore()
       mount(App, { global: { stubs: { 'router-view': true } } })
@@ -111,10 +107,9 @@ describe('App.vue', () => {
       expect(replaceMock).not.toHaveBeenCalled()
     })
 
-    it('токен недействителен: App сам не перенаправляет — вход для первой навигации решает роутер-гард с настоящим to.fullPath', async () => {
+    it('сессия недействительна (/auth/me отвечает 401): App сам не перенаправляет — вход для первой навигации решает роутер-гард с настоящим to.fullPath', async () => {
       mockRoute.name = undefined
       mockRoute.fullPath = '/'
-      vi.mocked(getStoredToken).mockReturnValue('stale-token')
       vi.mocked(api.get).mockImplementation(((path: string) =>
         path === '/auth/status' ? Promise.resolve({ enabled: true }) : Promise.reject(new Error('401'))) as typeof api.get)
       const auth = useAuthStore()

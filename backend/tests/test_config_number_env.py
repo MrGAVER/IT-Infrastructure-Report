@@ -27,20 +27,20 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 SETTINGS = [
     (
         "INFRA_REGISTRY_REPORT_RETENTION_DAYS",
-        "REPORT_RETENTION_DAYS",
+        "report_retention_days",
         30,
         ("7", 7),
         None,
     ),  # 0 и меньше — «не удалять по возрасту» (report_cleanup)
-    ("INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES", "MAX_REQUEST_BODY_BYTES", 2 * 1024 * 1024, ("1024", 1024), "-1"),
-    ("INFRA_REGISTRY_SESSION_TTL_HOURS", "AUTH_SESSION_TTL_HOURS", 12.0, ("0.5", 0.5), "-1"),
-    ("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", "AUTH_MAX_FAILED_ATTEMPTS", 10, ("3", 3), "0"),
-    ("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", "AUTH_LOCKOUT_MINUTES", 15.0, ("2.5", 2.5), "-0.5"),
-    ("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", "AUTH_MIN_PASSWORD_LENGTH", 8, ("12", 12), "0"),
-    ("INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS", "AUTH_KNOWN_CLIENT_DAYS", 30, ("14", 14), "-1"),
+    ("INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES", "max_request_body_bytes", 2 * 1024 * 1024, ("1024", 1024), "-1"),
+    ("INFRA_REGISTRY_SESSION_TTL_HOURS", "auth_session_ttl_hours", 12.0, ("0.5", 0.5), "0"),  # 0 — сессия истекает сразу после входа
+    ("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", "auth_max_failed_attempts", 10, ("3", 3), "0"),
+    ("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", "auth_lockout_minutes", 15.0, ("2.5", 2.5), "-0.5"),
+    ("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", "auth_min_password_length", 8, ("12", 12), "0"),
+    ("INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS", "auth_known_client_days", 30, ("14", 14), "-1"),
     (
         "INFRA_REGISTRY_AUDIT_RETENTION_DAYS",
-        "AUDIT_RETENTION_DAYS",
+        "audit_retention_days",
         0,
         ("90", 90),
         "-1",
@@ -51,7 +51,7 @@ IDS = [setting[1] for setting in SETTINGS]
 
 _PROBE = (
     "import json, sys; sys.path.insert(0, sys.argv[1]); import app.config as config; "
-    "print(json.dumps({name: getattr(config, name) for name in sys.argv[2:]}))"
+    "print(json.dumps({name: getattr(config.settings, name) for name in sys.argv[2:]}))"
 )
 
 
@@ -118,7 +118,7 @@ def test_value_below_the_minimum_fails_the_start_naming_the_variable(tmp_path, e
 @pytest.mark.parametrize("raw", ["0", "-5"])
 def test_report_retention_zero_and_negative_still_mean_never_delete(tmp_path, raw):
     # report_cleanup.py: 0 и меньше отключают очистку по возрасту — это документированное поведение, minimum у настройки намеренно не задан.
-    assert _values(_import_config(tmp_path, INFRA_REGISTRY_REPORT_RETENTION_DAYS=raw))["REPORT_RETENTION_DAYS"] == int(raw)
+    assert _values(_import_config(tmp_path, INFRA_REGISTRY_REPORT_RETENTION_DAYS=raw))["report_retention_days"] == int(raw)
 
 
 FLOAT_SETTINGS = [setting for setting in SETTINGS if isinstance(setting[2], float)]
@@ -142,7 +142,7 @@ def test_audit_retention_above_the_documented_maximum_fails_the_start_naming_the
     # и роняло запуск сервера и каждое открытие журнала. README и .env.example обещают «не больше 3650».
     from app.constants import AUDIT_RETENTION_MAX_DAYS
 
-    env_name, attr = "INFRA_REGISTRY_AUDIT_RETENTION_DAYS", "AUDIT_RETENTION_DAYS"
+    env_name, attr = "INFRA_REGISTRY_AUDIT_RETENTION_DAYS", "audit_retention_days"
     assert _values(_import_config(tmp_path, **{env_name: str(AUDIT_RETENTION_MAX_DAYS)}))[attr] == AUDIT_RETENTION_MAX_DAYS
     for raw in (str(AUDIT_RETENTION_MAX_DAYS + 1), "1000000"):
         error = _error_line(_import_config(tmp_path, **{env_name: raw}))

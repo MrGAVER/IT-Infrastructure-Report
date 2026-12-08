@@ -1,7 +1,7 @@
 // Диаграмма топологии сети — контракт узла/ребра и API-эндпоинты раздела 4.4/7 ТЗ
 // (backend/app/api/diagrams.py, backend/app/services/diagram_graph.py). Типы зафиксированы по
 // ТЗ независимо от того, готов ли в моменте бэкенд (см. раздел 12 ТЗ, "Точка 1 (старт)").
-import { api, apiErrorFromResponse, getStoredToken } from './client'
+import { api, apiErrorFromResponse } from './client'
 
 export type DiagramGroupBy = 'structural_unit' | 'vlan' | 'building' | 'device_category'
 
@@ -199,16 +199,12 @@ export function deleteDiagram(id: string) {
 
 /**
  * Скачивание файла экспорта — НЕ через api.get() (тот всегда делает res.json()) и НЕ через
- * простую навигацию `<a href>` (как /reports/download в reports.ts): тот путь не прикладывает
- * заголовок Authorization и работает только пока auth выключен (см. backend/app/services/auth/settings.py
- * — переключаемая опция). Экспорт диаграммы всегда идёт через fetch() с явным заголовком, чтобы
- * скачивание не ломалось молча, как только администратор включит вход по паролю.
+ * простую навигацию `<a href>` (как /reports/download в reports.ts): fetch() даёт разобрать ошибку сервера
+ * (403/503 с текстом из `{detail}`) и вернуть пользователя на экран входа при 401, а навигация показала бы
+ * браузерную страницу «файл недоступен». Сессия идёт HttpOnly-cookie, которую браузер прикладывает сам.
  */
 export async function exportDiagram(id: string, format: DiagramExportFormat): Promise<{ blob: Blob; filename: string }> {
-  const token = getStoredToken()
-  const headers: Record<string, string> = {}
-  if (token) headers.Authorization = `Bearer ${token}`
-  const res = await fetch(`/api/v1/diagrams/${id}/export?format=${format}&persist_export=true`, { headers })
+  const res = await fetch(`/api/v1/diagrams/${id}/export?format=${format}&persist_export=true`) // сессия — в HttpOnly-cookie
   // Текст ошибки берётся из JSON-тела `{detail}` (в том числе 503 «Сервер занят…» с Retry-After при ограничении тяжёлых экспортов),
   // а не выводится сырым телом ответа: `apiErrorFromResponse` — тот же разбор, что у `request()`.
   if (!res.ok) throw await apiErrorFromResponse(res)

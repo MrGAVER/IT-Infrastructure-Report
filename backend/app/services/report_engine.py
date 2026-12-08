@@ -67,9 +67,9 @@ class ReportContext:
     отчёта.
 
     structural_unit_ids — необязательный runtime-фильтр по структурным единицам (см.
-    models.StructuralUnit/reporting.py), просачивается в virtual_loader "виртуальных" сущностей
+    models.StructuralUnit/reporting/), просачивается в virtual_loader "виртуальных" сущностей
     реестра (report_registry_rows.py: registry-is-rows/registry-device-rows/registry-connection-rows/
-    registry-vm-rows), которые побитово переиспользуют reporting._load_report_data — так конструктор
+    registry-vm-rows), которые побитово переиспользуют reporting.load_report_data — так конструктор
     отчётов на основе этих сущностей фильтруется по оборудованию структурной единицы точно так же,
     как регламентированный отчёт. Для root_entity, не являющихся виртуальными (обычные MODEL_MAP-
     сущности типа 'devices'), этот фильтр не применяется автоматически — при необходимости его можно

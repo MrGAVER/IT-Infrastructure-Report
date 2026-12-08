@@ -187,11 +187,10 @@ class TestRackSlotMigration:
     PRE, TARGET = "a3e7c1d9b406", "b5d2f8a1c673"
 
     @pytest.fixture()
-    def alembic_config(self, tmp_path, monkeypatch):
-        import app.config as app_config
+    def alembic_config(self, tmp_path, monkeypatch, override_settings):
 
         db_path = tmp_path / "migration_test.db"
-        monkeypatch.setattr(app_config, "DATABASE_URL", f"sqlite:///{db_path}")
+        override_settings(database_url=f"sqlite:///{db_path}")
         cfg = Config(str(BACKEND_DIR / "alembic.ini"))
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         cfg.attributes["configure_logger"] = False
@@ -484,10 +483,9 @@ class TestReportFiles:
         os.utime(stale, (0, 0))
         assert cleanup_old_reports(tmp_path, max_age_days=0) == 0 and stale.exists()
 
-    def test_generating_a_report_cleans_up_stale_files(self, client, tmp_path, monkeypatch):
-        from app.api import reports
+    def test_generating_a_report_cleans_up_stale_files(self, client, tmp_path, monkeypatch, override_settings):
 
-        monkeypatch.setattr(reports, "REPORT_DIR", tmp_path)
+        override_settings(report_dir=tmp_path)
         stale = tmp_path / "Старый_отчёт.xlsx"
         stale.write_bytes(b"x")
         os.utime(stale, (0, 0))

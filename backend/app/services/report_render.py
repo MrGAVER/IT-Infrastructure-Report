@@ -109,7 +109,7 @@ def build_report_from_template(
     """template — объект ReportTemplate (или любой с .format/.config/.name).
 
     structural_unit_ids — необязательный runtime-фильтр по структурным единицам размещения
-    оборудования (см. ReportContext/reporting.py), просачивается до листов/блоков, построенных на
+    оборудования (см. ReportContext/reporting/), просачивается до листов/блоков, построенных на
     "виртуальных" сущностях реестра (registry-is-rows и т.п., см. report_registry_rows.py) — так же,
     как фильтрует регламентированный отчёт. На листы/блоки с обычным root_entity не влияет."""
     import json

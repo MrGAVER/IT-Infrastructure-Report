@@ -55,11 +55,8 @@ from .models import (
 READONLY_RESOURCES = frozenset({"audit-log", "device-stack-vlans"})
 
 MODEL_MAP = {
-    # Фикс: справочник 'organizations' удалён целиком (снят из MODEL_MAP/DISPLAY_NAMES здесь, см.
-    # миграцию с DROP TABLE organizations) — на него нигде не было ни одной FK-ссылки (в отличие
-    # от support-organizations), только автосоздаваемая при пустой БД запись-заглушка
-    # "Организация"/"ООО «Организация»" (_seed_singleton_records в services/catalogs.py), которая
-    # ничего не значила и ни на что не влияла.
+    # Справочника 'organizations' нет намеренно: на него не ссылался ни один внешний ключ (в отличие от support-organizations),
+    # а единственная запись — заглушка «Организация», которую создавали при пустой БД, — ни на что не влияла.
     "support-organizations": SupportOrganization,
     "support-methods": SupportMethod,
     "crypto-protection-means": CryptoProtectionMeans,

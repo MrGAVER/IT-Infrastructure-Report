@@ -9,7 +9,7 @@
     "device_category_ids": [...]}
    Пустой/отсутствующий фильтр — без ограничений (вся инфраструктура реестра). Между РАЗНЫМИ
    измерениями — AND, внутри одного измерения — OR. structural_unit_ids расширяется вложенными
-   единицами через reporting.py:_expand_structural_unit_ids (раздел 7 ТЗ требует переиспользовать
+   единицами через reporting/data.py:expand_structural_unit_ids (раздел 7 ТЗ требует переиспользовать
    именно её, не дублировать).
 
 2. group_by="vlan" для устройства в НЕСКОЛЬКИХ VLAN одновременно (транковый порт): группируется
@@ -75,7 +75,7 @@ from ..models import (
 )
 from ..constants import OwnerType
 from .timeutil import utcnow_naive
-from ..reporting import _expand_structural_unit_ids
+from ..reporting import expand_structural_unit_ids
 from ..services.computed import ip_label
 from .device_label import device_label
 from .diagram_icons import MAX_PORT_TICKS, IconLookups, build_device_icon
@@ -247,7 +247,7 @@ def _filter_device_ids(ctx: GraphContext, scope_filter: dict) -> set[str]:
 
     structural_unit_ids = scope_filter.get("structural_unit_ids")
     if structural_unit_ids:
-        expanded = _expand_structural_unit_ids(ctx.structural_units, structural_unit_ids)
+        expanded = expand_structural_unit_ids(ctx.structural_units, structural_unit_ids)
         allowed_building_ids = {b.id for b in ctx.buildings.values() if b.structural_unit_id in expanded}
         allowed &= {d.id for d in ctx.devices.values() if d.building_id in allowed_building_ids}
 

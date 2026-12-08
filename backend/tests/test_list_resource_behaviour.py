@@ -62,6 +62,53 @@ class TestFilters:
         assert page["total"] == 3 and len(page["items"]) == 2
 
 
+class TestTypedFilters:
+    """Код-ревью main 2026-12-02, п. 1: значение фильтра приводится к типу колонки, а не уходит в запрос строкой."""
+
+    def _interface(self, client, device_id: str, name: str, *, is_management: bool) -> dict:
+        r = client.post(
+            "/api/v1/resources/interfaces", json={"physical_device_id": device_id, "name": name, "is_management": is_management}
+        )
+        assert r.status_code == 201, r.text
+        return r.json()
+
+    @pytest.mark.parametrize(
+        ("text", "expected"), [("true", ["mgmt"]), ("1", ["mgmt"]), ("false", ["data"]), ("0", ["data"]), ("TRUE", ["mgmt"])]
+    )
+    def test_boolean_filter_accepts_true_false_spellings(self, client, text, expected):
+        device = _device(client, "SN-TYPED-1")
+        self._interface(client, device["id"], "mgmt", is_management=True)
+        self._interface(client, device["id"], "data", is_management=False)
+        items = client.get(f"/api/v1/resources/interfaces?is_management={text}").json()["items"]
+        assert sorted(i["name"] for i in items) == expected
+
+    def test_boolean_filter_with_garbage_is_422_naming_the_field(self, client):
+        r = client.get("/api/v1/resources/interfaces?is_management=maybe")
+        assert r.status_code == 422
+        assert "is_management" in r.text
+
+    def test_integer_filter_matches_number_and_rejects_garbage(self, client):
+        _vlan(client, 100)
+        _vlan(client, 200)
+        ok = client.get("/api/v1/resources/vlans?vlan_id=100")
+        assert ok.status_code == 200
+        assert [v["vlan_id"] for v in ok.json()["items"]] == [100]
+        bad = client.get("/api/v1/resources/vlans?vlan_id=abc")
+        assert bad.status_code == 422
+        assert "vlan_id" in bad.text
+
+    def test_typed_filter_values_are_not_sent_to_postgresql_as_varchar(self):
+        from sqlalchemy import select
+        from sqlalchemy.dialects import postgresql
+
+        from app.models import DeviceInterface
+        from app.services.crud.generic import _apply_filters
+
+        stmt = _apply_filters(select(DeviceInterface), DeviceInterface, {"is_management": "true"})
+        sql = str(stmt.compile(dialect=postgresql.dialect()))
+        assert "VARCHAR" not in sql.upper()
+
+
 class TestDateRange:
     def _seed(self, db_session) -> None:
         for day, entity in ((14, "a"), (15, "b"), (16, "c")):

@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { router } from '../index'
-import { setStoredToken } from '../../api/client'
 import { stubPreferencesApi } from '../../stores/__tests__/preferencesApi'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -22,14 +21,12 @@ function stubSignedInAdmin() {
       return preferencesFetch(url, init)
     }),
   )
-  setStoredToken('token-1')
 }
 
 beforeEach(async () => {
   vi.unstubAllGlobals()
   setActivePinia(createPinia())
   localStorage.clear()
-  setStoredToken(null)
   await router.replace('/report-templates').catch(() => undefined)
   // Возврат на нейтральный маршрут идёт через гард с настоящим (не подменённым) fetch и мог бы инициализировать стор
   // аутентификации «выключенной аутентификацией» — тесту нужен чистый стор, иначе результат зависит от порядка тестов.

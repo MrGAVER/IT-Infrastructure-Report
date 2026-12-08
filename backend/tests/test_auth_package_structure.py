@@ -141,6 +141,7 @@ def test_package_modules_are_the_expected_set():
         "passwords",
         "proxy_headers",
         "security_headers",
+        "session_cookie",
         "sessions",
         "settings",
         "users",

@@ -14,7 +14,7 @@ from fastapi import Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from ...config import AUTH_SESSION_TTL_HOURS
+from ... import config
 from ...constants import MAX_SESSIONS_PER_USER
 from ...models import AuthSession, User
 from ..timeutil import iso_utc
@@ -44,7 +44,7 @@ def create_session(session: Session, user: User, *, request: Optional[Request] =
     row = AuthSession(
         token_hash=_hash_token(token),
         user_id=user.id,
-        expires_at=naive_utc_now() + timedelta(hours=AUTH_SESSION_TTL_HOURS),
+        expires_at=naive_utc_now() + timedelta(hours=config.settings.auth_session_ttl_hours),
         user_agent=(request.headers.get("user-agent", "")[:255] or None) if request else None,
         ip_address=(request.client.host if request and request.client else None),
     )

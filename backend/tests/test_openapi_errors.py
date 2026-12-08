@@ -14,10 +14,10 @@ import copy
 
 import pytest
 
-from app.config import MAX_REQUEST_BODY_BYTES
 from app.constants import ErrorCode
 from app.main import app
 from app.services.openapi_errors import TOO_LARGE_SCHEMA, VALIDATION_ERROR_SCHEMA, apply_error_formats
+from app import config as app_config
 
 API = "/api/v1/diagrams"
 REF_PREFIX = "#/components/schemas/"
@@ -81,7 +81,9 @@ def test_413_is_described_for_every_operation_with_a_request_body_and_only_for_t
 
 def test_a_real_413_answer_matches_the_schema(client):
     schema = app.openapi()["components"]["schemas"][TOO_LARGE_SCHEMA]
-    response = client.post(API, content=b"x" * (MAX_REQUEST_BODY_BYTES + 1), headers={"content-type": "application/json"})
+    response = client.post(
+        API, content=b"x" * (app_config.settings.max_request_body_bytes + 1), headers={"content-type": "application/json"}
+    )
     assert response.status_code == 413
     detail = response.json()["detail"]
     assert set(detail) == set(schema["properties"]["detail"]["properties"])
@@ -119,7 +121,7 @@ def test_applying_the_formats_twice_changes_nothing():
 
 def test_413_is_not_described_when_the_limit_is_switched_off():
     spec = {"paths": {"/x": {"post": {"requestBody": {}, "responses": {}}}}, "components": {"schemas": {}}}
-    apply_error_formats(spec, max_body_bytes=0)  # 0 — проверка размера выключена (config.MAX_REQUEST_BODY_BYTES)
+    apply_error_formats(spec, max_body_bytes=0)  # 0 — проверка размера выключена (config.settings.max_request_body_bytes)
     assert "413" not in spec["paths"]["/x"]["post"]["responses"]
     assert TOO_LARGE_SCHEMA not in spec["components"]["schemas"]
 

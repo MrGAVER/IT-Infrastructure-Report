@@ -41,18 +41,22 @@ describe('useAuthStore', () => {
     expect(auth.isAuthenticated).toBe(true)
   })
 
-  it('init(): при включённой аутентификации и отсутствии токена требует входа', async () => {
-    stubFetch({ '/auth/status': () => new Response(JSON.stringify({ enabled: true, session_ttl_hours: 12 })) })
+  it('init(): при включённой аутентификации и отсутствии сессии (cookie) требует входа: /auth/me отвечает 401', async () => {
+    const meCalls = vi.fn(() => new Response(JSON.stringify({ detail: 'Требуется аутентификация.' }), { status: 401 }))
+    stubFetch({
+      '/auth/status': () => new Response(JSON.stringify({ enabled: true, session_ttl_hours: 12 })),
+      '/auth/me': meCalls,
+    })
     const auth = useAuthStore()
 
     await auth.init()
 
+    expect(meCalls).toHaveBeenCalledTimes(1) // токена интерфейс не видит (он в HttpOnly-cookie), поэтому спрашивает сервер
     expect(auth.needsLogin).toBe(true)
     expect(auth.isAuthenticated).toBe(false)
   })
 
-  it('init(): включена + есть сохранённый токен -> подтягивает пользователя через /auth/me', async () => {
-    localStorage.setItem('itr:auth-token', 'stored-token')
+  it('init(): включена + действующая сессия (cookie) -> подтягивает пользователя через /auth/me', async () => {
     stubFetch({
       '/auth/status': () => new Response(JSON.stringify({ enabled: true, session_ttl_hours: 12 })),
       '/auth/me': () => new Response(JSON.stringify({ enabled: true, user: adminUser })),
@@ -63,6 +67,34 @@ describe('useAuthStore', () => {
 
     expect(auth.needsLogin).toBe(false)
     expect(auth.user?.username).toBe('admin')
+  })
+
+  it('init(): при выключенной аутентификации /auth/me не запрашивается', async () => {
+    const meCalls = vi.fn(() => new Response(JSON.stringify({ enabled: false, user: null })))
+    stubFetch({
+      '/auth/status': () => new Response(JSON.stringify({ enabled: false, session_ttl_hours: 12 })),
+      '/auth/me': meCalls,
+    })
+
+    await useAuthStore().init()
+
+    expect(meCalls).not.toHaveBeenCalled()
+  })
+
+  it('init(): токен, оставшийся в localStorage от прежней версии, удаляется и никуда не отправляется', async () => {
+    localStorage.setItem('itr:auth-token', 'legacy-token')
+    const sentHeaders: Headers[] = []
+    stubFetch({
+      '/auth/status': (_url, init) => {
+        sentHeaders.push(new Headers(init?.headers))
+        return new Response(JSON.stringify({ enabled: false, session_ttl_hours: 12 }))
+      },
+    })
+
+    await useAuthStore().init()
+
+    expect(localStorage.getItem('itr:auth-token')).toBeNull()
+    expect(sentHeaders.every((headers) => !headers.has('Authorization'))).toBe(true)
   })
 
   it('init() не выполняет запрос повторно при повторном вызове', async () => {
@@ -76,7 +108,7 @@ describe('useAuthStore', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('login(): при успехе сохраняет токен и пользователя', async () => {
+  it('login(): при успехе сохраняет пользователя, а токен нигде не хранит (сессия — в HttpOnly-cookie сервера)', async () => {
     stubFetch({
       '/auth/login': () => new Response(JSON.stringify({ token: 'tok-123', user: adminUser })),
     })
@@ -86,8 +118,9 @@ describe('useAuthStore', () => {
 
     expect(ok).toBe(true)
     expect(auth.user?.username).toBe('admin')
-    expect(localStorage.getItem('itr:auth-token')).toBe('tok-123')
     expect(auth.enabled).toBe(true)
+    const stored = [localStorage, sessionStorage].flatMap((storage) => Object.keys(storage).map((key) => storage.getItem(key)))
+    expect(stored).not.toContain('tok-123')
   })
 
   it('login(): при неверном пароле возвращает false и заполняет error, не трогая localStorage', async () => {
@@ -137,8 +170,7 @@ describe('useAuthStore', () => {
     expect(auth.errorRetryAfter).toBeNull()
   })
 
-  it('logout(): очищает пользователя и токен даже если запрос к серверу не удался', async () => {
-    localStorage.setItem('itr:auth-token', 'tok-123')
+  it('logout(): очищает пользователя даже если запрос к серверу не удался', async () => {
     stubFetch({ '/auth/logout': () => new Response(JSON.stringify({ detail: 'boom' }), { status: 500 }) })
     const auth = useAuthStore()
     auth.user = adminUser
@@ -146,24 +178,20 @@ describe('useAuthStore', () => {
     await auth.logout()
 
     expect(auth.user).toBeNull()
-    expect(localStorage.getItem('itr:auth-token')).toBeNull()
   })
 
   it('handleUnauthorized(): сбрасывает локальную сессию (реакция на событие 401 из api/client.ts)', () => {
-    localStorage.setItem('itr:auth-token', 'tok-123')
     const auth = useAuthStore()
     auth.user = adminUser
 
     auth.handleUnauthorized()
 
     expect(auth.user).toBeNull()
-    expect(localStorage.getItem('itr:auth-token')).toBeNull()
   })
 
   // Фикс auth п.1.1 (батч4): включение аутентификации должно немедленно потребовать вход,
   // а не только на следующей проваленной попытке запроса — см. комментарий в stores/auth.ts.
-  it('setEnabled(true): сбрасывает токен и пользователя сразу, needsLogin становится true синхронно с ответом', async () => {
-    localStorage.setItem('itr:auth-token', 'tok-123')
+  it('setEnabled(true): сбрасывает пользователя сразу, needsLogin становится true синхронно с ответом', async () => {
     stubFetch({ '/auth/settings': () => new Response(JSON.stringify({ enabled: true, session_ttl_hours: 12 })) })
     const auth = useAuthStore()
     auth.enabled = false
@@ -174,11 +202,9 @@ describe('useAuthStore', () => {
     expect(auth.enabled).toBe(true)
     expect(auth.user).toBeNull()
     expect(auth.needsLogin).toBe(true)
-    expect(localStorage.getItem('itr:auth-token')).toBeNull()
   })
 
   it('setEnabled(false): не трогает уже вошедшего пользователя (выключение — не выход)', async () => {
-    localStorage.setItem('itr:auth-token', 'tok-123')
     stubFetch({ '/auth/settings': () => new Response(JSON.stringify({ enabled: false, session_ttl_hours: 12 })) })
     const auth = useAuthStore()
     auth.enabled = true
@@ -188,7 +214,6 @@ describe('useAuthStore', () => {
 
     expect(auth.enabled).toBe(false)
     expect(auth.user).toEqual(adminUser)
-    expect(localStorage.getItem('itr:auth-token')).toBe('tok-123')
   })
 
   it('isAdmin отражает роль текущего пользователя', () => {

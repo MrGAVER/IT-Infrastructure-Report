@@ -17,7 +17,7 @@
 // (быстрое добавление из других форм) — там self-исключать нечего, записи ещё не существует.
 //
 // Единственный источник правды по полям — соответствующие SQLAlchemy-модели в
-// backend/app/models.py; при добавлении сюда новой записи стоит свериться с ними, а не
+// backend/app/models/; при добавлении сюда новой записи стоит свериться с ними, а не
 // придумывать поля по аналогии.
 export type QuickFieldType = 'text' | 'textarea' | 'number' | 'checkbox' | 'fk' | 'diagram-icon'
 
@@ -85,7 +85,7 @@ export const QUICK_ADD_FIELDS: Record<string, QuickField[]> = {
   'device-types': [
     { name: 'name', label: 'Наименование', type: 'text', required: true },
     // Интеграционный фикс (слияние feature/network-topology-diagram + fix/usability-batch4):
-    // DeviceType.category_id — обязательный NOT NULL FK (models.py, миграция 38e9b2624a53,
+    // DeviceType.category_id — обязательный NOT NULL FK (models/, миграция 38e9b2624a53,
     // нужен для автогенерации иконки узла на диаграмме топологии сети), но эта форма запрашивала
     // только name — POST без category_id падал сырым 409 "NOT NULL constraint failed" (см. новую
     // проверку в backend/app/services/crud/validators.py:validate_resource). nestedQuickAdd — по аналогии с
@@ -178,7 +178,7 @@ export const QUICK_ADD_FIELDS: Record<string, QuickField[]> = {
   ],
   'support-methods': [
     { name: 'name', label: 'Наименование', type: 'text', required: true },
-    // SupportMethod.support_organization_id (models.py) — способ либо привязан к конкретной
+    // SupportMethod.support_organization_id (models/) — способ либо привязан к конкретной
     // организации техподдержки (виден только у ИС с этой же организацией — см.
     // InformationSystemFormModal.vue:supportMethodOptions), либо остаётся без организации
     // (NULL) и считается универсальным. required: false — не ломает уже заведённые
@@ -188,7 +188,7 @@ export const QUICK_ADD_FIELDS: Record<string, QuickField[]> = {
   ],
   'crypto-protection-means': [
     { name: 'name', label: 'Наименование', type: 'text', required: true },
-    // CryptoProtectionMeans.physical_device_id (models.py) — конкретный экземпляр в реестре
+    // CryptoProtectionMeans.physical_device_id (models/) — конкретный экземпляр в реестре
     // оборудования, на котором это средство реально развёрнуто. nestedQuickAdd намеренно не
     // включён: у "устройств" нет записи в этой generic-схеме (PhysicalDevice заводится через
     // отдельную полноценную форму DeviceFormModal.vue с обязательными типом/серийным номером,
@@ -205,7 +205,7 @@ export const QUICK_ADD_FIELDS: Record<string, QuickField[]> = {
     // каталога на продукт (напр. "1С:Предприятие"), поэтому версия ПРОДУКТА в каталоге в принципе
     // не может отражать реальность, если этот продукт установлен на разных устройствах/ВМ в
     // разных версиях. Версия по месту установки — это отдельное поле на самой связи
-    // (DeployedSoftware.version, owner_type/owner_id — см. models.py), которое и редактируется в
+    // (DeployedSoftware.version, owner_type/owner_id — см. models/), которое и редактируется в
     // SoftwareAssetListEditor.vue построчно. Колонка SoftwareAsset.version в БД сохранена
     // (не удалялась миграцией) — просто эта форма больше её не показывает и не пишет.
     { name: 'description', label: 'Описание', type: 'textarea', required: false },
