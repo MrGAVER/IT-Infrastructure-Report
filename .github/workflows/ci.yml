@@ -234,7 +234,21 @@ jobs:
         # Бюджет «неожиданных» пропусков (backend/tests/skip_budget.py) — 0: PyInstaller здесь установлен, spec-тест обязан выполняться.
         env:
           INFRA_REGISTRY_MAX_UNEXPECTED_SKIPS: "0"
-        run: pytest backend/tests/test_launcher_backup.py backend/tests/test_review_p2_db_backup_cli.py backend/tests/test_review_p3_scheduled_backup.py backend/tests/test_review_b_backup_regressions.py backend/tests/test_instance_lock.py backend/tests/test_launcher_instance_lock.py backend/tests/test_review_c_lock_regressions.py backend/tests/test_pyinstaller_spec.py backend/tests/test_build_windows_bat.py -v -rs -p no:cacheprovider
+        shell: pwsh
+        run: |
+          $files = 'backend/tests/test_launcher_backup.py', 'backend/tests/test_review_p2_db_backup_cli.py', 'backend/tests/test_review_p3_scheduled_backup.py', 'backend/tests/test_review_b_backup_regressions.py', 'backend/tests/test_instance_lock.py', 'backend/tests/test_launcher_instance_lock.py', 'backend/tests/test_review_c_lock_regressions.py', 'backend/tests/test_pyinstaller_spec.py', 'backend/tests/test_build_windows_bat.py'
+          $log = Join-Path $env:RUNNER_TEMP 'pt.log'
+          python -m pytest @files -q -rfE --tb=short -p no:cacheprovider *> $log
+          $code = $LASTEXITCODE
+          $text = Get-Content $log -Encoding utf8
+          $sel = $text | Where-Object { $_ -match '^(E\s|FAILED|ERROR|_{3,} |[A-Za-z0-9_/\\.]+\.py:\d+)' } | Select-Object -First 70
+          $msg = ($sel -join "`n")
+          if ($msg.Length -gt 7000) { $msg = $msg.Substring(0, 7000) }
+          $msg = $msg.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+          Write-Host "::error title=pytest-debug::$msg"
+          $tail = (($text | Select-Object -Last 12) -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+          Write-Host "::error title=pytest-tail::$tail"
+          exit $code
 
       - name: Запуск launcher.py — миграции применяются, сервер отвечает на /api/v1/health
         # Как у пользователя без EXE: python launcher.py --no-browser на пустом каталоге данных. Собранный frontend не нужен: health его не использует.
