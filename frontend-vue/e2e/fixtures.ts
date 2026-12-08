@@ -1,4 +1,35 @@
-import type { Page } from '@playwright/test'
+import { expect, test as base, type Page } from '@playwright/test'
+
+/**
+ * `test` проекта: к обычному Playwright-`test` добавлен автоматический страж CSP. Любое нарушение Content-Security-Policy на любой
+ * странице любого теста (inline-стиль или скрипт, внешний ресурс) валит тест, даже если сам тест консоль не проверяет: e2e идёт против
+ * бэкенда с боевой политикой (start-backend.mjs), а `style-src 'self'` без `'unsafe-inline'` (код-ревью main 2026-12-02, п. 14)
+ * держится только на том, что интерфейс ставит стили через CSSOM, а не атрибутом или тегом <style>. Спеки импортируют `test` отсюда.
+ */
+export const test = base.extend<{ cspGuard: void }>({
+  cspGuard: [
+    async ({ context }, use) => {
+      const violations: string[] = []
+      await context.addInitScript(() => {
+        window.addEventListener('securitypolicyviolation', (event) => {
+          console.error(
+            `CSP-нарушение: ${event.effectiveDirective} — ${event.blockedURI || 'inline'} (${event.sourceFile}:${event.lineNumber}) ${event.sample}`,
+          )
+        })
+      })
+      const watch = (page: Page): void => {
+        page.on('console', (message) => {
+          if (message.type() === 'error' && message.text().startsWith('CSP-нарушение')) violations.push(message.text())
+        })
+      }
+      context.pages().forEach(watch)
+      context.on('page', watch)
+      await use()
+      expect(violations, 'нарушения Content-Security-Policy в браузере').toEqual([])
+    },
+    { auto: true },
+  ],
+})
 
 const ADMIN = {
   id: 'e2e-admin',

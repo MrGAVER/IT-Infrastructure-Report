@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openApp, signInAsAdmin } from './fixtures.ts'
+import { expect, type Page } from '@playwright/test'
+import { openApp, signInAsAdmin, test } from './fixtures.ts'
 
 // Экраны на ЗАПОЛНЕННЫХ данных (ревью merge/review-2158-executors, §5 «Общий тест», поток Исполнителя 2): чистая база показывает
 // только пустые состояния, поэтому дефекты вида «обрезанный плейсхолдер», «селект на 800px», «серийник посреди строки» на ней

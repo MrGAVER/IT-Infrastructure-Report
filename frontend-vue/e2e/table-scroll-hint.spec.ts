@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 
 // F-05 (код-ревью main): подсказка о горизонтальной прокрутке таблицы (затухание края + tabindex) была только у устройств,
 // подключений и ИС. Журнал аудита, шаблоны отчётов, «Другие справочники», виртуальные машины и контейнеры на телефоне

@@ -117,9 +117,11 @@ def _database_url(data_dir: Path, *, env: Environ | None = None) -> str:
     return f"sqlite:///{data_dir / 'infra_registry.db'}"
 
 
-# Content-Security-Policy для интерфейса и API по умолчанию (переопределяется INFRA_REGISTRY_CSP).
+# Content-Security-Policy для интерфейса и API по умолчанию (переопределяется INFRA_REGISTRY_CSP). `'unsafe-inline'` нет нигде, в том
+# числе в style-src: Vue и Vue Flow ставят стили через CSSOM (его CSP не блокирует), SVG-иконки очищаются от `style` и <style>
+# (frontend-vue/src/utils/sanitizeSvg.ts), а e2e в настоящем Chromium под этой политикой валит тест при любом нарушении.
 _DEFAULT_CSP_POLICY = (
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; font-src 'self' data:; "
     "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 )
 
