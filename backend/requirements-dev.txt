@@ -6,6 +6,6 @@ pytest-cov>=7.1.0,<8
 pytest-xdist>=3.8.0,<4
 httpx2>=2.18.0,<3
 ruff>=0.17.6,<1
-pip-audit>=2.7,<3
+pip-audit>=2.10.1,<3
 bandit>=1.9.4,<2
 pyyaml>=6.0.4,<7  # тесты разбирают docker-compose.yml, ci.yml и dependabot.yml (import yaml): объявлена явно, а не через транзитивную зависимость bandit
