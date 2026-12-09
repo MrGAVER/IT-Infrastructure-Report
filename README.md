@@ -941,7 +941,7 @@ FastAPI + Uvicorn
 архитектуры и статус по экранам — в [`frontend-vue/README.md`](frontend-vue/README.md). До
 2.60.0 существовал и второй, старый vanilla-фронтенд (`frontend/`, доступен на `/legacy`) —
 удалён вместе с раздачей `/legacy`/`/static`, см. запись 2.60.0 в
-[CHANGELOG.md](./CHANGELOG.md#2600--удалён-legacy-vanilla-фронтенд).
+[архив версий 2.50–2.99](./docs/changelog/2.50-2.99.md#2600--удалён-legacy-vanilla-фронтенд).
 
 `frontend-vue/dist` нужно собрать (`npm run build`) до первого запуска бэкенда — Docker и
 EXE-сборка делают это автоматически (см. `backend/Dockerfile`, `installer/build_windows.bat`),
@@ -1415,8 +1415,8 @@ GHSA-fc5q-39xc-vjpf, действовавшее с 2.160.0, снято: advisory
 
 ## История изменений
 
-Полная хронология версий вынесена в отдельный файл — см. [CHANGELOG.md](./CHANGELOG.md).
-Текущая версия: **2.162.0** (источник — `APP_VERSION` в `backend/app/config.py`; публичный `GET /api/v1/health` версию не отдаёт, она видна в `/openapi.json`, если включён `INFRA_REGISTRY_ENABLE_DOCS`).
+Полная хронология версий вынесена в отдельные файлы: текущие версии и блоки «Не выпущено» — [CHANGELOG.md](./CHANGELOG.md), более ранние — архивы по линиям версий в [docs/changelog/](./docs/changelog/) (записи в каждом файле идут от новых к старым).
+Текущая версия: **2.163.0** (источник — `APP_VERSION` в `backend/app/config.py`; публичный `GET /api/v1/health` версию не отдаёт, она видна в `/openapi.json`, если включён `INFRA_REGISTRY_ENABLE_DOCS`).
 
 ## Известные ограничения и заметки
 
