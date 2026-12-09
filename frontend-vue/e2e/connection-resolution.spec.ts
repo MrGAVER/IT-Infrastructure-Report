@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 import { cleanupSeeded, seedMismatchedConnection } from './seed.ts'
 
 // FE-08 (ревью ветки fix/code-review-main-f06-stage2-f05): панель «Расхождение конфигурации портов» показывается вместо кнопок «Отмена /

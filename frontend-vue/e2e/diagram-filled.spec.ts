@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect, type Page } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 import { cleanupSeeded, seedDiagram, seedParallelLinks } from './seed.ts'
 
 // Данные, созданные фикстурами, убираются после каждого теста — иначе они остаются в общей базе и меняют чужие проверки.

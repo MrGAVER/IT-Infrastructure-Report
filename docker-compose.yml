@@ -1,6 +1,9 @@
+# Образ PostgreSQL закреплён по digest индекса (одинаково в db, db-backup и db-backup-scheduled), как базовые образы backend/Dockerfile: тег
+# `16-alpine` мог бы смениться на другую сборку между проверкой и запуском. Digest и тег обновляет Dependabot (блок docker-compose в
+# .github/dependabot.yml), мажорную линию PostgreSQL — нет: 16 → 17 это миграция данных, а не замена образа.
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-infra_registry}
@@ -20,7 +23,7 @@ services:
   # Для SQLite копию при старте делает сам образ (docker-entrypoint.sh).
   db-backup:
     profiles: ["backup"]
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     depends_on:
       db:
         condition: service_healthy
@@ -52,7 +55,7 @@ services:
   # Работает с сервисом `db` из этого файла; для внешнего PostgreSQL (DATABASE_URL) используйте средства поставщика или pg_dump на хосте.
   db-backup-scheduled:
     profiles: ["backup-schedule"]
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     restart: unless-stopped
     depends_on:
       db:
@@ -104,8 +107,13 @@ services:
     # Поднимается сам после сбоя процесса и перезагрузки хоста (остановленный вручную `docker compose stop` не запускается).
     restart: unless-stopped
     # Процесс идёт не от root (Dockerfile: USER app), слушает порт 8000 и не использует setuid-программы: новые привилегии и
-    # capabilities ему не нужны. `read_only: true` не включён: перед этим нужно прогнать контейнер с миграциями и созданием отчётов
-    # (запись нужна в /app/data и /tmp) — docker в окружении разработки недоступен.
+    # capabilities ему не нужны. Корень контейнера только для чтения: писать приложению нужно лишь в /app/data (том appdata: отчёты,
+    # журнал аудита, копии SQLite, а при SQLite — и база; это же домашний каталог пользователя app) и во /tmp (временный каталог
+    # экспорта Visio; он в памяти и очищается при перезапуске). Работу при read_only проверяет job compose-postgres в CI: он создаёт
+    # отчёты и экспортирует диаграмму (backend/tests/tools/compose_read_only_smoke.py).
+    read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:

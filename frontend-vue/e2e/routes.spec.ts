@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { findEmptyIcons, observePage, openApp } from './fixtures.ts'
+import { expect } from '@playwright/test'
+import { findEmptyIcons, observePage, openApp, test } from './fixtures.ts'
 
 // Обход всех экранов без параметров (17 маршрутов; редакторы шаблонов и диаграмма по id требуют данных) на трёх размерах окна.
 // На каждом экране: страница не шире окна (нет горизонтальной прокрутки), нет ошибок в консоли и неудачных запросов, нет запросов

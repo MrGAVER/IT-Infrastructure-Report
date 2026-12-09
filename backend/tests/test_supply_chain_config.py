@@ -76,9 +76,10 @@ def dependabot() -> dict:
     return yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8"))
 
 
-def test_dependabot_covers_the_four_ecosystems(dependabot):
+def test_dependabot_covers_the_five_ecosystems(dependabot):
     assert dependabot["version"] == 2
-    assert {update["package-ecosystem"] for update in dependabot["updates"]} == {"pip", "npm", "docker", "github-actions"}
+    ecosystems = {update["package-ecosystem"] for update in dependabot["updates"]}
+    assert ecosystems == {"pip", "npm", "docker", "docker-compose", "github-actions"}
 
 
 def test_every_dependabot_entry_points_at_a_real_directory_with_its_manifest(dependabot):
@@ -86,6 +87,7 @@ def test_every_dependabot_entry_points_at_a_real_directory_with_its_manifest(dep
         "pip": "requirements.txt",
         "npm": "package.json",
         "docker": "Dockerfile",
+        "docker-compose": "docker-compose.yml",  # образы сервисов compose (PostgreSQL): каталог — корень репозитория
         "github-actions": "workflows/ci.yml",  # для github-actions каталог — корень репозитория, манифесты лежат в .github/
     }
     for update in dependabot["updates"]:
