@@ -130,6 +130,30 @@ class TestCompose:
         assert "no-new-privileges:true" in app["security_opt"]
         assert app["cap_drop"] == ["ALL"]
 
+    def test_application_root_filesystem_is_read_only_and_only_data_and_tmp_are_writable(self, compose):
+        """Код-ревью main 2026-12-02, п. 9: писать приложению нужно в /app/data (том) и /tmp (экспорт Visio); больше никуда."""
+        app = compose["services"]["app"]
+        assert app["read_only"] is True
+        assert app["tmpfs"] == ["/tmp"]  # noqa: S108 — путь внутри контейнера, не каталог хоста
+        assert "appdata:/app/data" in app["volumes"]
+        assert [v for v in app["volumes"] if not v.startswith("appdata:")] == [], "любой другой том — ещё одно место для записи"
+
+    def test_every_postgres_service_uses_the_same_image_pinned_by_digest(self, compose):
+        """Образ БД закреплён по digest так же, как базовые образы backend/Dockerfile; три сервиса не расходятся."""
+        images = {
+            name: service["image"] for name, service in compose["services"].items() if service.get("image", "").startswith("postgres:")
+        }
+        assert set(images) == {"db", "db-backup", "db-backup-scheduled"}
+        assert len(set(images.values())) == 1, images
+        assert re.fullmatch(r"postgres:16-alpine@sha256:[0-9a-f]{64}", next(iter(images.values()))), images
+
+    def test_dependabot_updates_the_compose_images_but_not_the_postgres_major_line(self):
+        """Без этого блока образ БД не обновлялся бы; мажорную линию PostgreSQL он не предлагает (нужна миграция данных)."""
+        config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+        (block,) = [item for item in config["updates"] if item["package-ecosystem"] == "docker-compose"]
+        assert block["directory"] == "/"
+        assert {"dependency-name": "postgres", "update-types": ["version-update:semver-major"]} in block["ignore"]
+
     def test_database_volume_is_kept(self, compose):
         assert "pgdata:/var/lib/postgresql/data" in compose["services"]["db"]["volumes"]
 
