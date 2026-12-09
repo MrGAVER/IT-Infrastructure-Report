@@ -14,7 +14,7 @@ import { useAuthStore } from '../stores/auth'
 const auth = useAuthStore() // «Восстановить версию» меняет шаблон — только для роли с правом записи
 const props = defineProps<{ template: ReportTemplate }>()
 const emit = defineEmits<{ close: []; restored: [template: ReportTemplate] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const versions = ref<ReportTemplateVersion[]>([])

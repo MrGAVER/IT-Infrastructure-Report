@@ -63,7 +63,7 @@ export const useDevicesStore = defineStore('devices', {
       if (state.structuralUnitIds.length) {
         // Устройство относится к единице через своё здание (building.structural_unit_id).
         // Выбор родительской единицы включает все дочерние — тот же принцип
-        // parent→child expansion, что в backend/app/reporting/ (см. память проекта).
+        // parent→child expansion, что в backend/app/reporting/.
         const wanted = new Set<string>()
         for (const id of state.structuralUnitIds) {
           for (const x of catalogs.unitAndDescendantIds(id)) wanted.add(x)
@@ -123,7 +123,7 @@ export const useDevicesStore = defineStore('devices', {
         fetch: () => api.get<DevicesResponse>('/devices'),
         apply: (res) => {
           // backend сортирует по строке («dev-12» раньше «dev-6»), поэтому порядок один раз приводится к естественному при записи —
-          // не на каждое изменение фильтра. Устройства без системного имени, как и на сервере, идут первыми (UI-13).
+          // не на каждое изменение фильтра. Устройства без системного имени, как и на сервере, идут первыми.
           this.all = sortNaturally(res.items, (d) => d.system_name, { emptyFirst: true })
           this.total = res.total
           this.loaded = true
@@ -185,7 +185,7 @@ export const useDevicesStore = defineStore('devices', {
     resetPageOnFilterChange() {
       this.page = 1
     },
-    /** Снимает поиск и все фильтры (кнопка «Сбросить фильтры» в пустой таблице, F-04). */
+    /** Снимает поиск и все фильтры (кнопка «Сбросить фильтры» в пустой таблице). */
     resetFilters() {
       this.search = ''
       this.buildingId = ''

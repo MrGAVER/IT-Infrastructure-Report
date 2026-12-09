@@ -1,4 +1,4 @@
-// R2-01 (ревью merge/review-f06-stage2-f05-executors): listAllResource больше не обрезает выборку молча — при `truncated === true`
+// ListAllResource больше не обрезает выборку молча — при `truncated === true`
 // экран, которому нужна полнота, обязан сказать об этом пользователю. Единая формулировка живёт здесь, чтобы не расходиться по экранам.
 import type { AllPagesResponse } from '../api/client'
 import { useToast } from './useToast'

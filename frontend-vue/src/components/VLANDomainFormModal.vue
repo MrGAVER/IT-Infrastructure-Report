@@ -23,7 +23,7 @@ const { readOnly } = useReadOnlyForm()
 
 const props = defineProps<{ domain: VLANDomain | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const devicesStore = useDevicesStore()
@@ -38,7 +38,7 @@ const form = reactive(emptyForm())
 
 const members = ref<VLANDomainDeviceLink[]>([])
 const loadingMembers = ref(false)
-// B-02: состав домена загружен не целиком (потолок listAllResource). Участники добавляются и убираются отдельными запросами, поэтому
+// Состав домена загружен не целиком (потолок listAllResource). Участники добавляются и убираются отдельными запросами, поэтому
 // сохранение формы ничего не стирает, но список «можно добавить» строится от состава: по неполному нельзя исключить повторное добавление.
 const membersIncomplete = ref<{ loaded: number; total: number } | null>(null)
 const addMemberDeviceId = ref('')

@@ -26,7 +26,7 @@ const bezier = computed(() =>
   }),
 )
 
-// F-07: ортогональный маршрут в обход узлов считает DiagramView сразу для всех рёбер (utils/diagramEdgeRouting.ts). Он годен, только
+// Ортогональный маршрут в обход узлов считает DiagramView сразу для всех рёбер (utils/diagramEdgeRouting.ts). Он годен, только
 // пока его концы лежат на текущих хэндлах: пока узел тащат мышью или маршруты ещё не пересчитаны, ребро рисуется прежней кривой.
 const routesMap = inject(EDGE_ROUTES_KEY, undefined)
 const route = computed(() => {
@@ -39,7 +39,7 @@ const mid = computed(() => (route.value ? routeLabelAnchor(route.value) : { x: b
 const midX = computed(() => mid.value.x)
 const midY = computed(() => mid.value.y)
 
-// UI-22: какие подписи у ребра (группировка параллельных связей в «×N») и на каком расстоянии от узла их класть (угол линии и слот
+// Какие подписи у ребра (группировка параллельных связей в «×N») и на каком расстоянии от узла их класть (угол линии и слот
 // среди соседних портов) решают чистые функции diagramEdgeLabels.ts; раскладку всей диаграммы даёт DiagramView через provide.
 const layoutMap = inject(EDGE_LABEL_LAYOUT_KEY, undefined)
 const layout = computed(() => layoutMap?.value.get(props.id))

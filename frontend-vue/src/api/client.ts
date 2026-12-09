@@ -58,7 +58,7 @@ export const UNAUTHORIZED_EVENT = 'itr:unauthorized'
 
 /** Пути, на которых ответ 401 означает «неверные данные в форме», а не «сессия недействительна»:
  * вход (`/auth/login`) и смена собственного пароля (`/auth/me/password`). Сервер отвечает на неверный ТЕКУЩИЙ пароль кодом
- * 422 WRONG_CURRENT_PASSWORD (backend/app/services/auth/users.py:change_own_password, A-22), а не 401 — запись оставлена на случай старого
+ * 422 WRONG_CURRENT_PASSWORD (backend/app/services/auth/users.py:change_own_password), а не 401 — запись оставлена на случай старого
  * сервера. Для этих путей UNAUTHORIZED_EVENT не отправляется, иначе опечатка в форме завершила бы сессию. */
 const SESSION_NEUTRAL_401_PATHS: ReadonlySet<string> = new Set(['/auth/login', '/auth/me/password'])
 
@@ -142,7 +142,7 @@ export function parseRetryAfter(value: string | null | undefined, now: number = 
   }
   // HTTP-дата всегда содержит названия дня и месяца; без этой проверки Date.parse принял бы за дату и «-5», и «1.5».
   if (!/[A-Za-z]/.test(text)) return null
-  // HTTP-дата (RFC 9110) всегда с поясом (GMT), поэтому Date.parse здесь однозначен — правило B-03 про naive-даты сервера не при чём.
+  // HTTP-дата (RFC 9110) всегда с поясом (GMT), поэтому Date.parse здесь однозначен — правило про naive-даты сервера не при чём.
   // eslint-disable-next-line no-restricted-syntax
   const at = Date.parse(text)
   if (Number.isNaN(at)) return null
@@ -241,7 +241,7 @@ export async function request<T>(path: string, init: RequestInit = {}, options: 
     try {
       return JSON.parse(text) as T
     } catch {
-      // B-01: не-JSON при успешном статусе — это ошибка ответа, а не «голый» SyntaxError, который не распознают проверки
+      // Не-JSON при успешном статусе — это ошибка ответа, а не «голый» SyntaxError, который не распознают проверки
       // `instanceof ApiError` / `code`. Разметка остаётся только в body (для диагностики), пользователю — понятная фраза.
       throw new ApiError(res.status, INVALID_RESPONSE_MESSAGE, ClientErrorCode.INVALID_RESPONSE, null, text.slice(0, MAX_ERROR_BODY_LENGTH))
     }
@@ -365,7 +365,7 @@ export async function listAllResource<T>(
       items.push(...next.items)
     }
   }
-  // B-03: повтор на стыке страниц (запись добавили/удалили во время загрузки) убирается ДО подсчёта признака: потеря соседней строки
+  // Повтор на стыке страниц (запись добавили/удалили во время загрузки) убирается ДО подсчёта признака: потеря соседней строки
   // тогда видна как `items.length < total`, и экран, которому нужна полнота, не примет такой набор за целый.
   const unique = dedupeById(items)
   return { items: unique, total: first.total, offset: 0, limit: unique.length, truncated: unique.length < first.total }

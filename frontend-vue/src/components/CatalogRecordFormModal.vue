@@ -32,7 +32,7 @@ const props = defineProps<{
   item: Record<string, unknown> | null
 }>()
 const emit = defineEmits<{ close: []; saved: [record: CatalogItem]; deleted: [id: string] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const catalogs = useCatalogsStore()

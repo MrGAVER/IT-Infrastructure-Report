@@ -75,7 +75,7 @@ export const useContainersStore = defineStore('containers', {
     resetPageOnFilterChange() {
       this.page = 1
     },
-    /** Снимает поиск (кнопка «Сбросить фильтры» в пустой таблице, F-04). */
+    /** Снимает поиск (кнопка «Сбросить фильтры» в пустой таблице). */
     resetFilters() {
       this.search = ''
       this.page = 1

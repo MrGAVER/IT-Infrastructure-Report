@@ -43,7 +43,7 @@ function modelLabel(d: Device): string {
       <span class="devname" :title="device.system_name || undefined">{{ device.system_name || '—' }}</span>
       <span v-if="device.description" class="devmodel" :title="device.description">{{ device.description }}</span>
     </td>
-    <!-- Серийный номер не переносится посреди значения («SN-00011-/XXXX»): одна строка, у очень длинного — многоточие и title (UI-14). -->
+    <!-- Серийный номер не переносится посреди значения («SN-00011-/XXXX»): одна строка, у очень длинного — многоточие и title. -->
     <td class="mono serial-cell">
       <span class="clip" :title="device.serial_number">{{ device.serial_number }}</span>
     </td>
@@ -99,7 +99,7 @@ tr:hover td {
   /* Длинное имя без пробелов («sw-core-…-rack-12-unit-40») не раздувает колонку: переносится по любому символу. */
   overflow-wrap: anywhere;
 }
-/* Описание в две строки: десятки слов в описании делали строку таблицы выше экрана телефона (UI-06). Полный текст — в title. */
+/* Описание в две строки: десятки слов в описании делали строку таблицы выше экрана телефона. Полный текст — в title. */
 .devmodel {
   display: -webkit-box;
   -webkit-line-clamp: 2;

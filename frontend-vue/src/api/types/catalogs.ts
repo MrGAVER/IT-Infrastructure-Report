@@ -7,7 +7,7 @@ export interface CatalogItem {
   [key: string]: unknown
 }
 
-/** StructuralUnit и Department используют самоссылающуюся иерархию parent_id (см. память проекта). */
+/** StructuralUnit и Department используют самоссылающуюся иерархию parent_id. */
 export interface StructuralUnit extends CatalogItem {
   parent_id: string | null
   description?: string | null

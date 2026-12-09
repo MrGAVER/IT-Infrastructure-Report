@@ -18,7 +18,7 @@ const { readOnly } = useReadOnlyForm()
 
 const props = defineProps<{ template: ReportTemplate | null }>()
 const emit = defineEmits<{ close: []; saved: [template: ReportTemplate] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const saving = ref(false)

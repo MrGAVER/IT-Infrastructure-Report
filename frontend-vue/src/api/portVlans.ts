@@ -14,8 +14,8 @@ import type { Device, DeviceInterface, DeviceTypeVLAN, DeviceVLAN, InterfaceVlan
 
 /** VLAN id'ы (vlans.id), разрешённые для типа устройства через /resources/device-type-vlans.
  * Пустой deviceTypeId (устройство ещё создаётся, тип не выбран) -> пустой набор.
- * B-02: усечённая загрузка — ошибка (`IncompleteDataError`), а не неполный набор: по нему строится список допустимых VLAN порта, и
- * недостающие VLAN тихо выпали бы из выбора (а при сверке соседнего порта — из «допустимых» устройству). ИБ-05: ошибкой усечение
+ * Усечённая загрузка — ошибка (`IncompleteDataError`), а не неполный набор: по нему строится список допустимых VLAN порта, и
+ * недостающие VLAN тихо выпали бы из выбора (а при сверке соседнего порта — из «допустимых» устройству). Ошибкой усечение
  * становится только после одного повторного чтения (`loadAllComplete`). */
 export async function loadDeviceTypeVlanIds(deviceTypeId: string): Promise<Set<string>> {
   if (!deviceTypeId) return new Set()
@@ -30,7 +30,7 @@ export async function loadDeviceTypeVlanIds(deviceTypeId: string): Promise<Set<s
  * устройства, где "VLAN устройства" ещё редактируется как черновик, вместо этого источника
  * нужно брать текущий черновик (deviceVlans.value), а не перезапрашивать БД — см.
  * DeviceFormModal.vue:portVlanOptions.
- * B-02: усечённая загрузка — ошибка (`IncompleteDataError`), см. loadDeviceTypeVlanIds. */
+ * Усечённая загрузка — ошибка (`IncompleteDataError`), см. loadDeviceTypeVlanIds. */
 export async function loadAssignedDeviceVlanIds(deviceId: string): Promise<Set<string>> {
   const res = await loadAllComplete(() => listAllResource<DeviceVLAN>('device-vlans', { physical_device_id: deviceId }), 'VLAN устройства')
   return new Set(res.items.map((x) => x.vlan_id))

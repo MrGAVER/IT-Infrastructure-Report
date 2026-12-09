@@ -17,7 +17,7 @@ import DeviceFormModal from '../components/DeviceFormModal.vue'
 import DeviceTableRow from '../components/DeviceTableRow.vue'
 import DeviceStackFormModal from '../components/DeviceStackFormModal.vue'
 import { deviceCountLabel } from '../utils/plural'
-// Общая панель фильтров (поиск, селекты, кнопки действий) — UI-10/UI-11.
+// Общая панель фильтров (поиск, селекты, кнопки действий).
 import '../styles/list-toolbar.css'
 
 const devices = useDevicesStore()
@@ -67,7 +67,7 @@ function toggleStack(id: string) {
 
 const siemCount = () => devices.all.filter((d) => d.siem_enabled).length
 
-// «Показано 1–6 из 25» при карточке «Всего устройств 26» сбивало с толку (UI-09): пагинация считает строками, а стек из нескольких
+// «Показано 1–6 из 25» при карточке «Всего устройств 26» сбивало с толку: пагинация считает строками, а стек из нескольких
 // устройств — одна строка (см. stores/devices.ts: groupedFiltered). Когда числа расходятся, подпись называет обе величины.
 const footTotalLabel = computed(() => {
   const rows = devices.groupedFiltered.length

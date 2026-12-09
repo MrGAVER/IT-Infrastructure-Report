@@ -9,13 +9,16 @@ const here = dirname(fileURLToPath(import.meta.url))
 /** Каталог src. */
 export const srcDir = resolve(here, '..')
 
-/** Файлы исходников frontend (ts, vue), кроме зависимостей; с includeTests = false — ещё и без тестов (каталоги __tests__, *.spec.ts). */
-export function* sourceFiles(dir: string = srcDir, includeTests = true): Generator<string> {
+/**
+ * Файлы исходников frontend (по умолчанию ts и vue), кроме зависимостей; с includeTests = false — ещё и без тестов (каталоги
+ * __tests__, *.spec.ts). Другие расширения (например, css для охранного теста комментариев) задаёт `extensions`.
+ */
+export function* sourceFiles(dir: string = srcDir, includeTests = true, extensions: RegExp = /\.(ts|vue)$/): Generator<string> {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) {
-      if (name !== 'node_modules' && (includeTests || name !== '__tests__')) yield* sourceFiles(path, includeTests)
-    } else if (/\.(ts|vue)$/.test(name) && (includeTests || !/\.spec\.ts$/.test(name))) {
+      if (name !== 'node_modules' && (includeTests || name !== '__tests__')) yield* sourceFiles(path, includeTests, extensions)
+    } else if (extensions.test(name) && (includeTests || !/\.spec\.ts$/.test(name))) {
       yield path
     }
   }

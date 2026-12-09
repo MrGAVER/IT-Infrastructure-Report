@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import ThemeSwitcher from '../components/ThemeSwitcher.vue'
 import { useAuthStore } from '../stores/auth'
 
-// sidebarOpen — состояние мобильного меню: гамбургер сообщает его через aria-expanded (UI-19).
+// sidebarOpen — состояние мобильного меню: гамбургер сообщает его через aria-expanded.
 defineProps<{ title: string; crumb: string; sidebarOpen?: boolean }>()
 defineEmits<{ 'toggle-sidebar': [] }>()
 
@@ -31,11 +31,11 @@ function onDocumentClick(event: MouseEvent) {
   if (menuOpen.value && rootEl.value && !rootEl.value.contains(event.target as Node)) menuOpen.value = false
 }
 
-// UI-10 (ревью merge/review-2158-executors): Esc закрывает меню и возвращает фокус на кнопку-чип, откуда его открыли, —
+// Esc закрывает меню и возвращает фокус на кнопку-чип, откуда его открыли, —
 // иначе клавиатурный пользователь терял место в порядке обхода.
 function onDocumentKeydown(event: KeyboardEvent) {
   if (!menuOpen.value || event.key !== 'Escape' || event.defaultPrevented) return
-  event.preventDefault() // забираем Esc себе (UI-04): окно под меню не должно закрыться тем же нажатием
+  event.preventDefault() // забираем Esc себе: окно под меню не должно закрыться тем же нажатием
   menuOpen.value = false
   triggerEl.value?.focus()
 }
@@ -81,7 +81,7 @@ async function logout() {
       <ThemeSwitcher compact />
       <div v-if="auth.enabled && auth.user" ref="rootEl" class="user-chip">
         <button ref="triggerEl" type="button" class="user-chip-trigger" :aria-expanded="menuOpen" aria-haspopup="menu" @click="toggleMenu">
-          <!-- UI-19: внутри <button> допустимо только фразовое содержимое — <span>, не <div> (display задаётся стилями). -->
+          <!-- Внутри <button> допустимо только фразовое содержимое — <span>, не <div> (display задаётся стилями). -->
           <span class="avatar">{{ auth.user.username.charAt(0).toUpperCase() }}</span>
           <span class="who">
             <b>{{ auth.user.username }}</b>
@@ -108,7 +108,7 @@ async function logout() {
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  /* UI-5: топбар остаётся вверху окна, пока прокручивается длинная страница (и гамбургер доступен на телефоне).
+  /* Топбар остаётся вверху окна, пока прокручивается длинная страница (и гамбургер доступен на телефоне).
      Слой --z-raised ниже подложки мобильного меню, самого меню и модальных окон (шкала — в styles/theme.css). */
   position: sticky;
   top: 0;
@@ -161,7 +161,7 @@ async function logout() {
   cursor: pointer;
   color: var(--ink);
 }
-/* UI-7: --surface-1 — алиас на --surface (theme.css), то есть ровно фон топбара и меню: hover был невидим. */
+/* --surface-1 — алиас на --surface (theme.css), то есть ровно фон топбара и меню: hover был невидим. */
 .user-chip-trigger:hover {
   background: var(--surface-2);
 }
@@ -233,7 +233,7 @@ async function logout() {
 }
 
 @media (max-width: 760px) {
-  /* UI-05: на 390 px шапка с заголовком «Инвентаризация физических устройств» занимала ≈ 125 из 844 px. Хлебные крошки на
+  /* На 390 px шапка с заголовком «Инвентаризация физических устройств» занимала ≈ 125 из 844 px. Хлебные крошки на
      телефоне не нужны (раздел виден в меню), заголовок — не больше двух строк, отступы короче. */
   .topbar {
     gap: 10px;

@@ -7,7 +7,7 @@ import BaseModal from './BaseModal.vue'
 
 defineProps<{ vlanLabel: string; stackName: string; memberCount: number; busy: boolean; error: string | null }>()
 const emit = defineEmits<{ confirm: [removeFromDevices: boolean]; cancel: [] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 const removeFromDevices = ref(false)
 </script>

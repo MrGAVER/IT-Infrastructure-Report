@@ -36,7 +36,7 @@ const emit = defineEmits<{
   // уже существующего вложенного события дальше вверх по цепочке компонентов.
   'nested-created': [fieldName: string, fkResource: string, record: CatalogItem]
 }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const catalogs = useCatalogsStore()

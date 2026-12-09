@@ -30,7 +30,7 @@ const { readOnly } = useReadOnlyForm()
 
 const props = defineProps<{ stack: DeviceStack | null }>()
 const emit = defineEmits<{ close: []; saved: [stack: DeviceStack] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const devicesStore = useDevicesStore()
@@ -409,7 +409,7 @@ async function submit() {
   margin: 0;
 }
 /* Элемент сетки формы (1fr = minmax(auto, 1fr)) по умолчанию не уже своего содержимого: широкая таблица раздвигала окно за край экрана
-   вместо того, чтобы листаться внутри ScrollableTableWrap (F-10). min-width: 0 даёт ему сжиматься. */
+   вместо того, чтобы листаться внутри ScrollableTableWrap. min-width: 0 даёт ему сжиматься. */
 .nested-editor {
   min-width: 0;
   border: 1px solid var(--border);

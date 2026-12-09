@@ -12,7 +12,7 @@ const { readOnly } = useReadOnlyForm()
 
 const props = defineProps<{ unit: StructuralUnit | null; defaultParentId: string | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const catalogs = useCatalogsStore()

@@ -81,7 +81,7 @@ function onCreated(id: string) {
 <template>
   <div class="diagrams-view">
     <div class="filter-bar">
-      <!-- UI-17: тот же заголовок уже в шапке («Диаграмма топологии сети»); h1 оставлен для скринридера, видимого дубля нет. -->
+      <!-- Тот же заголовок уже в шапке («Диаграмма топологии сети»); h1 оставлен для скринридера, видимого дубля нет. -->
       <h1 class="sr-only">Диаграммы топологии сети</h1>
       <div class="spacer"></div>
       <button class="btn btn-secondary" :disabled="loading" @click="reload">

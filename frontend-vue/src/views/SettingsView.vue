@@ -11,7 +11,7 @@ import { useOrganizationStore, DEFAULT_ORGANIZATION_NAME } from '../stores/organ
 import { useFormPreferencesStore } from '../stores/formPreferences'
 import { usePreferencesStore } from '../stores/preferences'
 import { DEFAULT_COLLAPSE_ROWS, MAX_COLLAPSE_ROWS, MIN_COLLAPSE_ROWS, isValidCollapseLimit } from '../utils/collapseLimit'
-// Общий вид панелей (заголовки, подписи, поля) — один файл на SettingsView, AuthSettingsPanel и AccountPanel (UI-03).
+// Общий вид панелей (заголовки, подписи, поля) — один файл на SettingsView, AuthSettingsPanel и AccountPanel.
 import '../styles/settings-section.css'
 
 const theme = useThemeStore()
