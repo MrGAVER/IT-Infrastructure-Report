@@ -1,5 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 import { cleanupSeeded, seedVirtualMachine } from './seed.ts'
 
 // Оптимистичная блокировка: две вкладки открыли одну запись, одна успела сохранить правку. Вторая раньше молча затирала чужое

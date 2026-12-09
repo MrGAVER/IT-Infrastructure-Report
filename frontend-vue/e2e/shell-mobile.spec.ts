@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 import { seedDiagram } from './seed.ts'
 
 // Каркас на телефоне и высота экрана диаграммы (ревью 2.158.0, поток «исполнитель 1»): UI-05.

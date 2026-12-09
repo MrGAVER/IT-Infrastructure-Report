@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { findEmptyIcons, observePage, openApp, signInAsAdmin } from './fixtures.ts'
+import { expect } from '@playwright/test'
+import { findEmptyIcons, observePage, openApp, signInAsAdmin, test } from './fixtures.ts'
 
 // Каркас приложения: сайдбар, топбар, иконки, шрифты, глобальные стили. Каждая проверка названа номером находки из отчёта
 // «Ревью ветки merge/review-2158-executors — веб-интерфейс» (поток A) и падает, если дефект вернётся.

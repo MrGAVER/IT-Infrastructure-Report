@@ -3,8 +3,8 @@
 Н-2: данные реестра на общем компьютере могли остаться в кэше браузера — у ответов /api/ не было Cache-Control. Публичный /health
 (путь без входа, нужен Docker и CI) отдавал "version": по ней подбирают известные уязвимости.
 Н-3: токен сессии лежит в localStorage, и любая XSS его прочитает; единственная защита второго рубежа — CSP без
-'unsafe-inline' и 'unsafe-eval' для скриптов. Тест фиксирует это, чтобы послабление не появилось незаметно
-(style-src 'unsafe-inline' — известный компромисс).
+'unsafe-inline' и 'unsafe-eval' для скриптов. Тест фиксирует это, чтобы послабление не появилось незаметно.
+Код-ревью main 2026-12-02, п. 14: `'unsafe-inline'` убран и из style-src — его нет ни в одной директиве.
 
 Запуск: pytest backend/tests/test_review_p1_api_cache_and_csp_hardening.py -v
 """
@@ -106,12 +106,14 @@ def test_csp_forbids_inline_and_eval_scripts():
     assert "*" not in script_sources and "data:" not in script_sources and "http:" not in script_sources
 
 
-def test_unsafe_inline_is_allowed_only_for_styles():
-    """Известный компромисс: Vue и DOMPurify ставят style-атрибуты. Больше нигде 'unsafe-inline' не появляется, 'unsafe-eval' — нигде."""
+def test_unsafe_inline_and_unsafe_eval_are_not_allowed_in_any_directive():
+    """П. 14 ревью: и стили, и скрипты — без `'unsafe-inline'`. Интерфейс ставит стили через CSSOM (Vue, Vue Flow), SVG-иконки очищаются
+    от `style`; нарушения CSP ловит e2e в настоящем Chromium (frontend-vue/e2e/fixtures.ts, страж `cspGuard`). Если стили понадобятся
+    снова, послабление делают явно, через INFRA_REGISTRY_CSP, а не возвращают в умолчания."""
     for name, sources in _directives(app_config.settings.csp_policy).items():
         assert "'unsafe-eval'" not in sources, name
-        if name != "style-src":
-            assert "'unsafe-inline'" not in sources, name
+        assert "'unsafe-inline'" not in sources, name
+    assert _directives(app_config.settings.csp_policy)["style-src"] == ["'self'"]
 
 
 def test_csp_keeps_the_other_basics():

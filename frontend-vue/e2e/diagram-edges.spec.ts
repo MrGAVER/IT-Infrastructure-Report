@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect, type Page } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 import { cleanupSeeded, seedTopology } from './seed.ts'
 
 // F-07 (код-ревью main): рёбра диаграммы не должны проходить сквозь чужие узлы и ложиться друг на друга. Раньше ребро было кривой Безье между

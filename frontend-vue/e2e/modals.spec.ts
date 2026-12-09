@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 
 // Модальные окна (ревью 2.158.0, UI-04): закрытие по Esc, доступное имя диалога, кнопки действий длинной формы всегда на экране.
 // Проверяется форма устройства: самая длинная в приложении (1373 px при окне 900 и 2010 px при 667) и с вложенными окнами «+».

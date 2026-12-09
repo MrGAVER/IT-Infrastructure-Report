@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import axe from 'axe-core'
-import { expect, test } from '@playwright/test'
-import { openApp } from './fixtures.ts'
+import { expect } from '@playwright/test'
+import { openApp, test } from './fixtures.ts'
 
 // UI-07 (ревью merge/review-2158-executors, §5 «Общий тест»): контраст текста проверяется в настоящем браузере движком axe-core
 // для всех трёх акцентных схем. Юнит-тест styles/__tests__/theme.spec.ts считает пары токенов, а axe — реальные пары «цвет текста /
