@@ -114,7 +114,7 @@ export const useCatalogsStore = defineStore('catalogs', {
     // он не подходит под общий Record<CatalogKey, CatalogItem[]> (см. комментарий
     // к типу в api/types). Используется в OpenPortListEditor.vue.
     protocolPortCatalog: [] as ProtocolPortCatalogEntry[],
-    // B-02: справочники, загруженные не целиком (потолок listAllResource, 50 000 записей): ключ → сколько получено и сколько на сервере.
+    // Справочники, загруженные не целиком (потолок listAllResource, 50 000 записей): ключ → сколько получено и сколько на сервере.
     // Справочники не блокируют сохранение (формы не пишут их целиком), но экран, показывающий справочник полностью, обязан сказать, что
     // видна только часть: постоянно (DataLoadNotice), а не только исчезающим через 10 с предупреждением.
     incompleteCatalogs: {} as Record<string, { loaded: number; total: number }>,

@@ -6,7 +6,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ApiError, ErrorCode } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { formatServerDateTime } from '../utils/dateTime'
-// Общий вид панелей «Настроек»: без него заголовок и подписи панели брали браузерные стили (UI-03).
+// Общий вид панелей «Настроек»: без него заголовок и подписи панели брали браузерные стили.
 import '../styles/settings-section.css'
 
 const auth = useAuthStore()

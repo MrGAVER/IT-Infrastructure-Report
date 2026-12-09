@@ -36,7 +36,7 @@ const { readOnly } = useReadOnlyForm()
 
 const props = defineProps<{ vm: VirtualMachine | null; copyFrom?: VirtualMachine | null }>()
 const emit = defineEmits<{ close: []; saved: [vm: VirtualMachine] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 
 const catalogs = useCatalogsStore()

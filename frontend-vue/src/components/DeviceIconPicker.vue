@@ -29,9 +29,9 @@ const uploading = ref(false)
 
 const icons = computed(() => catalogs.items['diagram-icons'] ?? [])
 const selectedIcon = computed(() => icons.value.find((i) => i.id === props.modelValue))
-// Код-ревью п.3.1: предпросмотр — тот же пользовательский svg_markup, что и на канвасе
+// Предпросмотр — тот же пользовательский svg_markup, что и на канвасе
 // диаграммы (см. DiagramDeviceNode.vue), санитизация нужна здесь по той же причине.
-// R2-03: предпросмотр может оказаться на одной странице с диаграммой или другим предпросмотром — id внутри иконки получают свой префикс.
+// Предпросмотр может оказаться на одной странице с диаграммой или другим предпросмотром — id внутри иконки получают свой префикс.
 const previewUid = useId()
 const sanitizedSelectedIconSvg = computed(() =>
   sanitizeSvgIsolated((selectedIcon.value as (CatalogItem & { svg_markup: string }) | undefined)?.svg_markup, `ic${previewUid}`),

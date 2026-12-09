@@ -80,9 +80,9 @@ const primaryIp = computed(() => {
 })
 const identityLabel = computed(() => [props.data.serial_number, primaryIp.value].filter(Boolean).join(' · '))
 
-// Код-ревью п.3.1: DiagramIcon.svg_markup — пользовательский ввод, отрисовывается через v-html.
+// DiagramIcon.svg_markup — пользовательский ввод, отрисовывается через v-html.
 // Санитизация — второй, независимый от бэкенда рубеж защиты (см. utils/sanitizeSvg.ts).
-// R2-03: id внутри иконки глобальны в документе — у каждого узла свой префикс, чтобы градиенты и <use> разных иконок не путались.
+// Id внутри иконки глобальны в документе — у каждого узла свой префикс, чтобы градиенты и <use> разных иконок не путались.
 const iconUid = useId()
 const sanitizedCustomSvg = computed(() => (icon.value.mode === 'custom' ? sanitizeSvgIsolated(icon.value.svg_markup, `ic${iconUid}`) : ''))
 </script>

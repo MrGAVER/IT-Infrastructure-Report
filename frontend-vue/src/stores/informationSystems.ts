@@ -63,7 +63,7 @@ export const useInformationSystemsStore = defineStore('informationSystems', {
       await latest.run(this, {
         fetch: () => api.get<InformationSystem[]>('/information-systems'),
         apply: (list) => {
-          // backend сортирует по строке («ИС 10» раньше «ИС 2»): порядок приводится к естественному один раз при записи (UI-13).
+          // backend сортирует по строке («ИС 10» раньше «ИС 2»): порядок приводится к естественному один раз при записи.
           this.all = sortNaturally(list, (s) => s.name)
           this.loaded = true
         },
@@ -90,7 +90,7 @@ export const useInformationSystemsStore = defineStore('informationSystems', {
     resetPageOnFilterChange() {
       this.page = 1
     },
-    /** Снимает поиск и фильтр SIEM (кнопка «Сбросить фильтры» в пустой таблице, F-04). */
+    /** Снимает поиск и фильтр SIEM (кнопка «Сбросить фильтры» в пустой таблице). */
     resetFilters() {
       this.search = ''
       this.siemFilter = 'all'

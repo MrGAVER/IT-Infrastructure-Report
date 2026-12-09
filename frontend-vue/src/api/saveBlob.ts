@@ -1,4 +1,4 @@
-// ИБ-02 (ревью merge/review-r3-executors): «создать blob-ссылку, кликнуть, убрать» было написано дважды — в api/reports.ts (downloadReport)
+// «создать blob-ссылку, кликнуть, убрать» было написано дважды — в api/reports.ts (downloadReport)
 // и в stores/diagram.ts (exportAs) — и в обоих местах ссылка освобождалась сразу после click(). Теперь это одно место.
 
 /**

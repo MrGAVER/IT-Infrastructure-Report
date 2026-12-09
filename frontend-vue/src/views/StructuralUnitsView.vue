@@ -15,7 +15,7 @@ const { notify, notifyError } = useToast()
 
 onMounted(() => catalogs.ensureLoaded())
 
-// B-02: дерево строится из стора справочников; при усечённой загрузке (потолок listAllResource) часть узлов на экране не видна.
+// Дерево строится из стора справочников; при усечённой загрузке (потолок listAllResource) часть узлов на экране не видна.
 const incomplete = computed(() => catalogs.incompleteCatalogs['structural-units'] ?? null)
 
 const modal = ref<{ open: boolean; unit: StructuralUnit | null; defaultParentId: string | null }>({

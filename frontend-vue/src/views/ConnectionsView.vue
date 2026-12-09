@@ -22,7 +22,7 @@ import ConnectionCanvasModal from '../components/ConnectionCanvasModal.vue'
 import PortConfigReviewModal from '../components/PortConfigReviewModal.vue'
 import PortConfigEditModal from '../components/PortConfigEditModal.vue'
 import DevicePortsModal from '../components/DevicePortsModal.vue'
-// Общая панель фильтров (поиск, селекты, кнопки действий) — UI-10/UI-11.
+// Общая панель фильтров (поиск, селекты, кнопки действий).
 import '../styles/list-toolbar.css'
 
 // Таблица — постраничная выборка с сервера (connectionsDashboard); общий кэш (connections) нужен
@@ -202,7 +202,7 @@ async function removeConnection(c: Connection) {
         </button>
       </div>
 
-      <!-- Кнопка схемы — в группе действий справа, а не отдельным элементом панели: перенос выбрасывал её одну на вторую строку (UI-11). -->
+      <!-- Кнопка схемы — в группе действий справа, а не отдельным элементом панели: перенос выбрасывал её одну на вторую строку. -->
       <div class="filter-actions">
         <button class="btn btn-secondary" :disabled="dashboard.loading" @click="dashboard.refreshAfterChange()">
           <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>

@@ -15,7 +15,7 @@ import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
 import YesNoStatus from '../components/YesNoStatus.vue'
 import InformationSystemFormModal from '../components/InformationSystemFormModal.vue'
-// Общая панель фильтров (поиск, селекты, кнопки действий) — UI-10/UI-11.
+// Общая панель фильтров (поиск, селекты, кнопки действий).
 import '../styles/list-toolbar.css'
 
 const systems = useInformationSystemsStore()
@@ -253,7 +253,7 @@ tbody tr:hover td {
   background: var(--surface-2);
 }
 /* Длинные названия, описания и назначения ограничены по высоте (3/2/3 строки): раньше одно «Государственная информационная система
- * автоматизации …» делало строку таблицы выше экрана телефона (UI-06). Полный текст — в title, целиком — в форме записи. */
+ * автоматизации …» делало строку таблицы выше экрана телефона. Полный текст — в title, целиком — в форме записи. */
 .isname {
   font-weight: 600;
   display: -webkit-box;

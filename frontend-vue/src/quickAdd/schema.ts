@@ -100,7 +100,7 @@ export const QUICK_ADD_FIELDS: Record<string, QuickField[]> = {
       fkResource: 'device-categories',
       nestedQuickAdd: true,
     },
-    // Код-ревью (отчёт по анализу БД, вопрос 7): раньше allows_vm_hosting проставлялся только
+    // Раньше allows_vm_hosting проставлялся только
     // при первом запуске приложения для фиксированного списка стандартных названий типов
     // устройств (services/catalogs.py:_seed_device_types) — у типа, заведённого администратором
     // вручную, эту возможность нельзя было включить никак, кроме прямого запроса к API в обход

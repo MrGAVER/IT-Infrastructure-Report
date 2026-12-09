@@ -8,7 +8,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError, ErrorCode, getStoredSetupToken, setStoredSetupToken } from '../api/client'
 import type { UserRole } from '../api/types'
 import { useAuthStore } from '../stores/auth'
-// Общий вид панелей «Настроек»: без него заголовок и подписи панели брали браузерные стили (UI-03).
+// Общий вид панелей «Настроек»: без него заголовок и подписи панели брали браузерные стили.
 import '../styles/settings-section.css'
 
 const auth = useAuthStore()
@@ -292,7 +292,7 @@ async function removeUser(id: string, username: string) {
   min-width: 0;
 }
 /* Пароль получает вдвое больше свободного места и не меньше 300px: плейсхолдер «Пароль (мин. 8 символов, буквы и цифры)»
- * в поле на 160px обрезался до «…8 символ…» (UI-03). На телефоне поле занимает всю строку, поэтому помещается и там. */
+ * в поле на 160px обрезался до «…8 символ…». На телефоне поле занимает всю строку, поэтому помещается и там. */
 .new-user-row input[type='password'] {
   flex: 2 1 300px;
 }

@@ -9,7 +9,7 @@ import { describeMemberChange } from '../utils/stackVlans'
 
 const props = defineProps<{ preview: StackMemberPreview; busy: boolean }>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
-// Доступное имя диалога — его заголовок (UI-04): скринридер озвучивает название при открытии окна.
+// Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
 const addedCount = computed(() => props.preview.changes.filter((c) => c.action === 'add').length)
 const replacedCount = computed(() => props.preview.changes.filter((c) => c.action === 'update').length)

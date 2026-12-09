@@ -15,7 +15,7 @@ import VLANFormModal from '../components/VLANFormModal.vue'
 import VLANDomainsPanel from '../components/VLANDomainsPanel.vue'
 import StaleSubinterfacesPanel from '../components/StaleSubinterfacesPanel.vue'
 import DeviceFormModal from '../components/DeviceFormModal.vue'
-// Общая панель фильтров (поиск, селекты, кнопки действий) — UI-10/UI-11.
+// Общая панель фильтров (поиск, селекты, кнопки действий).
 import '../styles/list-toolbar.css'
 
 const vlans = useVLANsStore()
