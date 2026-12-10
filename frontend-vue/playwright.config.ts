@@ -14,7 +14,8 @@ export default defineConfig({
   // Тесты в основном ждут браузер и сеть, а не считают, поэтому на 2-ядерном раннере CI два воркера укладываются в ~1,5 мин.
   workers: process.env.CI ? 2 : undefined,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // В CI к списку и html-отчёту добавлены аннотации GitHub: упавший тест виден на странице PR и через API проверки без чтения лога.
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
     trace: 'retain-on-failure',
