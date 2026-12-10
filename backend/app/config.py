@@ -303,7 +303,7 @@ def ensure_data_dirs(*directories: Path) -> None:
 AUDIT_REPORT_SUBDIR = "audit"
 
 
-APP_VERSION = "2.163.0"
+APP_VERSION = "2.164.0"
 
 
 # Значения-заглушки из .env.example и самые ходовые слабые пароли. docker-compose.yml требует лишь непустое значение, поэтому
