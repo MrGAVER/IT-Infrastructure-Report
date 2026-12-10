@@ -48,10 +48,9 @@ const glyphMarkup = computed(() => {
   const raw = (icon.value.mode === 'generated' ? icon.value.glyph : undefined) || GENERIC_GLYPH
   return sanitizeSvg(`<svg viewBox="0 0 24 24"><g fill="rgba(255,255,255,0.9)" color="rgba(255,255,255,0.9)">${raw}</g></svg>`)
 })
-// Засечки порта раньше рисовались только для shape === 'switch'; теперь backend считает
-// port_ticks для ЛЮБОГО сгенерированного значка (см. services/diagram_icons.py), так что
-// видимость завязана просто на "у устройства есть хотя бы один известный порт" — работает
-// одинаково для switch, сервера с несколькими NIC, файрвола с WAN/LAN/DMZ и т.д.
+// Засечки порта показываются для ЛЮБОГО сгенерированного значка, а не только для shape === 'switch': backend считает
+// port_ticks для каждого (см. services/diagram_icons.py), поэтому видимость зависит лишь от того, есть ли у устройства хотя бы
+// один известный порт, — одинаково для switch, сервера с несколькими NIC, файрвола с WAN/LAN/DMZ и т.д.
 const portTicks = computed(() => (icon.value.mode === 'generated' ? Math.max(0, Math.min(icon.value.port_ticks ?? 0, MAX_PORT_TICKS)) : 0))
 const portOverflow = computed(() => (icon.value.mode === 'generated' ? (icon.value.port_overflow ?? 0) : 0))
 

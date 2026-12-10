@@ -38,7 +38,8 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from skip_budget import POSTGRES_ONLY_REASON, SQLITE_ONLY_REASON, pytest_sessionfinish  # noqa: F401  (хук бюджета пропусков, ИА-08)
+from skip_budget import POSTGRES_ONLY_REASON, SQLITE_ONLY_REASON, pytest_sessionfinish  # noqa: F401  (хук бюджета пропусков)
+from ci_annotations import pytest_terminal_summary  # noqa: F401  (имена упавших тестов — в аннотации проверки Actions)
 from settings_support import settings_override
 
 
