@@ -1416,7 +1416,7 @@ GHSA-fc5q-39xc-vjpf, действовавшее с 2.160.0, снято: advisory
 ## История изменений
 
 Полная хронология версий вынесена в отдельные файлы: текущие версии и блоки «Не выпущено» — [CHANGELOG.md](./CHANGELOG.md), более ранние — архивы по линиям версий в [docs/changelog/](./docs/changelog/) (записи в каждом файле идут от новых к старым).
-Текущая версия: **2.163.0** (источник — `APP_VERSION` в `backend/app/config.py`; публичный `GET /api/v1/health` версию не отдаёт, она видна в `/openapi.json`, если включён `INFRA_REGISTRY_ENABLE_DOCS`).
+Текущая версия: **2.164.0** (источник — `APP_VERSION` в `backend/app/config.py`; публичный `GET /api/v1/health` версию не отдаёт, она видна в `/openapi.json`, если включён `INFRA_REGISTRY_ENABLE_DOCS`).
 
 ## Известные ограничения и заметки
 
