@@ -196,6 +196,31 @@ async def data_error_handler(request: Request, exc: DataError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": "Ошибка валидации: значение не подходит по типу или размеру."})
 
 
+DATABASE_BUSY_MESSAGE = "База занята, повторите запрос."
+DATABASE_BUSY_RETRY_AFTER_SECONDS = "2"
+
+
+def is_database_locked(exc: OperationalError) -> bool:
+    """SQLite отвечает «database is locked» («database table is locked»), когда другое соединение держит запись дольше
+    busy_timeout (db.SQLITE_BUSY_TIMEOUT_MS)."""
+    return "locked" in str(exc.orig).lower()
+
+
+@app.exception_handler(OperationalError)
+async def operational_error_handler(request: Request, exc: OperationalError) -> JSONResponse:
+    """Блокировка БД при параллельных записях — временная ситуация: 503 с Retry-After вместо 500, текст драйвера клиенту не
+    показывается. Любая другая операционная ошибка (БД недоступна, обрыв соединения) по-прежнему поднимается как есть: это сбой
+    сервера, а не просьба повторить."""
+    if not is_database_locked(exc):
+        raise exc
+    logger.warning("База данных занята при %s %s: %s", request.method, request.url.path, str(exc.orig)[:200])
+    return JSONResponse(
+        status_code=503,
+        content={"detail": DATABASE_BUSY_MESSAGE},
+        headers={"Retry-After": DATABASE_BUSY_RETRY_AFTER_SECONDS},
+    )
+
+
 # Первая таблица, к которой обращается старт приложения (seed_defaults читает из неё маркер): если её нет, схема БД не создана.
 SCHEMA_PROBE_TABLE = "catalog_seed_markers"
 

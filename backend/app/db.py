@@ -24,6 +24,13 @@ def register_sqlite_adapters() -> None:
     sqlite3.register_adapter(datetime, lambda value: value.isoformat(" "))
 
 
+# Сколько писатель ждёт снятия блокировки SQLite, прежде чем получить «database is locked». Драйвер по умолчанию ждёт 5 с, а при
+# нескольких клиентах из сети (INFRA_REGISTRY_ALLOWED_CLIENTS, EXE-режим) параллельные записи это превышают: запись держит файл
+# целиком. 15 с покрывают самую долгую обычную запись (импорт, массовое применение плана портов), а зависший запрос всё равно
+# закончится ответом 503 (main.operational_error_handler), а не бесконечным ожиданием.
+SQLITE_BUSY_TIMEOUT_MS = 15_000
+
+
 def configure_sqlite_connection(dbapi_connection) -> None:
     """Настройка каждого нового соединения SQLite (движок приложения и тестовые движки).
 
@@ -33,9 +40,11 @@ def configure_sqlite_connection(dbapi_connection) -> None:
     2. LOWER(): встроенная функция SQLite приводит к нижнему регистру только ASCII —
        LOWER('Коммутатор') возвращает строку без изменений, и поиск `lower(col) LIKE lower(q)` не
        находил кириллицу при другом регистре («коммутатор» ↔ «Коммутатор»). Заменяем её на
-       Unicode-aware версию из Python. PostgreSQL корректно приводит регистр сам."""
+       Unicode-aware версию из Python. PostgreSQL корректно приводит регистр сам.
+    3. busy_timeout: ожидание блокировки записи — SQLITE_BUSY_TIMEOUT_MS вместо 5 с драйвера по умолчанию."""
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
     cursor.close()
     dbapi_connection.create_function("lower", 1, _unicode_lower, deterministic=True)
 
