@@ -10,6 +10,7 @@ import {
   exportDiagram as apiExportDiagram,
   getDiagram,
   regenerateDiagram as apiRegenerateDiagram,
+  rememberExportFormat as apiRememberExportFormat,
   renameDiagram as apiRenameDiagram,
   updateDiagramLayout,
   updateGroupState as apiUpdateGroupState,
@@ -21,6 +22,20 @@ import {
 } from '../api/diagrams'
 import { saveBlob } from '../api/saveBlob'
 import { createLatestRequest } from '../utils/latestRequest'
+
+/**
+ * Запоминание формата экспорта — удобство, а не часть скачивания: отказ сервера (viewer получает 403, сеть, 5xx) не должен
+ * превращать успешно скачанный файл в ошибку. Возвращает, сохранил ли сервер формат.
+ */
+async function rememberFormat(id: string, format: DiagramExportFormat): Promise<boolean> {
+  try {
+    await apiRememberExportFormat(id, format)
+    return true
+  } catch {
+    // Осознанно без сообщения: файл скачан, а «последний формат» остаётся прежним и на экране, и на сервере.
+    return false
+  }
+}
 
 // Раздел 12 ТЗ: "дебounced-сохранение раскладки" — не на каждый пиксель drag, а после паузы;
 // 600мс — тот же порядок величины, что и debounce поиска в других списковых экранах проекта.
@@ -222,14 +237,13 @@ export const useDiagramStore = defineStore('diagram', {
       try {
         const { blob, filename } = await apiExportDiagram(id, format)
         saveBlob(blob, filename)
-        // Сервер уже сохранил last_export_format (см. backend/app/api/diagrams.py) — отражаем
-        // это в локальном состоянии сразу, без перезапроса всей диаграммы, чтобы сплит-кнопка
-        // экспорта (DiagramExportPanel.vue) сменила основной формат немедленно.
-        // Файл скачан в любом случае, но «последний формат» относится к схеме `id`, а не к той, что открыта сейчас.
-        if (this.diagram?.id === id) this.diagram.last_export_format = format
       } finally {
         this.exporting = null
       }
+      // Формат запоминает отдельный запрос (экспорт — безопасный GET и ничего не пишет). Локальное состояние меняется только после
+      // успешного ответа сервера, чтобы сплит-кнопка экспорта (DiagramExportPanel.vue) не расходилась с сохранённым значением.
+      // Файл скачан в любом случае, но «последний формат» относится к схеме `id`, а не к той, что открыта сейчас.
+      if ((await rememberFormat(id, format)) && this.diagram?.id === id) this.diagram.last_export_format = format
     },
   },
 })
