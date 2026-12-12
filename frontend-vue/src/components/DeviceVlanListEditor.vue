@@ -1,16 +1,12 @@
 <script setup lang="ts">
 // Назначение VLAN устройству (device-vlans) — в отличие от interface_vlans (см.
 // DeviceInterfacesEditor.vue), не привязано к конкретному порту, а к устройству в целом.
-// Портировано с loadDeviceVlanEditor()/saveDeviceVlans() в
-// прежнем vanilla-фронтенде (до 2.60.0).
 //
-// СОЗНАТЕЛЬНО НЕ ПЕРЕНЕСЕНО: "Создать домен VLAN" и "Скопировать VLAN с другого устройства" —
-// в vanilla-версии оба построены на нативных window.prompt(), что не вписывается в стиль этого
-// интерфейса (все остальные формы — модалки/инлайн-поля, не браузерные prompt-диалоги), а
-// сделать их прилично здесь — уже отдельная задача, не часть базового CRUD. Домены VLAN как
-// таковые уже полностью управляются в новом UI через VLANDomainsPanel.vue (см. VLANsView.vue);
-// не перенесены только эти два узкоспециализированных сценария быстрого доступа прямо из формы
-// устройства, см. "Ещё не сделано" во frontend-vue/README.md.
+// Не реализовано в этой форме: "Создать домен VLAN" и "Скопировать VLAN с другого устройства" —
+// оба сценария потребовали бы диалогов выбора, а все остальные формы — модалки/инлайн-поля, не
+// браузерные prompt-диалоги; это отдельная задача, не часть базового CRUD. Домены VLAN как таковые
+// уже полностью управляются в VLANDomainsPanel.vue (см. VLANsView.vue); см. "Ещё не сделано" во
+// frontend-vue/README.md.
 import type { CatalogItem, DeviceMemberDomain, DeviceVlanDraftRow, VLANDefinition, VLANDomain } from '../api/types'
 import { computed, ref } from 'vue'
 import { vlanLabel } from '../utils/vlan'

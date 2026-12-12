@@ -2,8 +2,7 @@
 // Форма покрывает собственные поля InformationSystem, а также вложенные связи — подразделения,
 // протоколы, источники размещения/IP, места размещения — через отдельный атомарный ресурс
 // /resources/information-systems/{id}/details (см. InformationSystemDetails в api/types/informationSystems.ts).
-// Портировано с openInformationSystemForm/saveInformationSystemForm в
-// прежнем vanilla-фронтенде (до 2.60.0). Устаревшие связанные таблицы (ips/devices/vms/
+// Устаревшие связанные таблицы (ips/devices/vms/
 // containers) удалены вместе со всей их поддержкой (миграция b7f2c1e5a904, см. models/) —
 // sources (InformationSystemSource) теперь единственный источник этих данных.
 import { computed, reactive, ref, watch, useId } from 'vue'
@@ -195,8 +194,7 @@ function toPayload() {
   return payload
 }
 
-// Собирает payload для PUT .../details — та же фильтрация "что не отправлять", что в
-// saveInformationSystemForm() в vanilla-версии: пустые строки справочников/протоколов
+// Собирает payload для PUT .../details — фильтрация "что не отправлять": пустые строки справочников/протоколов
 // отбрасываются, а source-строки отбрасываются только если тип "вручную" и IP не заполнен — для
 // остальных типов строка сохраняется, даже если сам источник (сервер/ВМ/контейнер) ещё не выбран.
 function buildDetailsPayload() {

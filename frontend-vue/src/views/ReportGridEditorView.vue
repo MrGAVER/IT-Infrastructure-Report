@@ -1,10 +1,7 @@
 <script setup lang="ts">
-// Визуальный grid-редактор листа Excel для шаблона конструктора отчётов (xlsx). Портирован с
-// самого большого оставшегося блока vanilla-фронтенда (до 2.60.0:
-// rbRenderGridEditor() и соседние rbXxx-функции) — тот же формат config.sheets (см.
-// backend/app/services/report_grid.py), та же модель выделения/объединения, тот же набор типов
-// ячеек. Главное отличие от vanilla — вставка полей БД по клику (select "Вставить поле" в
-// GridCellInspector.vue), а не drag-and-drop: тот же результат, но надёжнее тестируется и
+// Визуальный grid-редактор листа Excel для шаблона конструктора отчётов (xlsx). Формат
+// config.sheets — см. backend/app/services/report_grid.py. Поля БД вставляются по клику (select
+// "Вставить поле" в GridCellInspector.vue), а не drag-and-drop: это надёжнее тестируется и
 // доступнее с клавиатуры/скринридера. Word-шаблоны (.docx) редактируются отдельным экраном
 // (ReportDocxEditorView.vue) — этот открывается только для format === 'xlsx', для docx
 // показывает пояснение вместо сетки.

@@ -7,8 +7,7 @@ import type { useCatalogsStore } from '../stores/catalogs'
  * на PhysicalDevice в модели нет. Используется в VMFormModal.vue (хост ВМ) и
  * ISSourcesListEditor.vue (физический источник ИС) — вынесено сюда, чтобы оба места не
  * разошлись в определении "что считается сервером/СХД" при будущих правках. Совпадает с
- * фильтром бэкенда (validate_vm_host в backend/app/services/validation.py) и с vanilla-версией
- * (openInformationSystemForm прежнего vanilla-фронтенда (до 2.60.0)) — фильтрация здесь не
+ * фильтром бэкенда (validate_vm_host в backend/app/services/validation.py) — фильтрация здесь не
  * замена серверной проверке, а просто не даёт пользователю выбрать заведомо неподходящее
  * устройство в выпадающем списке.
  */

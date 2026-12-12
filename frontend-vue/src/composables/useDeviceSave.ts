@@ -1,8 +1,8 @@
 // Сохранение формы устройства (DeviceFormModal.vue).
 //
-// Повторяет логику подтверждения конфликтов из прежнего vanilla-фронтенда (saveForm, до 2.60.0) для консистентности UX: два
-// специфичных кода 409-ошибки (см. backend/app/constants.py:ErrorCode) предлагают подтверждение через window.confirm() и
-// повторную отправку с флагом, вместо того чтобы просто показать ошибку и заставить пользователя вводить всё заново.
+// Подтверждение конфликтов: два специфичных кода 409-ошибки (см. backend/app/constants.py:ErrorCode)
+// предлагают подтверждение через window.confirm() и повторную отправку с флагом, вместо того чтобы просто
+// показать ошибку и заставить пользователя вводить всё заново.
 import { ref, type ComputedRef, type Ref } from 'vue'
 import { ApiError, createResource, ErrorCode } from '../api/client'
 import { syncDeviceDeployedSoftware } from '../api/deviceDeployedSoftware'

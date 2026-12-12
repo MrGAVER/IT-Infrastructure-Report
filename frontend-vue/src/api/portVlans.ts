@@ -5,9 +5,7 @@
 // БД данным устройства — см. управление портами с экрана «Подключения»). Разрешённый набор
 // совпадает с тем, что backend/app/services/crud/interfaces.py:sync_interfaces фактически примет как
 // allowed_vlans при PUT /devices/{id}/interfaces: DeviceTypeVLAN (каталог типа устройства) ∪
-// PhysicalDeviceVLAN (уже назначенные устройству VLAN). Портировано из
-// loadInterfaceEditor()/deviceVlanOptions/sortedVlanOptions() в
-// прежнем vanilla-фронтенде (до 2.60.0).
+// PhysicalDeviceVLAN (уже назначенные устройству VLAN).
 import { loadAllComplete } from './assertComplete'
 import { api, listAllResource } from './client'
 import type { Device, DeviceInterface, DeviceTypeVLAN, DeviceVLAN, InterfaceVlansEntry, VLANDefinition, VlanMode } from './types'
@@ -38,8 +36,7 @@ export async function loadAssignedDeviceVlanIds(deviceId: string): Promise<Set<s
 
 /**
  * Объединяет каталог типа устройства и уже назначенные VLAN в единый список опций для
- * чекбоксов "VLAN на порту", отсортированный по номеру VLAN — тот же порядок объединения и
- * сортировки, что deviceVlanOptions/sortedVlanOptions() в vanilla-версии.
+ * чекбоксов "VLAN на порту", отсортированный по номеру VLAN.
  *
  * @example
  * const options = computePortVlanOptions(vlansStore.allDefinitions, typeVlanIds, assignedVlanIds)

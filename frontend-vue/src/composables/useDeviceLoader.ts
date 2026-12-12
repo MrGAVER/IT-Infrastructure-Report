@@ -31,9 +31,8 @@ export function useDeviceLoader(draft: DeviceDraft, deps: DeviceLoaderDeps) {
   watch(
     copySourceId,
     async () => {
-      // Аудит fix/usability-batch4 (находка №5): инвариант "device и copyFrom не передаются
-      // одновременно" раньше был защищён только комментарием выше, не типами и не рантайм-
-      // проверкой. Dev-warning — минимальная защита от неверного использования; device выигрывает
+      // Инвариант "device и copyFrom не передаются одновременно" не выражен типами — проверяем в рантайме.
+      // Dev-warning — минимальная защита от неверного использования; device выигрывает
       // как более безопасный исход (обычный edit не даст случайно затереть данные копированием).
       if (deps.device() && deps.copyFrom()) {
         console.warn('DeviceFormModal: одновременно переданы device и copyFrom — используется device (режим редактирования)')

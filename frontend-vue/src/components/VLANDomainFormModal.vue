@@ -1,10 +1,8 @@
 <script setup lang="ts">
-// Форма VLAN-домена. В отличие от generic-формы vanilla-версии (до 2.60.0, FORM_FIELDS —
-// только name/description/auto_sync), здесь дополнительно редактируется source_device_id и
-// состав участников — иначе домен, созданный через новый UI, никогда нельзя было бы
-// синхронизировать (backend/app/api/vlan.py:sync_vlan_domain требует source_device_id), а
-// единственный способ добавить участника в vanilla — косвенный, через "Создать домен VLAN" в
-// редакторе VLAN устройства (см. DeviceVlanListEditor.vue), который сюда не перенесён.
+// Форма VLAN-домена. Помимо name/description/auto_sync здесь редактируются source_device_id и
+// состав участников — иначе домен нельзя было бы синхронизировать (backend/app/api/vlan.py:
+// sync_vlan_domain требует source_device_id), а добавить участника другим способом нельзя:
+// сценария «Создать домен VLAN» в редакторе VLAN устройства (см. DeviceVlanListEditor.vue) нет.
 //
 // Управление составом доступно только при редактировании УЖЕ СУЩЕСТВУЮЩЕГО домена: добавление
 // участника идёт через POST /vlan-domains/{id}/members, которому нужен реальный id домена —

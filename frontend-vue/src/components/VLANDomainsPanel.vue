@@ -1,9 +1,7 @@
 <script setup lang="ts">
 // Панель списка VLAN-доменов — раскрывается кнопкой «Домены VLAN» на VLANsView.vue, тот же
-// принцип, что и панель массового назначения рядом. В vanilla-версии домены доступны через
-// generic-экран ресурсов (openResource('vlan-domains')) без отдельного дизайна — здесь вместо
-// таблицы-в-таблице сделана компактная карточная панель, консистентная с остальным разделом
-// VLAN, а не point-by-point копия generic-списка.
+// принцип, что и панель массового назначения рядом. Вместо таблицы-в-таблице — компактная
+// карточная панель, консистентная с остальным разделом VLAN, а не копия generic-списка.
 import { onMounted, ref } from 'vue'
 import { useVLANDomainsStore } from '../stores/vlanDomains'
 import { useDevicesStore } from '../stores/devices'
@@ -79,7 +77,6 @@ async function removeDomain(d: VLANDomain) {
 
 // Синхронизирует набор VLAN устройства-источника со всеми остальными участниками домена —
 // см. POST /api/v1/vlan-domains/{id}/sync (backend/app/api/vlan.py:sync_vlan_domain).
-// Портировано с syncVlanDomain() прежнего vanilla-фронтенда (до 2.60.0).
 async function syncDomain(d: VLANDomain) {
   syncingId.value = d.id
   try {
