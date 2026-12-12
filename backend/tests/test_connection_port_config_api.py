@@ -177,10 +177,19 @@ def test_revoke_returns_connection_to_mismatch(client, device_type, cable):
 def test_generic_crud_cannot_write_the_approval_signature(client, device_type, cable):
     a = _device_with_port(client, device_type, "PC-21", management=True)
     b = _device_with_port(client, device_type, "PC-22", data=True)
-    conn = _connect(client, a, b, cable, port_config_approved_signature="management>data")
+    signature = {"port_config_approved_signature": "management>data"}
 
+    # Подпись согласования ставит только сервер (connection_review): запись через generic CRUD — явный отказ 422,
+    # а не молчаливое игнорирование.
+    refused = client.post(
+        "/api/v1/resources/connections",
+        json={"source_interface_id": a, "destination_interface_id": b, "connection_type_id": cable, **signature},
+    )
+    assert refused.status_code == 422 and "port_config_approved_signature" in refused.text
+
+    conn = _connect(client, a, b, cable)
     assert _listed(client, conn["id"])["port_config_status"] == "mismatch"
-    client.put(f"/api/v1/resources/connections/{conn['id']}", json={"port_config_approved_signature": "management>data"})
+    assert client.put(f"/api/v1/resources/connections/{conn['id']}", json=signature).status_code == 422
     assert _listed(client, conn["id"])["port_config_status"] == "mismatch"
 
 
