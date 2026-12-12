@@ -20,12 +20,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from sqlalchemy import Boolean, Date, DateTime, Float, Integer, Numeric, String, Text
 from sqlalchemy.inspection import inspect
 
-from openapi_walk import MISSING_ID, REPORT_CONFIG, Builder, fill_path, operations, seed_path_values, send, variants
+from openapi_walk import MISSING_ID, PATH_PARAM, REPORT_CONFIG, Builder, fill_path, operations, seed_path_values, send, variants
 
 from app.main import app
 from app.registry import MODEL_MAP, READONLY_RESOURCES
@@ -231,3 +232,55 @@ def test_search_longer_than_the_bound_is_422(client):
     for url in _paged_urls(client):
         assert client.get(url, params={"q": "x" * MAX_SEARCH_LENGTH}).status_code == 200, url
         assert client.get(url, params={"q": "x" * (MAX_SEARCH_LENGTH + 1)}).status_code == 422, url
+
+
+# --- параметры пути ------------------------------------------------------------------------------------------------------------
+# Имя файла, идентификатор или имя ресурса приходят из адреса и могут быть чем угодно. Нулевой байт в {filename} давал 500
+# (ValueError из Path.resolve(), ревью 2.164.0, п. 4): тот же класс дефекта ловится здесь у любого параметра любой операции.
+
+HOSTILE_PATH_VALUES = (
+    "a\x00b",
+    "\x00",
+    "x" * 5_000,
+    "я" * 2_000,
+    "😀" * 500,
+    "a\u202eb",  # управляющий символ смены направления письма
+    "a\nb",
+    "..",
+    "%2e%2e",
+    "a;b",
+    "' OR 1=1 --",
+    "%",
+)
+
+
+def _path_parameter_cases() -> list:
+    cases = []
+    for path, item in app.openapi()["paths"].items():
+        names = PATH_PARAM.findall(path)
+        for method in ("get", "post", "put", "patch", "delete"):
+            if method in item:
+                cases.extend(pytest.param(method, path, name, id=f"{method.upper()} {path} [{name}]") for name in names)
+    return cases
+
+
+PATH_PARAMETER_CASES = _path_parameter_cases()
+
+
+def test_the_walk_finds_the_path_parameters():
+    assert len(PATH_PARAMETER_CASES) >= 50
+    assert any(param.id == "GET /api/v1/reports/download/{filename} [filename]" for param in PATH_PARAMETER_CASES)
+
+
+@pytest.mark.parametrize(("method", "path", "name"), PATH_PARAMETER_CASES)
+def test_hostile_path_values_never_give_5xx(client, db_session, method, path, name):
+    values = seed_path_values(client)  # остальные параметры пути — настоящие записи, чтобы запрос доходил до проверяемого значения
+    failures = []
+    for hostile in HOSTILE_PATH_VALUES:
+        url = PATH_PARAM.sub(
+            lambda match: quote(hostile, safe="") if match.group(1) == name else values.get(match.group(1), MISSING_ID), path
+        )
+        status, text = send(client, db_session, method, url, {})
+        if status >= 500:
+            failures.append(f"{hostile[:20]!r}… → {status}: {text[:_REPORTED_TEXT]}")
+    assert not failures, "\n".join(failures)
