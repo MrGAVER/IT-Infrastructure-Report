@@ -23,6 +23,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -134,3 +135,46 @@ def _review_references() -> list[str]:
 
 def test_comments_do_not_refer_to_review_numbers_or_to_the_project_memory():
     assert _review_references() == [], "замените номер замечания/«память проекта» описанием инварианта (почему так)"
+
+
+# --- Утверждения о хранении токена сессии
+# ---------------------------------------------------------------------------------
+# Токен сессии лежит в HttpOnly-cookie и в localStorage не хранится. Комментарий, утверждающий обратное, вводит в заблуждение при
+# аудите безопасности (модель угроз «XSS крадёт токен» неверна: скрипт токен не прочтёт, но выполнит запросы от имени вошедшего).
+# Описание прежнего поведения («прежние версии хранили токен в localStorage») под правило не подпадает.
+STALE_TOKEN_STORAGE_CLAIM = re.compile(
+    r"токен\w*\s+сессии\s+(?:лежит|хранится|находится)\s+в\s+localStorage|токен\w*\s+сессии\s+из\s+localStorage", re.IGNORECASE
+)
+_COMMENT_LINE_PREFIX = re.compile(r"\s*\n\s*(?:\*|//|#)?\s*")
+
+
+def _stale_token_storage_claims() -> list[str]:
+    roots = [APP_DIR, ROOT / "frontend-vue" / "src"]
+    offenders = []
+    for root in roots:
+        if not root.is_dir():  # образ Docker и сборка EXE могут не содержать frontend-vue
+            continue
+        for path in sorted(p for pattern in ("*.py", "*.ts", "*.vue") for p in root.rglob(pattern)):
+            # Перенос строки внутри комментария («…сессии из\n * localStorage») не должен прятать утверждение от проверки.
+            text = _COMMENT_LINE_PREFIX.sub(" ", path.read_text(encoding="utf-8"))
+            if STALE_TOKEN_STORAGE_CLAIM.search(text):
+                offenders.append(path.relative_to(ROOT).as_posix())
+    return offenders
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("# похитит токен сессии из localStorage", True),
+        ("# токен сессии лежит в localStorage, и любая XSS", True),
+        (" * похищению токена сессии из\n * localStorage (api/client.ts)", True),
+        ("// Поэтому токена нет в localStorage, откуда его унёс бы любой XSS", False),
+        ("// Старые версии хранили токен в localStorage", False),
+    ],
+)
+def test_the_stale_token_claim_pattern(text, expected):
+    assert bool(STALE_TOKEN_STORAGE_CLAIM.search(_COMMENT_LINE_PREFIX.sub(" ", text))) is expected
+
+
+def test_no_comment_claims_the_session_token_lives_in_local_storage():
+    assert _stale_token_storage_claims() == [], "токен сессии — в HttpOnly-cookie (api/client.ts), в localStorage его нет"

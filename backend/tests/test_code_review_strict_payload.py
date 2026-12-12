@@ -1,4 +1,5 @@
-"""Тесты проверки неизвестных ключей generic CRUD для devices / information-systems / vlans (код-ревью, п. 8).
+"""Тесты проверки неизвестных ключей generic CRUD (код-ревью, п. 8; с ревью 2.164.0, п. 5 — у всех ресурсов,
+см. test_unknown_keys_all_resources.py).
 
 Раньше ключ вне колонок модели отбрасывался молча: опечатка `serial_numbr` давала «успех» без значения,
 а правка с опечаткой ничего не меняла. Запуск: pytest backend/tests/test_code_review_strict_payload.py -v
@@ -98,7 +99,8 @@ class TestInformationSystemsAndVlans:
         assert client.post("/api/v1/resources/vlans", json={"vlan_id": 10, "name": "v10", "description": "x"}).status_code == 201
 
 
-def test_resources_without_a_schema_keep_the_lenient_behaviour(client):
-    # Сознательно инкрементальное покрытие: для остальных ресурсов ключи вне колонок по-прежнему отбрасываются.
-    r = client.post("/api/v1/resources/manufacturers", json={"name": "Лояльный", "ignored_key": 1})
-    assert r.status_code == 201
+def test_resources_without_a_schema_reject_unknown_keys_too(client):
+    # Ревью 2.164.0, п. 5: проверка идёт по колонкам модели у ВСЕХ ресурсов, а не только у трёх со схемой.
+    r = client.post("/api/v1/resources/manufacturers", json={"name": "Строгий", "ignored_key": 1})
+    assert r.status_code == 422
+    assert "ignored_key" in r.text

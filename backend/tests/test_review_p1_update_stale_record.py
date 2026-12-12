@@ -119,7 +119,7 @@ def _in_utc_plus_3(stamp: datetime) -> str:
 def test_millisecond_precision_and_other_utc_offsets_are_equivalent(client, manufacturer, render):
     """JavaScript (Date.toISOString) отбрасывает микросекунды; клиент может прислать и то же время со своим смещением."""
     value = render(datetime.fromisoformat(manufacturer["updated_at"]))
-    response = _put(client, "manufacturers", manufacturer["id"], {"description": "правка", "expected_updated_at": value})
+    response = _put(client, "manufacturers", manufacturer["id"], {"name": "правка", "expected_updated_at": value})
     assert response.status_code == 200, f"{value} → {response.status_code}"
 
 
