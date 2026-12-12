@@ -145,6 +145,8 @@ services:
       # Адреса прокси, которым доверяет uvicorn при определении IP клиента (X-Forwarded-For) — нужно
       # за обратным прокси, иначе в журнале аудита и сессиях будет адрес самого прокси.
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Secure у cookie сессии и HSTS: auto — по схеме запроса, 1 — всегда (за TLS-прокси, которого нет в FORWARDED_ALLOW_IPS), 0 — никогда.
+      INFRA_REGISTRY_COOKIE_SECURE: ${INFRA_REGISTRY_COOKIE_SECURE:-auto}
       # Адреса и подсети клиентов, которым разрешено подключаться (через запятую). Пусто — без ограничений.
       # Без этой строки значение из .env до приложения не доходило: ограничение казалось включённым, а доступ был открыт.
       INFRA_REGISTRY_ALLOWED_CLIENTS: ${INFRA_REGISTRY_ALLOWED_CLIENTS:-}
