@@ -329,7 +329,7 @@ def test_cross_site_duplicate_diagram_is_blocked_and_has_no_side_effect(client):
     _assert_blocked(client.post(f"/api/v1/diagrams/{diagram_id}/duplicate", headers=CROSS_SITE))
     assert len(client.get("/api/v1/diagrams").json()) == 1, "копия не создана"
 
-    assert client.post(f"/api/v1/diagrams/{diagram_id}/duplicate", headers={"Origin": "http://testserver"}).status_code == 201
+    assert client.post(f"/api/v1/diagrams/{diagram_id}/duplicate", headers={"Origin": "http://localhost"}).status_code == 201
     assert client.post(f"/api/v1/diagrams/{diagram_id}/duplicate").status_code == 201  # как curl
     assert len(client.get("/api/v1/diagrams").json()) == 3
 
@@ -345,7 +345,7 @@ def test_cross_site_seed_and_json_endpoints_are_blocked_in_the_real_app(client):
 def test_guard_applies_when_authentication_is_enabled_and_does_not_break_login(client):
     _bootstrap_admin(client)
     # вход со своего origin работает (в том числе публичный путь /auth/login)
-    own = {"Origin": "http://testserver"}
+    own = {"Origin": "http://localhost"}
     response = client.post("/api/v1/auth/login", json={"username": "admin", "password": "Admin1234"}, headers=own)
     assert response.status_code == 200, response.text
     token = response.json()["token"]

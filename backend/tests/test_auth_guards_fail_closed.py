@@ -21,10 +21,20 @@ from app.models import User
 from app.services.auth.guards import require_admin, require_admin_if_auth_enabled
 
 
-def _request(*, auth_enabled: bool | None = None, user: User | None = None, client_host: str = "127.0.0.1") -> Request:
-    """Request без шлюза: флаг и пользователь появляются в state, только если их передали (None — «шлюз не отработал»)."""
+def _request(
+    *, auth_enabled: bool | None = None, user: User | None = None, client_host: str = "127.0.0.1", host: str = "localhost:8000"
+) -> Request:
+    """Request без шлюза: флаг и пользователь появляются в state, только если их передали (None — «шлюз не отработал»).
+    Host по умолчанию локальный: «прямой localhost» — это и адрес клиента, и имя в Host (ревью 2.164.0, п. 2)."""
     request = Request(
-        {"type": "http", "method": "GET", "path": "/api/v1/probe", "headers": [], "query_string": b"", "client": (client_host, 50000)}
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/v1/probe",
+            "headers": [(b"host", host.encode())] if host else [],
+            "query_string": b"",
+            "client": (client_host, 50000),
+        }
     )
     if auth_enabled is not None:
         request.state.auth_enabled = auth_enabled

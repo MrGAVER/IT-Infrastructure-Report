@@ -401,7 +401,10 @@ def client_factory(db_session, monkeypatch):
     opened: list = []
 
     def _make(client_host: str = "127.0.0.1", *, keep_cookies: bool = False):
-        test_client = TestClient(app_main.app, client=(client_host, 50000))
+        # Прямое соединение с этого же компьютера — это и loopback-адрес, и локальное имя в Host (services/auth/guards._is_direct_localhost
+        # требует оба: прокси на том же хосте делает адрес loopback-ным, но Host у него внешний). Удалённым клиентам остаётся testserver.
+        base_url = "http://localhost" if client_host in {"127.0.0.1", "::1"} else "http://testserver"
+        test_client = TestClient(app_main.app, base_url=base_url, client=(client_host, 50000))
         if not keep_cookies:
             # Сессионная cookie входа (код-ревью 2026-12-02, п. 3) иначе молча подставлялась бы в каждый следующий запрос клиента
             # и меняла смысл тестов «запрос без токена → 401»: они проверяют именно заголовок Authorization. Тесты cookie-сессии
