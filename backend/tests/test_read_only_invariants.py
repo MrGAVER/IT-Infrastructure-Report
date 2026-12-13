@@ -91,13 +91,21 @@ def test_no_get_endpoint_writes_to_the_database(client, db_session, sql_log, url
     assert _writing(sql_log[start:]) == [], f"GET {url} выполнил запись в БД"
 
 
+def _allowed_for_viewer(method: str, path: str) -> bool:
+    if method == "post" and (path in READ_ONLY_POST_PATHS or path == TEMPLATE_GENERATE):
+        return True
+    return path in PUBLIC_PATHS or path in ROLE_CHECK_EXEMPT_PATHS or path.startswith(ROLE_CHECK_EXEMPT_PREFIXES)
+
+
 def _write_operations() -> list:
+    """Операции записи, закрытые для viewer. Разрешённые по замыслу отбираются здесь, при сборе параметров, а не pytest.skip на лету:
+    CI считает пропуски (INFRA_REGISTRY_MAX_UNEXPECTED_SKIPS), и «разрешено по замыслу» — не пропуск, а отсутствие случая."""
     spec = app.openapi()
     found = []
     for path, item in spec["paths"].items():
         resources = sorted(MODEL_MAP) if "{resource}" in path else [None]
         for method in WRITE_METHODS:
-            if method not in item:
+            if method not in item or _allowed_for_viewer(method, path):
                 continue
             for resource in resources:
                 url = path if resource is None else path.replace("{resource}", resource)
@@ -105,16 +113,16 @@ def _write_operations() -> list:
     return found
 
 
-def _allowed_for_viewer(method: str, path: str) -> bool:
-    if method == "post" and (path in READ_ONLY_POST_PATHS or path == TEMPLATE_GENERATE):
-        return True
-    return path in PUBLIC_PATHS or path in ROLE_CHECK_EXEMPT_PATHS or path.startswith(ROLE_CHECK_EXEMPT_PREFIXES)
+def test_the_exemptions_are_real_operations():
+    """Исключения не должны устаревать: каждый разрешённый путь — настоящая операция схемы, иначе список надо чистить."""
+    paths = app.openapi()["paths"]
+    for path in PUBLIC_PATHS | ROLE_CHECK_EXEMPT_PATHS | {TEMPLATE_GENERATE} | set(READ_ONLY_POST_PATHS):
+        assert path in paths, f"{path} есть в исключениях, но нет в схеме OpenAPI"
+    assert any(path.startswith(ROLE_CHECK_EXEMPT_PREFIXES) for path in paths)
 
 
 @pytest.mark.parametrize(("method", "path", "url"), _write_operations())
 def test_a_viewer_cannot_change_state_by_any_write_method(client, db_session, sql_log, method, path, url):
-    if _allowed_for_viewer(method, path):
-        pytest.skip("разрешено роли viewer по замыслу (READ_ONLY_POST_PATHS или самообслуживание)")
     values = seed_path_values(client)
     _, viewer_token = _enable_auth_with_viewer(client)
     start = len(sql_log)
