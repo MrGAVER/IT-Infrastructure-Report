@@ -6,7 +6,7 @@
 // как есть ~в 20 местах приложения с своим набором тестов; встраивать туда ветвление
 // create/edit ради одного экрана — больше риска регресса, чем пользы от устранения дублирования
 // разметки полей (тот же компромисс, что уже сделан для SearchableSelect.vue при выборе точки
-// применения, см. README).
+// применения).
 import { computed, reactive, ref, useId } from 'vue'
 import { createResource, deleteResource, updateResource } from '../api/client'
 import { useCatalogsStore } from '../stores/catalogs'

@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 import app.config as app_config
 import app.main as main_module
 from app.main import install_http_security
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_ENV = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]["app"]["environment"]
@@ -89,7 +90,7 @@ def test_env_example_does_not_switch_the_host_check_off():
 
 
 def test_readme_documents_the_accept_ip_hosts_switch():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = documentation_text()
     assert "INFRA_REGISTRY_ACCEPT_IP_HOSTS" in readme
 
 

@@ -2,7 +2,7 @@
 #
 # Важно для pip: Dependabot правит только backend/requirements*.txt (диапазоны версий). Закреплённые файлы requirements*.lock с хешами
 # он не понимает, а шаг CI «Lock-файлы backend актуальны» сравнивает их с .txt — поэтому PR с обновлением Python-зависимости покажет красный
-# CI, пока lock не пересобран (README, «Зависимости backend»: uv pip compile … --generate-hashes). Это осознанная цена за воспроизводимые
+# CI, пока lock не пересобран (docs/project-structure.md, «Зависимости backend»: uv pip compile … --generate-hashes). Это осознанная цена за воспроизводимые
 # сборки; обновления безопасности pip-audit (gate в CI) находит независимо от Dependabot.
 #
 # Обновления собраны в группы по типу (минорные и патчи — одним PR), чтобы не получать десятки отдельных PR.

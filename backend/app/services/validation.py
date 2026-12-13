@@ -218,7 +218,7 @@ def lock_interfaces(session: Session, interface_ids: Iterable[str | None]) -> No
     не схему «прочитал → проверил → записал»: pysqlite открывает транзакцию только перед первой записью, а проверка читает без блокировки.
     Поэтому два параллельных запроса, где порт Q в одном становится назначением, а в другом — источником, оба проходят проверку, и
     уникальные индексы по одной колонке эту пару не ловят. Для одного пользователя риск мал; при одновременной работе нескольких человек
-    нужен PostgreSQL (README, «Известные ограничения»)."""
+    нужен PostgreSQL (docs/known-limitations.md, «Известные ограничения»)."""
     if session.get_bind().dialect.name != "postgresql":
         return
     ids = sorted({interface_id for interface_id in interface_ids if interface_id})

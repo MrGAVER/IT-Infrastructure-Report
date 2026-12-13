@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from docs_text import documentation_text
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -154,8 +155,8 @@ def test_documented_audit_retention_maximum_matches_the_constant():
     from app.constants import AUDIT_RETENTION_MAX_DAYS
 
     repository = BACKEND_DIR.parent
-    for name in (".env.example", "README.md"):
-        text = (repository / name).read_text(encoding="utf-8")
+    for name in (".env.example", "документация (README.md и docs/)"):
+        text = documentation_text() if name.startswith("документация") else (repository / name).read_text(encoding="utf-8")
         lines = [line for line in text.splitlines() if "3650" in line or "наибольший срок" in line]
         assert lines, f"{name}: нет строки с наибольшим сроком хранения аудита"
         message = f"{name}: граница в документации не равна AUDIT_RETENTION_MAX_DAYS"

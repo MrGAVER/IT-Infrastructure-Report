@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 import yaml
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
@@ -54,6 +55,6 @@ def test_env_example_has_non_empty_token_placeholder_and_keeps_bind_local():
 
 
 def test_readme_documents_token_and_bind():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = documentation_text()
     assert "INFRA_REGISTRY_BIND" in readme
     assert "INFRA_REGISTRY_SETUP_TOKEN" in readme

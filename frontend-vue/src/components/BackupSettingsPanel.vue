@@ -111,7 +111,7 @@ function reset() {
     <p v-else-if="!settings" class="hint" data-testid="backup-loading">Загрузка настроек…</p>
 
     <p v-else-if="!settings.supported" class="hint" data-testid="backup-unsupported">
-      {{ settings.unsupported_reason }} Периодичность и каталог копий задаются в файле <code>.env</code> и средствами СУБД — см. README, раздел «Периодические
+      {{ settings.unsupported_reason }} Периодичность и каталог копий задаются в файле <code>.env</code> и средствами СУБД — см. docs/backups.md, раздел «Периодические
       резервные копии».
     </p>
 

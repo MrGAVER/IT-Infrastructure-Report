@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
@@ -153,6 +154,6 @@ def test_the_job_uses_the_same_node_and_python_as_the_test_job(windows_job):
 # README
 # ---------------------------------------------------------------------------------------------------------------------
 def test_readme_describes_the_audits_of_the_windows_build():
-    text = README.read_text(encoding="utf-8")
+    text = documentation_text()
     for needle in ("build-windows", "audit:gate", "pip_audit", "requirements-build.lock"):
         assert needle in text, f"в README нет «{needle}»"

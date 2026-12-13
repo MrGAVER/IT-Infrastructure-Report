@@ -6,7 +6,7 @@
 дословно ТЕ ЖЕ функции (is_row_values/device_row_values/connection_row_values_list/
 vm_row_values) — специально, чтобы вывод конструктора и регламентированного отчёта не могли
 разойтись по одной и той же причине, по которой в проекте вообще принято выносить общую логику в
-одно место (см. README, "Shared helpers prevent divergence").
+одно место.
 
 Как это соотносится с report_grid.py: с точки зрения grid-движка виртуальная сущность — это ROOT
 ENTITY для повторяющейся строки, как и обычная (root_entity в data_source), просто без to_one/

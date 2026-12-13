@@ -2,8 +2,8 @@
 // Регламентный отчёт (Листы 1-4) — ключевая функция приложения (см. Общее описание
 // приложения). Здесь только вызов уже существующей серверной генерации с фильтрами;
 // шаблоны конструктора произвольных отчётов управляются на отдельном экране
-// (см. ReportTemplatesView.vue) — визуальный grid/блочный редактор их содержимого
-// не перенесён на новый стек в этой итерации, см. README.
+// (см. ReportTemplatesView.vue); их содержимое правят визуальные редакторы ReportGridEditorView.vue
+// (Excel) и ReportDocxEditorView.vue (Word).
 import { onMounted, ref } from 'vue'
 import { useInformationSystemsStore } from '../stores/informationSystems'
 import { useCatalogsStore } from '../stores/catalogs'
