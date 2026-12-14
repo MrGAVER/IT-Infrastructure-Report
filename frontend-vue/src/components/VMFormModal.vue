@@ -58,10 +58,9 @@ function emptyForm() {
 }
 const form = reactive(emptyForm())
 
-// Staged локально до сохранения самой ВМ — так же, как vmIpRows/vmOpenPortRows
-// в vanilla-версии (до 2.60.0): для НОВОЙ ВМ строки можно
-// заполнить сразу в той же форме, ещё до того, как у записи появится id, а
-// реально отправить на сервер только после того, как известен id (см. submit()).
+// Staged локально до сохранения самой ВМ: для НОВОЙ ВМ строки можно заполнить сразу в той же
+// форме, ещё до того, как у записи появится id, а реально отправить на сервер только после того,
+// как известен id (см. submit()).
 const vmIps = ref<VmIpDraftRow[]>([])
 const openPorts = ref<OpenPortDraftRow[]>([])
 const softwareAssets = ref<SoftwareAssetDraftRow[]>([])

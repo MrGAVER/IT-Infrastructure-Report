@@ -198,13 +198,14 @@ def test_export_vsdx_returns_binary_content(client, db_session):
     assert len(r.content) > 0
 
 
-def test_export_updates_last_export_format(client, db_session):
+def test_last_export_format_is_remembered_by_put_and_not_by_export(client, db_session):
     _seed_device(db_session)
     diagram = client.post("/api/v1/diagrams", json={"name": "Диаграмма last-export"}).json()
-    # A-13: безопасный GET по умолчанию ничего не пишет; формат запоминается по явной просьбе клиента (persist_export).
-    client.get(f"/api/v1/diagrams/{diagram['id']}/export", params={"format": "svg", "persist_export": "true"})
-    updated = client.get(f"/api/v1/diagrams/{diagram['id']}").json()
-    assert updated["last_export_format"] == "svg"
+    # Безопасный GET ничего не пишет (ревью 2.164.0, п. 1): формат запоминает отдельный PUT, который проходит проверку роли и CSRF.
+    assert client.get(f"/api/v1/diagrams/{diagram['id']}/export", params={"format": "svg"}).status_code == 200
+    assert client.get(f"/api/v1/diagrams/{diagram['id']}").json()["last_export_format"] is None
+    assert client.put(f"/api/v1/diagrams/{diagram['id']}/last-export-format", json={"format": "svg"}).status_code == 200
+    assert client.get(f"/api/v1/diagrams/{diagram['id']}").json()["last_export_format"] == "svg"
 
 
 def test_export_rejects_unknown_format(client):

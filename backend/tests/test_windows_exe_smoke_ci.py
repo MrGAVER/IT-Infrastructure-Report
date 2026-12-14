@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
@@ -154,6 +155,6 @@ def test_the_smoke_step_does_not_mention_the_build_script(steps):
 # README
 # ---------------------------------------------------------------------------------------------------------------------
 def test_readme_describes_the_smoke_start_and_the_weekly_run():
-    text = README.read_text(encoding="utf-8")
+    text = documentation_text()
     assert "smoke" in text.lower() and "раз в неделю" in text
     assert "workflow_dispatch" in text or "вручную" in text

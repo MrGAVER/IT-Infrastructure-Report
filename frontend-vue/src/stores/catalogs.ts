@@ -1,8 +1,6 @@
 // Стор справочников: подгружает статичные каталоги (типы устройств, производители,
 // здания, помещения, структурные единицы и т.п.) один раз за сессию и резолвит
-// id → отображаемое имя для колонок таблиц. Аналог CACHEABLE_LIST_RESOURCES +
-// lookupLabel() в прежнем vanilla-фронтенде (удалён в 2.60.0), но с типами
-// и явным состоянием загрузки вместо ad-hoc Map-кеша поверх fetch().
+// id → отображаемое имя для колонок таблиц, с типами и явным состоянием загрузки.
 import { defineStore } from 'pinia'
 import { listAllResource, api, type AllPagesResponse } from '../api/client'
 import { warnIfTruncated } from '../composables/useTruncationWarning'

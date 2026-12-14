@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from app.services import exe_settings
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 BAT = ROOT / "installer" / "build_windows.bat"
@@ -75,7 +76,7 @@ def test_final_message_names_the_real_data_location():
     assert "рядом с InfraRegistry.exe" in message and "INFRA_REGISTRY_DATA_DIR" in message
     launcher = LAUNCHER.read_text(encoding="utf-8")
     assert 'os.getenv("INFRA_REGISTRY_DATA_DIR", str(app_dir()))' in launcher, "сообщение должно соответствовать launcher.data_dir()"
-    assert "рядом с исполняемым файлом" in README.read_text(encoding="utf-8")
+    assert "рядом с исполняемым файлом" in documentation_text()
 
 
 class TestReadmeExe:

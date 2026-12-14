@@ -125,5 +125,5 @@ def test_postgresql_is_left_to_the_database_tools(tmp_path):
     result = _run("postgresql+psycopg://infra:secret@127.0.0.1:1/infra_registry", tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert "не SQLite" in result.stdout and "README" in result.stdout
+    assert "не SQLite" in result.stdout and "docs/docker.md" in result.stdout
     assert _backups(tmp_path) == []

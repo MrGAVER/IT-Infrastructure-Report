@@ -16,6 +16,7 @@ from ...constants import ErrorCode, UserRole
 from ...models import User
 from ..login_throttle import LoginThrottle
 from ._common import request_client_ip, too_many_attempts
+from .proxy_headers import _normalize_host
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,10 @@ logger = logging.getLogger(__name__)
 # а не пользователя, и «пришёл с localhost» ничего не доказывает.
 _PROXY_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
 _LOCALHOST_ADDRESSES = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
+# Имена, под которыми владелец открывает реестр с этого же компьютера. Список заголовков прокси выше — чёрный список: прокси на
+# том же хосте, который их не ставит (или ставит другие — X-Client-IP, CF-Connecting-IP, True-Client-IP), сделал бы «локальными» всех
+# удалённых клиентов. Обычно такой прокси сохраняет внешний Host, поэтому Host тоже должен быть локальным (белый список).
+_LOCAL_HOST_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # Троттлинг подбора токена установки: после SETUP_TOKEN_FREE_ATTEMPTS неверных значений с одного адреса каждая следующая
 # попытка ждёт вдвое дольше (до SETUP_TOKEN_MAX_DELAY). Отдельный экземпляр LoginThrottle, а не ключ в троттлинге входа: у каждого
@@ -46,11 +51,24 @@ def _auth_enabled(request: Request) -> bool:
     return bool(getattr(request.state, "auth_enabled", True))
 
 
+def _request_host_name(request: Request) -> str:
+    """Имя из заголовка Host без порта и скобок, в нижнем регистре: «LocalHost:8000» → «localhost», «[::1]:8000» → «::1».
+    Нет заголовка — пустая строка (в HTTP/1.1 он обязателен, а TrustedHostMiddleware и так отвечает 400 на пустой)."""
+    return _normalize_host(request.headers.get("host", "")).casefold()
+
+
 def _is_direct_localhost(request: Request) -> bool:
+    """Запрос пришёл с этого же компьютера напрямую: адрес клиента — loopback, нет заголовков прокси и Host — локальное имя.
+
+    Третье условие закрывает прокси на том же хосте, не ставящий известных заголовков: он делает адрес любого клиента loopback-ным,
+    но Host остаётся внешним (имя сервера). Открывающий реестр по другому имени с этого же компьютера (например, по имени
+    ПК из INFRA_REGISTRY_ALLOWED_HOSTS) получает отказ и вводит токен установки — безопасный отказ вместо передачи настройки чужому."""
     client = request.client
     if client is None or client.host not in _LOCALHOST_ADDRESSES:
         return False
-    return not any(header in request.headers for header in _PROXY_HEADERS)
+    if any(header in request.headers for header in _PROXY_HEADERS):
+        return False
+    return _request_host_name(request) in _LOCAL_HOST_NAMES
 
 
 def _effective_setup_token() -> str:

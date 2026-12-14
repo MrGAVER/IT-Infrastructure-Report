@@ -23,6 +23,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models import InterfaceVLAN
 from app.services import port_sync_reconcile
+from app.services.port_sync_reconcile import loading, model as reconcile_model, service as reconcile_service
 from test_port_sync_reconcile import APPLY, World
 
 
@@ -45,7 +46,7 @@ class _CallLog:
     def __init__(self, monkeypatch) -> None:
         self.events: list[str] = []
         self.locked: list[set[str]] = []
-        real_lock, real_load = port_sync_reconcile._lock_interfaces, port_sync_reconcile._load_ports
+        real_lock, real_load = reconcile_service._lock_interfaces, reconcile_service._load_ports
 
         def lock(session, interface_ids):
             self.events.append("lock")
@@ -56,8 +57,8 @@ class _CallLog:
             self.events.append("load")
             return real_load(session, interface_ids)
 
-        monkeypatch.setattr(port_sync_reconcile, "_lock_interfaces", lock)
-        monkeypatch.setattr(port_sync_reconcile, "_load_ports", load)
+        monkeypatch.setattr(reconcile_service, "_lock_interfaces", lock)  # имя читает расчёт плана в service
+        monkeypatch.setattr(reconcile_service, "_load_ports", load)
 
 
 class TestWhatIsLocked:
@@ -96,29 +97,29 @@ class TestLockStatement:
     IDS = ["iface-1", "iface-2"]
 
     def test_renders_for_update_in_a_stable_order_on_postgresql(self):
-        sql = str(port_sync_reconcile._lock_statement(self.IDS).compile(dialect=postgresql.dialect()))
+        sql = str(loading._lock_statement(self.IDS).compile(dialect=postgresql.dialect()))
         assert sql.rstrip().endswith("FOR UPDATE")
         assert "ORDER BY device_interfaces.id" in sql, "единый порядок захвата строк исключает взаимную блокировку двух применений"
 
     def test_is_a_safe_no_op_on_sqlite(self):
-        sql = str(port_sync_reconcile._lock_statement(self.IDS).compile(dialect=sqlite.dialect()))
+        sql = str(loading._lock_statement(self.IDS).compile(dialect=sqlite.dialect()))
         assert "FOR UPDATE" not in sql
 
     def test_refreshes_rows_already_loaded_into_the_session(self):
-        assert port_sync_reconcile._lock_statement(self.IDS).get_execution_options().get("populate_existing") is True
+        assert loading._lock_statement(self.IDS).get_execution_options().get("populate_existing") is True
 
     def test_many_ports_are_locked_in_chunks(self, db_session, monkeypatch):
         statements: list[int] = []
-        real = port_sync_reconcile._lock_statement
-        monkeypatch.setattr(port_sync_reconcile, "_lock_statement", lambda ids: statements.append(len(ids)) or real(ids))
+        real = loading._lock_statement
+        monkeypatch.setattr(loading, "_lock_statement", lambda ids: statements.append(len(ids)) or real(ids))
 
-        port_sync_reconcile._lock_interfaces(db_session, [f"id-{n:04d}" for n in range(port_sync_reconcile._CHUNK * 2 + 5)])
+        loading._lock_interfaces(db_session, [f"id-{n:04d}" for n in range(reconcile_model._CHUNK * 2 + 5)])
 
-        assert statements == [port_sync_reconcile._CHUNK, port_sync_reconcile._CHUNK, 5]
+        assert statements == [reconcile_model._CHUNK, reconcile_model._CHUNK, 5]
 
     def test_duplicates_and_empty_input_are_harmless(self, db_session):
-        port_sync_reconcile._lock_interfaces(db_session, [])
-        port_sync_reconcile._lock_interfaces(db_session, ["missing", "missing"])
+        loading._lock_interfaces(db_session, [])
+        loading._lock_interfaces(db_session, ["missing", "missing"])
 
 
 @pytest.mark.postgres_only  # на SQLite фикстуры делят одно соединение между потоками (StaticPool), а FOR UPDATE не рисуется

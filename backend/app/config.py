@@ -62,6 +62,20 @@ def _flag_env(name: str, *, env: Environ | None = None) -> bool:
     return _environ(env).get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _tristate_env(name: str, *, env: Environ | None = None) -> bool | None:
+    """Переключатель «авто / да / нет»: не задано, пусто или «auto» — None (решает программа), «1», «true», «yes», «on» — True,
+    «0», «false», «no», «off» — False (регистр и пробелы не важны). Любое другое значение — ошибка запуска: опечатка в настройке
+    безопасности не должна молча означать «авто»."""
+    raw = _environ(env).get(name, "").strip().lower()
+    if raw in {"", "auto"}:
+        return None
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name}: допустимы auto, 1 или 0, получено {raw!r}")
+
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 
@@ -201,6 +215,11 @@ class Settings:
     # Content-Security-Policy для интерфейса и API. Пустая строка отключает заголовок целиком (например, если политику выставляет
     # обратный прокси); любое другое значение заменяет политику по умолчанию.
     csp_policy: str
+    # Считать ли соединение защищённым (TLS) для флага Secure у cookie сессии и заголовка HSTS. None («auto», по умолчанию) — по схеме
+    # запроса из ASGI scope: «https» защищённое. Схема верна не всегда: если TLS завершает прокси, не перечисленный в FORWARDED_ALLOW_IPS,
+    # uvicorn не доверяет его X-Forwarded-Proto, схема остаётся «http», и cookie уходит без Secure, а HSTS нет. True («1») —
+    # всегда защищённое (за TLS-прокси; по прямому HTTP браузер не примет Secure-cookie, и вход не заработает), False («0») — никогда.
+    cookie_secure: bool | None
     # Аутентификация выключаема на уровне данных (AuthSettings.enabled, см. services/auth/settings.py) — переменные ниже настраивают
     # её поведение, когда она включена, а не сам факт включения.
     auth_session_ttl_hours: float
@@ -268,6 +287,7 @@ class Settings:
             max_request_body_bytes=_number_env("INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES", 2 * 1024 * 1024, int, minimum=0, env=variables),
             setup_token=variables.get("INFRA_REGISTRY_SETUP_TOKEN", ""),
             csp_policy=variables.get("INFRA_REGISTRY_CSP", _DEFAULT_CSP_POLICY),
+            cookie_secure=_tristate_env("INFRA_REGISTRY_COOKIE_SECURE", env=variables),
             # минимум — одна минута: меньшее значение (в т. ч. 0) делает сессию непригодной: вход проходит, а следующий запрос — 401
             auth_session_ttl_hours=_number_env("INFRA_REGISTRY_SESSION_TTL_HOURS", 12.0, float, minimum=1 / 60, env=variables),
             auth_max_failed_attempts=_number_env("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", 10, int, minimum=1, env=variables),

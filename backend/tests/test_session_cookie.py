@@ -144,7 +144,7 @@ class TestCsrf:
 
     def test_a_same_origin_write_with_the_cookie_is_accepted(self, cookie_client):
         _login(cookie_client)
-        response = cookie_client.post(f"{API}/resources/manufacturers", json={"name": "Свой сайт"}, headers={"Origin": "http://testserver"})
+        response = cookie_client.post(f"{API}/resources/manufacturers", json={"name": "Свой сайт"}, headers={"Origin": "http://localhost"})
         assert response.status_code == 201, response.text
 
     def test_login_itself_rejects_a_cross_origin_request(self, cookie_client):

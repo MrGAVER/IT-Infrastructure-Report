@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from packaging.requirements import Requirement
 from packaging.version import Version
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
@@ -168,7 +169,7 @@ def test_ci_audits_the_build_lock_without_blocking_the_build():
 
 
 def test_readme_describes_the_build_lock():
-    text = _read(README)
+    text = documentation_text()
     assert "requirements-build.lock" in text
     assert "uv pip compile requirements-build.txt --universal --generate-hashes --python-version 3.12 -o requirements-build.lock" in text
     assert "ставят пакеты по диапазонам" not in text and "пока\nставит пакеты по диапазонам" not in text

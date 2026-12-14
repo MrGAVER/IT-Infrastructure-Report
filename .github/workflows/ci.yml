@@ -82,7 +82,7 @@ jobs:
 
       - name: Lock-файлы backend актуальны (requirements*.lock соответствуют requirements*.txt, включая набор для сборки EXE)
         # Правили requirements.txt, но не пересобрали lock — Docker, CI и сборка EXE поставили бы старые версии. Пересборка идёт
-        # с учётом уже закреплённых версий, поэтому при актуальном lock diff пуст. Как обновить — README, «Зависимости backend».
+        # с учётом уже закреплённых версий, поэтому при актуальном lock diff пуст. Как обновить — docs/project-structure.md, «Зависимости backend».
         run: |
           pip install uv
           cd backend

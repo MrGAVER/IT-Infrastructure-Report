@@ -278,10 +278,20 @@ describe('diagram: ответ на действие над схемой и сх�
   })
 
   it('exportAs: файл всё равно скачивается, но «последний формат экспорта» не записывается в открытую схему 2', async () => {
-    const store = await answeredAfterSwitch(
-      (s) => s.exportAs('svg' as never),
-      (server) => server.ok('/diagrams/схема-1/export', {}),
-    )
+    const server = controlledFetch()
+    const store = useDiagramStore()
+    store.diagram = diagramBody('схема-1') as unknown as Store['diagram']
+    const action = store.exportAs('svg' as never)
+    await server.sent(1)
+    const load = store.load('схема-2')
+    await server.sent(2)
+    server.ok('/diagrams/схема-2', diagramBody('схема-2'))
+    await load
+
+    server.ok('/export', {}) // файл схемы 1 пришёл, когда открыта уже схема 2
+    await server.sent(3) // сразу после скачивания уходит запрос «запомнить формат» — для схемы 1
+    server.ok('/diagrams/схема-1/last-export-format', { status: 'ok' })
+    await action
 
     expect(saveBlob).toHaveBeenCalledTimes(1)
     expect(store.diagram?.id).toBe('схема-2')
@@ -290,10 +300,15 @@ describe('diagram: ответ на действие над схемой и сх�
   })
 
   it('exportAs: если схема та же — формат запоминается', async () => {
-    const store = await answeredOnSameDiagram(
-      (s) => s.exportAs('svg' as never),
-      (server) => server.ok('/diagrams/схема-1/export', {}),
-    )
+    const server = controlledFetch()
+    const store = useDiagramStore()
+    store.diagram = { ...diagramBody('схема-1') } as unknown as Store['diagram']
+    const action = store.exportAs('svg' as never)
+    await server.sent(1)
+    server.ok('/export', {})
+    await server.sent(2)
+    server.ok('/diagrams/схема-1/last-export-format', { status: 'ok' })
+    await action
 
     expect(saveBlob).toHaveBeenCalledTimes(1)
     expect(store.diagram?.last_export_format).toBe('svg')

@@ -23,7 +23,7 @@ from ..crud import audit
 def _increment_failed_attempts(session: Session, user_id: str) -> int:
     """Атомарный `UPDATE ... SET failed_attempts = failed_attempts + 1` в самой БД — а не
     read-modify-write в Python (было: `user.failed_attempts += 1; session.commit()`). При
-    нескольких процессах backend за общей БД (см. README — серверный вариант, Docker+PostgreSQL)
+    нескольких процессах backend за общей БД (см. docs/docker.md — серверный вариант, Docker+PostgreSQL)
     два параллельных неверных пароля от ОДНОГО пользователя, обработанные разными процессами
     почти одновременно, иначе могли оба прочитать один и тот же старый счётчик и оба записать
     n+1 вместо n+2 — теряя попытку из порога AUTH_MAX_FAILED_ATTEMPTS. Postgres выполняет такой

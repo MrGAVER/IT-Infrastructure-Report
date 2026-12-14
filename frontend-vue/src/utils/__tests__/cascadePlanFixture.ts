@@ -1,5 +1,5 @@
 // Фикстуры плана каскадной смены режима порта для тестов (форма ответа сервера —
-// backend/app/services/vlan_mode_cascade.py, тип — api/vlanModeCascade.ts).
+// backend/app/services/vlan_mode_cascade/, тип — api/vlanModeCascade.ts).
 import type { CascadeGroupChange, CascadePortChange, CascadeVlanRef, VlanModeCascadePlan } from '../../api/vlanModeCascade'
 
 export function vlanRef(vlanId: number, name = ''): CascadeVlanRef {

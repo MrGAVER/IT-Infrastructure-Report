@@ -103,7 +103,7 @@ def test_unknown_diagram_and_format_are_answered_before_a_slot_is_needed(client,
 
 def test_a_refused_export_does_not_touch_the_database(client, db_session, diagram, full_slots):
     before = db_session.get(diagrams_module.SavedDiagram, diagram["id"]).last_export_format
-    response = client.get(f"/api/v1/diagrams/{diagram['id']}/export", params={"format": "vsdx", "persist_export": "true"})
+    response = client.get(f"/api/v1/diagrams/{diagram['id']}/export", params={"format": "vsdx"})
     assert response.status_code == 503
     db_session.expire_all()
     assert db_session.get(diagrams_module.SavedDiagram, diagram["id"]).last_export_format == before

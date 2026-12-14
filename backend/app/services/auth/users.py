@@ -51,7 +51,7 @@ def _commit_catching_username_conflict(session: Session, requested_username: Opt
 
 def lock_active_admins(session: Session) -> list[User]:
     """SELECT ... FOR UPDATE по ВСЕМ активным администраторам (не исключая никого) — задел на
-    многопроцессный деплой (см. README: серверный вариант — Docker + PostgreSQL, несколько
+    многопроцессный деплой (см. docs/docker.md: серверный вариант — Docker + PostgreSQL, несколько
     процессов backend за одной БД). Без блокировки строк «проверить количество, затем изменить»
     — это классический TOCTOU: два администратора A и B, каждый на СВОЁМ процессе одновременно
     разжалуют/удаляют себя или друг друга — оба параллельно читают «остался ещё один админ» (видя

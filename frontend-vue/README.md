@@ -1,7 +1,7 @@
 # frontend-vue — концепция «Диспетчерская» (Vue 3 + TypeScript)
 
 **Единственный UI приложения** (с версии 2.60.0 — vanilla-фронтенд `frontend/` и раздача на
-`/legacy` удалены, см. корневой README, раздел «Изменения»; до этого — основной UI с 2.45.0,
+`/legacy` удалены, см. запись 2.60.0 в [CHANGELOG](../docs/changelog/2.50-2.99.md); до этого — основной UI с 2.45.0,
 поверх существующего FastAPI-бэкенда). Это концепция **Б, «Диспетчерская»**: тёмная NOC-консоль
 дежурного инженера с несколькими выбираемыми цветовыми схемами.
 
@@ -244,7 +244,7 @@ npm run format:check
 - **Шаблон с `<` и `>` в тексте.** Строки вида «<порт>.<VLAN>» не пишите внутри `{{ }}` в шаблоне: Vue разбирает их верно, а Prettier принимает
   за теги и падает с `SyntaxError`. Вынесите строку в `computed` или константу (пример — `hint` в `InterfaceSubinterfacesEditor.vue`).
 
-Бэкенд должен быть поднят отдельно на `127.0.0.1:8000` (см. корневой README) —
+Бэкенд должен быть поднят отдельно на `127.0.0.1:8000` (см. [docs/local-run.md](../docs/local-run.md)) —
 `vite.config.ts` содержит прокси `/api -> http://127.0.0.1:8000`, тот же
 same-origin принцип, что и в проде, где собранный `dist/` раздаётся самим
 FastAPI (см. `backend/app/api/system.py`, `backend/app/main.py`, `FRONTEND_DIR`).
@@ -278,7 +278,7 @@ registry.npmjs.org` или `Not Found - POST …/-/npm/v1/security/…`), ниж
 proxy`, `npm config get https-proxy`); registry-зеркало должно поддерживать `npm audit`.
 Блок `overrides` в `package.json` (`minimatch` `^11.0.8`, `glob` `^14.0.6`) закрывает замечания к dev-инструментам, пока `typescript-eslint`
 и `@vue/test-utils` (через `js-beautify`) сами не перешли на исправленные версии; подробности и условие снятия — в корневом
-[`README.md`](../README.md), раздел «Зависимости backend» → «Цепочка поставок». Не используйте `npm audit fix --force`: он понижает
+[`docs/project-structure.md`](../docs/project-structure.md), раздел «Зависимости backend» → «Цепочка поставок». Не используйте `npm audit fix --force`: он понижает
 `typescript-eslint`, `eslint-plugin-vue` и `@vue/test-utils`. После правки `package.json` пересобирайте lock командой `npm install`, а проверяйте `npm ci`.
 
 ### E2E-проверки интерфейса (Playwright)
@@ -412,7 +412,7 @@ npx playwright show-report          # HTML-отчёт после прогона 
   `style`. Проверка — не соглашение, а тест: e2e идёт в настоящем Chromium против бэкенда с боевой политикой, и страж `cspGuard`
   (`e2e/fixtures.ts`) валит любой тест, на странице которого сработало нарушение CSP. Новый код, ставящий стиль строкой через
   `setAttribute('style', …)`, `<style>` или `v-html` с `style`, этот тест не пройдёт. Если стороннему фронтенду всё-таки нужны встроенные
-  стили, послабление задают явно через `INFRA_REGISTRY_CSP` (значение целиком, README корня, «Безопасность по умолчанию»).
+  стили, послабление задают явно через `INFRA_REGISTRY_CSP` (значение целиком, docs/security.md, «Безопасность по умолчанию»).
   **На будущее** — перейти на cookie `HttpOnly; SameSite=Strict` (токен станет недоступен скриптам) и добавить CSRF-токен для запросов,
   меняющих данные; проверка Origin для этого уже готова: `SameOriginGuardMiddleware` в `backend/app/services/csrf_guard.py` отклоняет
   POST/PUT/PATCH/DELETE к `/api/` с чужого origin (403 `CROSS_ORIGIN_BLOCKED`) при любом режиме аутентификации, так что при переходе на cookie
@@ -521,7 +521,7 @@ npx playwright show-report          # HTML-отчёт после прогона 
   вложенная модалка ради выбора родителя — не оправдано для формы из одного
   поля), но с 2.58.1 доступен в полноценной форме на экране «Другие
   справочники» (`CatalogRecordFormModal.vue`) — там же, где теперь и весь
-  остальной CRUD для `departments`, см. корневой README.
+  остальной CRUD для `departments`.
   _Важные детали реализации:_ `QuickAddModal.vue` телепортируется в
   `document.body` (`<Teleport to="body">`) — без этого, открытая из кнопки
   внутри формы устройства/ВМ/ИС, она оказалась бы вложенным `<form>`

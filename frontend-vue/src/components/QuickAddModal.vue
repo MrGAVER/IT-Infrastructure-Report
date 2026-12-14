@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Универсальная модалка быстрого добавления записи справочника — форма строится динамически
 // по схеме из quickAdd/schema.ts, без отдельного Vue-компонента на каждый из полутора десятков
-// справочников. Портировано с openQuickModal()/saveQuickForm() прежнего vanilla-фронтенда (до 2.60.0)
-// (см. schema.ts про то, что сознательно не перенесено).
+// справочников (вложенное быстрое добавление и его ограничения — см. schema.ts).
 import { computed, reactive, ref, useId } from 'vue'
 import { createResource } from '../api/client'
 import { useCatalogsStore, sortProtocolPortCatalog } from '../stores/catalogs'

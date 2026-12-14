@@ -19,6 +19,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ... import config
+from ._common import is_secure_transport
 
 _SECURITY_HEADERS = {
     # Базовый набор против MIME-sniffing и кликджекинга для встроенного Vue-интерфейса.
@@ -34,7 +35,8 @@ _SECURITY_HEADERS = {
 }
 
 # HSTS ставится только на ответы по HTTPS (по HTTP браузер заголовок игнорирует). Схему берём из scope: за доверенным обратным
-# прокси uvicorn подставляет её из X-Forwarded-Proto (FORWARDED_ALLOW_IPS). Полгода без includeSubDomains и preload: на соседних
+# прокси uvicorn подставляет её из X-Forwarded-Proto (FORWARDED_ALLOW_IPS); за недоверенным TLS-прокси защищённость задаёт
+# INFRA_REGISTRY_COOKIE_SECURE (_common.is_secure_transport). Полгода без includeSubDomains и preload: на соседних
 # поддоменах организации может быть HTTP, а запрет возврата к HTTP для всего домена на год — слишком дорогая ошибка настройки.
 # Прокси, который сам ставит HSTS (например, с preload), не перезаписывается (setdefault).
 HSTS_VALUE = "max-age=15552000"
@@ -50,13 +52,14 @@ _NO_STORE_PREFIX = "/api/"
 def apply_security_headers(headers: MutableHeaders, path: str = "", scheme: str = "") -> None:
     """Дописывает недостающие заголовки безопасности; уже стоящие не трогает (регистр имени не важен).
 
-    scheme — схема запроса из ASGI scope («https» включает Strict-Transport-Security)."""
+    scheme — схема запроса из ASGI scope: «https» включает Strict-Transport-Security,
+    если INFRA_REGISTRY_COOKIE_SECURE не переопределяет."""
     for header, value in _SECURITY_HEADERS.items():
         headers.setdefault(header, value)
-    if scheme == "https":
+    if is_secure_transport(scheme):
         headers.setdefault("Strict-Transport-Security", HSTS_VALUE)
-    # Content-Security-Policy — второй рубеж после DOMPurify: токен сессии лежит в localStorage, и любая
-    # XSS означала бы его кражу. Политику можно заменить или отключить через INFRA_REGISTRY_CSP
+    # Content-Security-Policy — второй рубеж после DOMPurify: токен сессии в HttpOnly-cookie, и XSS его не прочтёт, но выполнит
+    # запросы от имени вошедшего и вынесет данные реестра. Политику можно заменить или отключить через INFRA_REGISTRY_CSP
     # (см. config.settings.csp_policy) — например, когда её выставляет обратный прокси.
     if config.settings.csp_policy and path not in _CSP_EXEMPT_PATHS:
         headers.setdefault("Content-Security-Policy", config.settings.csp_policy)

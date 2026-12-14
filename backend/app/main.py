@@ -48,6 +48,7 @@ from .services.network_access import (
 from .services.audit_retention import run_scheduled_cleanup_in_own_session
 from .services.consistency.approvals import rekey_legacy_approvals
 from .services.port_sync_store import ensure_default_rules
+from .services.runtime import AppRuntime
 from .services.openapi_errors import install_error_formats
 from .services.request_errors import request_validation_handler
 
@@ -73,17 +74,6 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await scheduler.stop()
-
-
-# Документация API выключена по умолчанию (config.settings.enable_docs): None вместо адреса снимает сами маршруты.
-app = FastAPI(
-    title="РИС — Реестр ИТ-инфраструктуры",
-    version=APP_VERSION,
-    lifespan=lifespan,
-    docs_url="/docs" if config.settings.enable_docs else None,
-    redoc_url="/redoc" if config.settings.enable_docs else None,
-    openapi_url="/openapi.json" if config.settings.enable_docs else None,
-)
 
 
 # Порядок add_middleware() важен: Starlette оборачивает мидлвари в порядке, ОБРАТНОМ порядку
@@ -139,54 +129,12 @@ def install_http_security(
         app.add_middleware(ClientAccessMiddleware, networks=allowed_clients)
 
 
-app.add_middleware(AuthGateMiddleware)
-install_http_security(
-    app,
-    allowed_hosts=config.settings.allowed_hosts,
-    cors_origins=config.settings.cors_allowed_origins,
-    allowed_clients=ALLOWED_CLIENT_NETWORKS,
-    trust_forwarded_host=forwarded_host_trusted(config.settings.forwarded_allow_ips),
-    max_body_bytes=config.settings.max_request_body_bytes,
-    accept_ip_hosts=config.settings.accept_ip_hosts,
-)
-# Заголовки безопасности — САМЫЙ внешний слой: после install_http_security, потому что последний добавленный
-# слой в Starlette стоит снаружи. Так их получают и ответы, которые формируют внутренние слои сами (400 по Host, 403 по клиенту и origin,
-# 413).
-app.add_middleware(SecurityHeadersMiddleware)
-app.include_router(auth_router)
-app.include_router(preferences_router)
-# Бывший api/system.py (357 строк) разрезан по темам; адреса эндпоинтов не менялись.
-app.include_router(system_router)
-app.include_router(consistency_router)
-app.include_router(listings_router)
-app.include_router(vms_router)
-app.include_router(vlan_router)
-app.include_router(reports_router)
-app.include_router(device_stacks_router)
-app.include_router(frontend_assets_router)
-app.include_router(devices_router)
-app.include_router(resources_router)
-app.include_router(port_config_router)
-app.include_router(port_sync_router)
-app.include_router(audit_log_router)
-app.include_router(backup_settings_router)
-app.include_router(report_builder_router)
-app.include_router(diagrams_router)
-
-# 422 при ошибке разбора запроса — строкой на русском, как остальные 422 приложения (по умолчанию FastAPI отдаёт список объектов).
-app.add_exception_handler(RequestValidationError, request_validation_handler)
-# Схема OpenAPI описывает те же ответы, что отдают обработчики: 422 — строкой, 413 — для операций с телом.
-install_error_formats(app, max_body_bytes=config.settings.max_request_body_bytes)
-
-
-@app.exception_handler(ReferencedRecordError)
 async def referenced_record_handler(request: Request, exc: ReferencedRecordError) -> JSONResponse:
     """Защита уровня ORM (before_delete, см. services/integrity.py) сработала в обход
     delete_resource() — отдаём тот же 409 с тем же кодом и текстом, а не 500."""
     return JSONResponse(status_code=409, content={"detail": {"code": exc.code, "message": str(exc)}})
 
 
-@app.exception_handler(DataError)
 async def data_error_handler(request: Request, exc: DataError) -> JSONResponse:
     """Значение не подошло колонке по типу или размеру (на PostgreSQL — строка длиннее VARCHAR(n), число вне диапазона и т. п.)
     и не было поймано раньше: 422 вместо 500, текст драйвера клиенту не показывается (в нём бывают имена таблиц и
@@ -194,6 +142,30 @@ async def data_error_handler(request: Request, exc: DataError) -> JSONResponse:
     раньше и называет поле; это обработчик последней линии для остальных путей записи."""
     logger.warning("DataError при %s %s: %s", request.method, request.url.path, str(exc.orig)[:300] if exc.orig else type(exc).__name__)
     return JSONResponse(status_code=422, content={"detail": "Ошибка валидации: значение не подходит по типу или размеру."})
+
+
+DATABASE_BUSY_MESSAGE = "База занята, повторите запрос."
+DATABASE_BUSY_RETRY_AFTER_SECONDS = "2"
+
+
+def is_database_locked(exc: OperationalError) -> bool:
+    """SQLite отвечает «database is locked» («database table is locked»), когда другое соединение держит запись дольше
+    busy_timeout (db.SQLITE_BUSY_TIMEOUT_MS)."""
+    return "locked" in str(exc.orig).lower()
+
+
+async def operational_error_handler(request: Request, exc: OperationalError) -> JSONResponse:
+    """Блокировка БД при параллельных записях — временная ситуация: 503 с Retry-After вместо 500, текст драйвера клиенту не
+    показывается. Любая другая операционная ошибка (БД недоступна, обрыв соединения) по-прежнему поднимается как есть: это сбой
+    сервера, а не просьба повторить."""
+    if not is_database_locked(exc):
+        raise exc
+    logger.warning("База данных занята при %s %s: %s", request.method, request.url.path, str(exc.orig)[:200])
+    return JSONResponse(
+        status_code=503,
+        content={"detail": DATABASE_BUSY_MESSAGE},
+        headers={"Retry-After": DATABASE_BUSY_RETRY_AFTER_SECONDS},
+    )
 
 
 # Первая таблица, к которой обращается старт приложения (seed_defaults читает из неё маркер): если её нет, схема БД не создана.
@@ -328,25 +300,19 @@ def _warn_if_insecure_server_config(auth_enabled: bool) -> None:
         logger.warning(
             "Небезопасная конфигурация серверного развёртывания на PostgreSQL: %s. Эти дефолты рассчитаны на "
             "локальный однопользовательский "
-            "сценарий — для сервера, доступного нескольким сотрудникам, включите аутентификацию (см. раздел 'Аутентификация' в README) и "
+            "сценарий — для сервера, доступного нескольким сотрудникам, включите аутентификацию "
+            "(см. docs/features.md, раздел «Аутентификация и авторизация») и "
             "ограничьте INFRA_REGISTRY_CORS_ORIGINS конкретными адресами.",
             "; ".join(problems),
         )
 
-
-# Vue-фронтенд (frontend-vue/dist) — единственный UI, см. FRONTEND_DIR в config.py. Vite кладёт
-# хэшированные JS/CSS-чанки в assets/ и ссылается на них абсолютными путями '/assets/...'
-# (см. frontend-vue/vite.config.ts и собранный dist/index.html).
-assets_dir = config.settings.frontend_dir / "assets"
-if assets_dir.is_dir():
-    app.mount("/assets", StaticFiles(directory=assets_dir), name="vue-assets")
 
 # SPA-фоллбэк для клиентского роутинга Vue (vue-router в режиме createWebHistory(), см.
 # frontend-vue/src/router/index.ts) — прямой переход или обновление страницы на, например,
 # '/vms' должны вернуть index.html (а не 404), чтобы роутер сам открыл нужный экран на
 # клиенте, ровно как 'try_files $uri /index.html' в типичном nginx-конфиге для SPA.
 #
-# ВАЖНО: регистрируется САМЫМ ПОСЛЕДНИМ (после всех include_router выше и mount) —
+# ВАЖНО: регистрируется САМЫМ ПОСЛЕДНИМ (в create_app() — после всех include_router и mount) —
 # Starlette проверяет маршруты в порядке регистрации и возвращает первое совпадение, поэтому
 # любой более специфичный путь (/api/..., /assets/..., /icons.svg, /favicon.ico — все объявлены
 # раньше) перехватывается им первым, а этот catch-all ловит только то, что не подошло ни одному
@@ -356,7 +322,6 @@ if assets_dir.is_dir():
 _DOCS_PATHS = frozenset({"docs", "redoc", "openapi.json", "docs/oauth2-redirect"})
 
 
-@app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):
     if full_path == "api" or full_path.startswith("api/"):
         raise HTTPException(404, "Not Found")
@@ -367,3 +332,86 @@ def spa_fallback(full_path: str):
     if not index.is_file():
         raise HTTPException(500, f"Файл интерфейса не найден: {index}. Соберите frontend-vue (npm run build).")
     return FileResponse(index, media_type="text/html; charset=utf-8")
+
+
+def create_app(settings: config.Settings | None = None) -> FastAPI:
+    """Собирает приложение: мидлвари, роутеры, обработчики ошибок, раздача интерфейса.
+
+    ``settings`` задаёт то, что фиксируется при сборке: адреса документации API, допустимые Host/клиенты/origin, предел тела запроса.
+    Не задан — ``config.settings``. Значения, которые код читает в момент запроса, по-прежнему берутся из ``config.settings``
+    (так тесты подменяют их через ``override_settings``), поэтому второе приложение с другими настройками сборки
+    независимо от первого по мидлварям и маршрутам, но не по текущим значениям настроек.
+
+    В ``application.state``: ``settings`` — использованные настройки, ``allowed_client_networks`` — разобранный
+    INFRA_REGISTRY_ALLOWED_CLIENTS (неверная запись — ValueError при сборке: приложение не должно молча стартовать с «открытым» доступом
+    из-за опечатки), ``runtime`` — реестр процессного состояния (services/runtime.AppRuntime).
+
+    Пример: ``create_app(dataclasses.replace(config.settings, enable_docs=True))`` — приложение с открытой документацией API."""
+    settings = settings or config.settings
+    allowed_client_networks = parse_client_networks(settings.allowed_clients)
+    # Документация API выключена по умолчанию (settings.enable_docs): None вместо адреса снимает сами маршруты.
+    application = FastAPI(
+        title="РИС — Реестр ИТ-инфраструктуры",
+        version=APP_VERSION,
+        lifespan=lifespan,
+        docs_url="/docs" if settings.enable_docs else None,
+        redoc_url="/redoc" if settings.enable_docs else None,
+        openapi_url="/openapi.json" if settings.enable_docs else None,
+    )
+    application.state.settings = settings
+    application.state.allowed_client_networks = allowed_client_networks
+    application.state.runtime = AppRuntime()
+
+    application.add_middleware(AuthGateMiddleware)
+    install_http_security(
+        application,
+        allowed_hosts=settings.allowed_hosts,
+        cors_origins=settings.cors_allowed_origins,
+        allowed_clients=allowed_client_networks,
+        trust_forwarded_host=forwarded_host_trusted(settings.forwarded_allow_ips),
+        max_body_bytes=settings.max_request_body_bytes,
+        accept_ip_hosts=settings.accept_ip_hosts,
+    )
+    # Заголовки безопасности — САМЫЙ внешний слой: после install_http_security, потому что последний добавленный
+    # слой в Starlette стоит снаружи. Так их получают и ответы, которые формируют внутренние слои сами (400 по Host, 403 по клиенту и
+    # origin, 413).
+    application.add_middleware(SecurityHeadersMiddleware)
+    application.include_router(auth_router)
+    application.include_router(preferences_router)
+    application.include_router(system_router)
+    application.include_router(consistency_router)
+    application.include_router(listings_router)
+    application.include_router(vms_router)
+    application.include_router(vlan_router)
+    application.include_router(reports_router)
+    application.include_router(device_stacks_router)
+    application.include_router(frontend_assets_router)
+    application.include_router(devices_router)
+    application.include_router(resources_router)
+    application.include_router(port_config_router)
+    application.include_router(port_sync_router)
+    application.include_router(audit_log_router)
+    application.include_router(backup_settings_router)
+    application.include_router(report_builder_router)
+    application.include_router(diagrams_router)
+
+    # 422 при ошибке разбора запроса — строкой на русском, как остальные 422 приложения (по умолчанию FastAPI отдаёт список объектов).
+    application.add_exception_handler(RequestValidationError, request_validation_handler)
+    # Схема OpenAPI описывает те же ответы, что отдают обработчики: 422 — строкой, 413 — для операций с телом.
+    install_error_formats(application, max_body_bytes=settings.max_request_body_bytes)
+    application.add_exception_handler(ReferencedRecordError, referenced_record_handler)
+    application.add_exception_handler(DataError, data_error_handler)
+    application.add_exception_handler(OperationalError, operational_error_handler)
+
+    # Vue-фронтенд (frontend-vue/dist) — единственный UI, см. FRONTEND_DIR в config.py. Vite кладёт
+    # хэшированные JS/CSS-чанки в assets/ и ссылается на них абсолютными путями '/assets/...'
+    # (см. frontend-vue/vite.config.ts и собранный dist/index.html).
+    assets_dir = settings.frontend_dir / "assets"
+    if assets_dir.is_dir():
+        application.mount("/assets", StaticFiles(directory=assets_dir), name="vue-assets")
+    # SPA-фоллбэк регистрируется САМЫМ ПОСЛЕДНИМ (см. комментарий у spa_fallback): иначе он перехватывал бы более специфичные пути.
+    application.add_api_route("/{full_path:path}", spa_fallback, methods=["GET"], include_in_schema=False)
+    return application
+
+
+app = create_app()  # цель запуска: uvicorn app.main:app

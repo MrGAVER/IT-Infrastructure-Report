@@ -122,13 +122,19 @@ def list_resource(
     filters: dict[str, str] | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
+    with_total: bool = True,
 ):
+    """Страница записей ресурса. `total` — число всех записей, подходящих под фильтры: нужен интерфейсу для пагинации.
+
+    with_total=False пропускает COUNT(*) (`total` — None) для читателя, который идёт по страницам до конца и сам определяет конец по
+    неполной странице (экспорт журнала аудита, services/audit_export.py): иначе каждая из страниц заново считала бы весь
+    отфильтрованный набор."""
     model = model_for(resource)
     stmt = _apply_search(select(model), model, q)
     stmt = _apply_filters(stmt, model, filters)
     stmt = _apply_date_range(stmt, model, date_from, date_to)
     # Сортировка — только для страницы: в подзапросе подсчёта ORDER BY лишняя работа (особенно на PostgreSQL).
-    total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    total = (session.scalar(select(func.count()).select_from(stmt.subquery())) or 0) if with_total else None
     rows = session.scalars(_apply_ordering(stmt, model).offset(offset).limit(limit)).all()
     return {"items": _enrich_rows(model, rows, session), "total": total, "offset": offset, "limit": limit}
 

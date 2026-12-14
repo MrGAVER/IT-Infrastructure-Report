@@ -362,7 +362,7 @@ def test_a_failure_while_writing_the_port_rolls_back_the_whole_cascade(lab, monk
     _with_vlans(lab, port, 10)
     change = {"role": "management", "vlan_ids": [lab.vlan(10).id]}
     plan = _preview(lab, port, "access", change).json()
-    from app.services import vlan_mode_cascade as module
+    from app.services.vlan_mode_cascade import apply as module  # имя читает модуль применения каскада
 
     def broken(*_args, **_kwargs):
         raise RuntimeError("сбой записи роли и VLAN")

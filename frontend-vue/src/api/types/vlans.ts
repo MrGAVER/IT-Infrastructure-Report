@@ -46,8 +46,7 @@ export interface VLANDeviceAssignment {
  * VLANDomainDeviceLink (см. ниже), синхронизация — POST /api/v1/vlan-domains/{id}/sync
  * (backend/app/api/vlan.py:sync_vlan_domain), копирует VLAN устройства source_device_id на
  * всех остальных участников домена. source_device_id опционален: без него синхронизация
- * недоступна (кнопка скрыта в VLANDomainsPanel.vue, как и в vanilla-версии до 2.60.0, где в рендере
- * списка ресурсов кнопка «Синхронизировать» показывается только при x.source_device_id). */
+ * недоступна (кнопка скрыта в VLANDomainsPanel.vue). */
 export interface VLANDomain {
   id: string
   name: string
@@ -59,8 +58,7 @@ export interface VLANDomain {
 /** GET /api/v1/resources/device-vlans?physical_device_id=... — назначение VLAN устройству
  * (в отличие от interface_vlans — не привязано к конкретному порту, а к устройству в целом).
  * persist — обычный delete-затем-recreate через createResource/deleteResource (НЕ атомарный
- * PUT, в отличие от интерфейсов устройства и деталей ИС) — так же, как в vanilla-версии
- * (saveDeviceVlans в vanilla-версии до 2.60.0). */
+ * PUT, в отличие от интерфейсов устройства и деталей ИС). */
 export interface DeviceVLAN {
   id: string
   physical_device_id: string

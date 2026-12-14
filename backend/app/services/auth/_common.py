@@ -8,6 +8,7 @@ from typing import Optional
 
 from fastapi import HTTPException, Request
 
+from ... import config
 from ...constants import ErrorCode
 from ..timeutil import utcnow_naive
 
@@ -21,6 +22,14 @@ from ..timeutil import utcnow_naive
 # ---------------------------------------------------------------------------
 def naive_utc_now() -> datetime:
     return utcnow_naive()
+
+
+def is_secure_transport(scheme: str) -> bool:
+    """Защищённое ли соединение — для флага Secure у cookie сессии и заголовка HSTS. По умолчанию («auto») решает схема запроса,
+    а INFRA_REGISTRY_COOKIE_SECURE=1/0 переопределяет её: за TLS-прокси, которому uvicorn не доверяет (FORWARDED_ALLOW_IPS), схема
+    остаётся «http», хотя клиент пришёл по HTTPS. Одно место для обоих потребителей, чтобы cookie и HSTS не расходились."""
+    configured = config.settings.cookie_secure
+    return scheme == "https" if configured is None else configured
 
 
 def request_client_ip(request: Optional[Request]) -> Optional[str]:

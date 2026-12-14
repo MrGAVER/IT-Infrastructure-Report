@@ -202,12 +202,21 @@ export function deleteDiagram(id: string) {
  * браузерную страницу «файл недоступен». Сессия идёт HttpOnly-cookie, которую браузер прикладывает сам.
  */
 export async function exportDiagram(id: string, format: DiagramExportFormat): Promise<{ blob: Blob; filename: string }> {
-  const res = await fetch(`/api/v1/diagrams/${id}/export?format=${format}&persist_export=true`) // сессия — в HttpOnly-cookie
+  const res = await fetch(`/api/v1/diagrams/${id}/export?format=${format}`) // сессия — в HttpOnly-cookie
   // Текст ошибки берётся из JSON-тела `{detail}` (в том числе 503 «Сервер занят…» с Retry-After при ограничении тяжёлых экспортов),
   // а не выводится сырым телом ответа: `apiErrorFromResponse` — тот же разбор, что у `request()`.
   if (!res.ok) throw await apiErrorFromResponse(res)
   const filename = filenameFromDisposition(res.headers.get('Content-Disposition') ?? '', `diagram.${format}`)
   return { blob: await res.blob(), filename }
+}
+
+/**
+ * Запоминает формат последнего экспорта (основной формат сплит-кнопки). Отдельный PUT, а не побочный эффект GET .../export: безопасный
+ * метод ничего не пишет, а запись проходит проверку роли и защиту от CSRF. Для роли viewer сервер отвечает 403 — формат у него не
+ * запоминается, на скачивание файла это не влияет.
+ */
+export function rememberExportFormat(id: string, format: DiagramExportFormat) {
+  return api.put<{ status: string }>(`/diagrams/${id}/last-export-format`, { format })
 }
 
 /**

@@ -154,6 +154,13 @@ class DiagramRename(RequestBody):
         return checked_name(value)
 
 
+class DiagramExportFormatUpdate(RequestBody):
+    """PUT /api/v1/diagrams/{id}/last-export-format. Допустимость значения (svg|drawio|vsdx) проверяет обработчик: список форматов
+    живёт рядом с сериализаторами (api/diagrams.py:EXPORT_FORMATS), а модель тела его не импортирует."""
+
+    format: str = Field(max_length=10, description="Формат последнего экспорта: svg, drawio или vsdx.")
+
+
 class DiagramLayoutUpdate(RequestBody):
     """PUT /api/v1/diagrams/{id}/layout."""
 

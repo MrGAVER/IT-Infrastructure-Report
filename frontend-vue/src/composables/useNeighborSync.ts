@@ -85,7 +85,7 @@ export function useNeighborSync(deps: NeighborSyncDeps) {
     onPeerPortWritten: peersChanged,
   })
 
-  // Каскадная смена режима порта (composables/useVlanModeCascade.ts, backend services/vlan_mode_cascade.py): сервер считает
+  // Каскадная смена режима порта (composables/useVlanModeCascade.ts, backend services/vlan_mode_cascade/): сервер считает
   // область изменения по СОСТОЯНИЮ ЭТОЙ ФОРМЫ (режим, группа, VLAN портов в черновике), порты и группы формы не пишет, а отдаёт
   // как deferred — applyDeferred вносит их в черновик, и они сохраняются вместе с формой. Остальные устройства пишутся сразу.
   const {

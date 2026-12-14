@@ -1,10 +1,10 @@
-// A-13: GET /diagrams/{id}/export больше не запоминает формат сам — клиент просит об этом явно (persist_export=true), потому что
-// именно скачивание из интерфейса должно обновлять «последний формат экспорта» диаграммы.
+// GET /diagrams/{id}/export — безопасный метод и ничего не пишет (ревью 2.164.0, п. 1): «последний формат экспорта» запоминает
+// отдельный PUT /diagrams/{id}/last-export-format (rememberExportFormat), который проходит проверку роли и защиту от CSRF.
 // Замечание Исполнителя А ревью merge/review-r1-r2-executors: ошибка экспорта (новый 503 от A-06 и прежние 500) разбирается так же, как
 // ошибки `request()`, — пользователь видит текст из `{detail}`, а не сырое тело ответа.
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ApiError } from '../client'
-import { exportDiagram, filenameFromDisposition } from '../diagrams'
+import { exportDiagram, filenameFromDisposition, rememberExportFormat } from '../diagrams'
 
 beforeEach(() => {
   vi.unstubAllGlobals()
@@ -18,14 +18,14 @@ function stubFetchResponse(body: string, init: ResponseInit) {
 }
 
 describe('exportDiagram', () => {
-  it('просит сервер запомнить выбранный формат (persist_export=true)', async () => {
+  it('запрашивает файл обычным GET без параметров записи', async () => {
     const fetchMock = vi.fn(async () => new Response('x', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="d.svg"' } }))
     vi.stubGlobal('fetch', fetchMock)
 
     const result = await exportDiagram('d-1', 'svg')
 
     const url = String((fetchMock.mock.calls[0] as unknown[])[0])
-    expect(url).toBe('/api/v1/diagrams/d-1/export?format=svg&persist_export=true')
+    expect(url).toBe('/api/v1/diagrams/d-1/export?format=svg')
     expect(result.filename).toBe('d.svg')
   })
 
@@ -113,5 +113,28 @@ describe('filenameFromDisposition (ИБ-01)', () => {
 
   it('пустое декодированное значение — переход к ASCII-варианту', () => {
     expect(filenameFromDisposition(`attachment; filename="a.svg"; filename*=UTF-8''`, 'diagram.svg')).toBe('a.svg')
+  })
+})
+
+describe('rememberExportFormat', () => {
+  it('запоминает формат отдельным PUT с телом {format}', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: 'ok' }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await rememberExportFormat('d-1', 'drawio')
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/v1/diagrams/d-1/last-export-format')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(init.body as string)).toEqual({ format: 'drawio' })
+  })
+
+  it('отказ сервера (viewer получает 403) приходит ошибкой — решает вызывающий', async () => {
+    stubFetchResponse(JSON.stringify({ detail: 'Недостаточно прав' }), { status: 403 })
+
+    const error = await rememberExportFormat('d-1', 'svg').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).status).toBe(403)
   })
 })

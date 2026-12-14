@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
@@ -62,7 +63,7 @@ class TestBackupParameters:
 
 def test_documentation_says_without_leading_zeros():
     env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = documentation_text()
     for name in ("BACKUP_INTERVAL_SECONDS", "BACKUP_KEEP"):
         line = next(line for line in env_example.splitlines() if f"# {name}=" in line or line.startswith(f"{name}="))
         context = env_example[env_example.index(line) - 400 : env_example.index(line) + 200]
@@ -73,5 +74,5 @@ def test_documentation_says_without_leading_zeros():
 
 def test_documentation_says_the_dumps_belong_to_root():
     """Вариант (а) по решению владельца: поведение не меняется, но неожиданность при восстановлении описана (в Docker не проверялось)."""
-    assert "root:root" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "root:root" in documentation_text()
     assert "принадлежат root" in (ROOT / ".env.example").read_text(encoding="utf-8")

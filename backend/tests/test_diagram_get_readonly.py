@@ -115,13 +115,14 @@ class TestGetDoesNotWrite:
         assert not any(node["id"].startswith("group:") for node in nodes)
         assert len(nodes) == 3
 
-    def test_export_remembers_the_format_only_when_asked(self, client, db_session):
+    def test_export_never_remembers_the_format_even_with_the_legacy_parameter(self, client, db_session):
         diagram, _ = _diagram_over_threshold_without_state(client, db_session, devices=1, name="A-13 формат")
         client.get(f"{API}/{diagram['id']}/export", params={"format": "svg"})
         assert client.get(f"{API}/{diagram['id']}").json()["last_export_format"] is None
 
+        # Прежний параметр persist_export (его слали прежние клиенты) молча игнорируется: запись — только через PUT .../last-export-format.
         client.get(f"{API}/{diagram['id']}/export", params={"format": "svg", "persist_export": "true"})
-        assert client.get(f"{API}/{diagram['id']}").json()["last_export_format"] == "svg"
+        assert client.get(f"{API}/{diagram['id']}").json()["last_export_format"] is None
 
     def test_failed_export_does_not_remember_the_format(self, client, db_session, monkeypatch):
         import app.api.diagrams as diagrams_api
@@ -132,7 +133,7 @@ class TestGetDoesNotWrite:
             raise RuntimeError("сбой сериализации")
 
         monkeypatch.setitem(diagrams_api.EXPORT_FORMATS, "svg", ("image/svg+xml", broken))
-        response = client.get(f"{API}/{diagram['id']}/export", params={"format": "svg", "persist_export": "true"})
+        response = client.get(f"{API}/{diagram['id']}/export", params={"format": "svg"})
         assert response.status_code == 500
         assert _diagram_row(db_session, diagram["id"]).last_export_format is None
 

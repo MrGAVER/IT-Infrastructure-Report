@@ -36,6 +36,7 @@ from ..services.diagram_graph import MAX_LAYOUT_KEY_LENGTH, build_graph, clean_p
 from .diagram_schemas import (
     MAX_DIAGRAM_NAME_LENGTH,
     DiagramCreate,
+    DiagramExportFormatUpdate,
     DiagramGroupStateUpdate,
     DiagramLayoutUpdate,
     DiagramRename,
@@ -394,27 +395,44 @@ def _serialize_graph(export_format: str, serialize, graph: dict, diagram_id: str
     return data
 
 
+def _check_export_format(export_format: str) -> None:
+    if export_format not in EXPORT_FORMATS:
+        raise HTTPException(422, f"format должен быть одним из: {', '.join(EXPORT_FORMATS)}")
+
+
 @router.get("/{diagram_id}/export")
 def export_diagram(
     diagram_id: str,
     format: str = Query(..., alias="format"),
-    persist_export: bool = Query(False, description="Запомнить формат в last_export_format; без параметра экспорт ничего не пишет в БД"),
     session: Session = Depends(get_db),
 ):
+    """Файл экспорта. Безопасный метод ничего не пишет в БД: формат «последнего экспорта» запоминает отдельный
+    PUT .../last-export-format. Запись через GET обошла бы роль viewer (шлюз auth/gate.py проверяет только POST/PUT/PATCH/DELETE) и
+    защиту от CSRF (SameOriginGuardMiddleware), а в журнал аудита не попала бы."""
     diagram = _get_diagram_or_404(session, diagram_id)
-    if format not in EXPORT_FORMATS:
-        raise HTTPException(422, f"format должен быть одним из: {', '.join(EXPORT_FORMATS)}")
+    _check_export_format(format)
     media_type, serialize = EXPORT_FORMATS[format]
     _, positions = _load_layout(session, diagram_id)
     graph = build_graph(session, diagram, node_positions=positions, persist=False)
     _check_export_size(format, graph)  # до слота: слишком большая диаграмма не занимает его и не ждёт таймаута
     data = _serialize_graph(format, serialize, graph, diagram_id)
-    if persist_export:  # безопасный метод GET по умолчанию не пишет: запись — только по явной просьбе клиента
-        diagram.last_export_format = format
-        session.commit()
     filename = f"{diagram.name}.{format}"
     content_disposition = _content_disposition(filename, f"diagram.{format}")
     return Response(content=data, media_type=media_type, headers={"Content-Disposition": content_disposition})
+
+
+@router.put("/{diagram_id}/last-export-format")
+def remember_export_format(diagram_id: str, body: DiagramExportFormatUpdate, session: Session = Depends(get_db)):
+    """Запоминает формат последнего экспорта (основной формат сплит-кнопки экспорта). Узкий PUT вместо побочной записи в GET: проходит
+    проверку роли и защиту от CSRF, а изменение попадает в журнал аудита. Тот же формат повторно не пишется и в аудит не идёт —
+    клиент вызывает метод после каждого скачивания, и журнал не должен заполняться одинаковыми строками."""
+    diagram = _get_diagram_or_404(session, diagram_id)
+    _check_export_format(body.format)
+    if diagram.last_export_format != body.format:
+        diagram.last_export_format = body.format
+        audit(session, "diagrams", diagram.id, AuditAction.UPDATE, f"Диаграмма «{diagram.name}»: формат экспорта {body.format}")
+        session.commit()
+    return {"status": "ok"}
 
 
 @router.delete("/{diagram_id}")

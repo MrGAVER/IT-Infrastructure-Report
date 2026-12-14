@@ -287,59 +287,26 @@ def _reuse_alembic_upgrades_on_empty_sqlite(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def _reset_login_throttle():
-    """Троттлинг входа (services/login_throttle.py) держит состояние в памяти процесса — без сброса
-    неудачные входы одного теста влияли бы на следующие (ключ — пара IP + логин, а IP у всех тестов один).
-    Счётчик по адресу (ip_throttle) без сброса накапливал бы неудачи всех тестов и после порога давал бы 429."""
-    from app.services.auth import guards as guards_module
-    from app.services.auth import login as login_module
+def _reset_runtime_state(monkeypatch):
+    """Процессное состояние (services/runtime.AppRuntime): троттлинг входа, счётчик неверных токенов установки, кэш планов согласования,
+    кэш экспортов и кэш флага «аутентификация включена» — одним вызовом.
 
-    # Счётчик неверных токенов установки (guards.setup_token_throttle, A-04) — тоже общий для процесса и ключуется адресом клиента.
-    # Тест, подменивший его экземпляр (monkeypatch), возвращает исходный сам; здесь чистится тот, что назначен на момент вызова.
-    throttles = (login_module.login_throttle, login_module.ip_throttle, guards_module.setup_token_throttle)
-    for throttle in throttles:
-        throttle.clear()
-    yield
-    for throttle in throttles:
-        throttle.clear()
+    Всё это общее для процесса, а БД у каждого теста своя: без сброса неудачные входы одного теста влияли бы на следующие (ключ — пара
+    «IP + логин», а IP у всех тестов один; счётчик по адресу накапливал бы неудачи и после порога давал бы 429), у пустых планов
+    согласования один и тот же хеш, а закэшированный экспорт с подменённым сериализатором достался бы следующему тесту.
+    Чистятся экземпляры, назначенные на момент вызова; тест, подменивший экземпляр (monkeypatch), возвращает исходный сам.
 
-
-@pytest.fixture(autouse=True)
-def _reset_auth_flag_cache(monkeypatch):
-    """Кэш флага «аутентификация включена» (services/auth/settings.auth_enabled_cached) общий для процесса, а БД у каждого теста
-    своя: без сброса значение из предыдущего теста (скажем, «включена») действовало бы до двух секунд и в следующем.
-
-    Часы кэша заморожены: иначе тесты, сравнивающие число SQL-запросов двух соседних запросов (test_connection_query,
-    test_code_review_correctness), зависели бы от того, истёк ли TTL между ними, — на медленном прогоне с покрытием
-    нерегулярно получали бы лишний SELECT настроек. Срок действия и сброс проверяет test_auth_flag_cache.py на своих часах."""
+    Часы кэша флага заморожены: иначе тесты, сравнивающие число SQL-запросов двух соседних запросов (test_connection_query,
+    test_code_review_correctness), зависели бы от того, истёк ли TTL между ними, — на медленном прогоне с покрытием нерегулярно
+    получали бы лишний SELECT настроек. Срок действия и сброс проверяет test_auth_flag_cache.py на своих часах."""
     from app.services.auth import settings as settings_module
+    from app.services.runtime import AppRuntime
 
     monkeypatch.setattr(settings_module, "_flag_clock", lambda: 0.0)  # кэш и его часы живут в модуле настроек
-    settings_module.reset_auth_enabled_cache()
+    runtime = AppRuntime()
+    runtime.reset()
     yield
-    settings_module.reset_auth_enabled_cache()
-
-
-@pytest.fixture(autouse=True)
-def _reset_port_sync_plan_cache():
-    """Кэш планов согласования (services/port_sync_plan_cache.py) живёт в памяти процесса — как и троттлинг
-    входа, он не должен переносить снимки планов из одного теста в другой (у пустых планов один и тот же хеш)."""
-    from app.services.port_sync_plan_cache import plan_cache
-
-    plan_cache.clear()
-    yield
-    plan_cache.clear()
-
-
-@pytest.fixture(autouse=True)
-def _reset_export_cache():
-    """Кэш готовых экспортов (services/export_cache.py) живёт в памяти процесса: тест, подменивший сериализатор и закэшировавший его
-    ответ, не должен подсовывать этот ответ следующему тесту с таким же графом."""
-    from app.services.export_cache import export_cache
-
-    export_cache.clear()
-    yield
-    export_cache.clear()
+    runtime.reset()
 
 
 @pytest.fixture()
@@ -401,7 +368,10 @@ def client_factory(db_session, monkeypatch):
     opened: list = []
 
     def _make(client_host: str = "127.0.0.1", *, keep_cookies: bool = False):
-        test_client = TestClient(app_main.app, client=(client_host, 50000))
+        # Прямое соединение с этого же компьютера — это и loopback-адрес, и локальное имя в Host (services/auth/guards._is_direct_localhost
+        # требует оба: прокси на том же хосте делает адрес loopback-ным, но Host у него внешний). Удалённым клиентам остаётся testserver.
+        base_url = "http://localhost" if client_host in {"127.0.0.1", "::1"} else "http://testserver"
+        test_client = TestClient(app_main.app, base_url=base_url, client=(client_host, 50000))
         if not keep_cookies:
             # Сессионная cookie входа (код-ревью 2026-12-02, п. 3) иначе молча подставлялась бы в каждый следующий запрос клиента
             # и меняла смысл тестов «запрос без токена → 401»: они проверяют именно заголовок Authorization. Тесты cookie-сессии

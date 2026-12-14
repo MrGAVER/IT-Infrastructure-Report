@@ -77,7 +77,7 @@ export interface ISSourceDraftRow {
 }
 
 /** GET /api/v1/information-systems — плоский массив (в отличие от /devices, у которого
- * {items,total}, и /resources/{r}, у которого {items,total,offset,limit} — см. README). */
+ * {items,total}, и /resources/{r}, у которого {items,total,offset,limit}). */
 export interface InformationSystem {
   id: string
   number: number | null

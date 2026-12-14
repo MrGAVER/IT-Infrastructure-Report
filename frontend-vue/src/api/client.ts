@@ -81,8 +81,7 @@ export class ApiError extends Error {
   status: number
   /** Код ошибки из detail.code (см. backend/app/constants.py:ErrorCode) — например
    * DUPLICATE_SYSTEM_NAME, RACK_POSITION_OCCUPIED, REFERENCED_BY_OTHER_RECORDS.
-   * Используется, чтобы предлагать "сохранить всё равно?" так же, как в прежнем
-   * vanilla-фронтенде (parseApiError()/confirm() в saveForm, до 2.60.0). */
+   * Используется, чтобы предлагать "сохранить всё равно?" (см. composables/useDeviceSave.ts). */
   code: string | null
   /** Через сколько секунд повторить запрос — из заголовка Retry-After (429 TOO_MANY_ATTEMPTS при переборе пароля).
    * null — заголовка нет или он не распознан. */

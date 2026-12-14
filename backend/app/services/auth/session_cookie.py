@@ -12,7 +12,9 @@ HttpOnly-cookie недоступна JavaScript, поэтому интерфей
 * SameSite=Strict — браузер не отправляет cookie в запросах с других сайтов (CSRF);
 * Path=/api — не уходит с запросами за статикой интерфейса;
 * Secure — только когда запрос пришёл по HTTPS (схема берётся из ASGI scope: за доверенным обратным прокси uvicorn подставляет её из
-  X-Forwarded-Proto, см. FORWARDED_ALLOW_IPS). По HTTP флаг Secure сделал бы cookie невидимой для браузера, и вход не работал бы;
+  X-Forwarded-Proto, см. FORWARDED_ALLOW_IPS). По HTTP флаг Secure сделал бы cookie невидимой для браузера, и вход не работал бы.
+  Если TLS завершает прокси, которому uvicorn не доверяет, схема остаётся «http»: тогда INFRA_REGISTRY_COOKIE_SECURE=1 включает
+  Secure принудительно (0 — выключает; по умолчанию «auto» — по схеме);
 * Max-Age — срок жизни сессии (AUTH_SESSION_TTL_HOURS): cookie переживает перезапуск браузера ровно столько, сколько и сама сессия.
 
 Префикс `__Host-` не используется по той же причине: он требует Secure, а реестр часто работает по HTTP внутри сети.
@@ -29,7 +31,7 @@ from typing import Optional
 from fastapi import Request, Response
 
 from ... import config
-from ._common import extract_bearer
+from ._common import extract_bearer, is_secure_transport
 
 SESSION_COOKIE_NAME = "itr_session"
 SESSION_COOKIE_PATH = "/api"
@@ -57,7 +59,7 @@ def set_session_cookie(response: Response, request: Request, token: str) -> None
         path=SESSION_COOKIE_PATH,
         httponly=True,
         samesite="strict",
-        secure=request.url.scheme == "https",
+        secure=is_secure_transport(request.url.scheme),
     )
 
 
@@ -68,5 +70,5 @@ def clear_session_cookie(response: Response, request: Request) -> None:
         path=SESSION_COOKIE_PATH,
         httponly=True,
         samesite="strict",
-        secure=request.url.scheme == "https",
+        secure=is_secure_transport(request.url.scheme),
     )

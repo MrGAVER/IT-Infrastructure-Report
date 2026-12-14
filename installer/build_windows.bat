@@ -33,7 +33,7 @@ rem не относящиеся к рантайму.
 python -m pip_audit -r backend\requirements.lock --require-hashes --disable-pip
 if errorlevel 1 (
     echo ОШИБКА: в runtime-зависимостях ^(backend\requirements.lock^) найдены известные уязвимости, EXE не собирается.
-    echo Обновите пакеты и пересоберите lock-файлы ^(см. README, раздел про requirements*.lock^), затем повторите сборку.
+    echo Обновите пакеты и пересоберите lock-файлы ^(см. docs/project-structure.md, раздел про requirements*.lock^), затем повторите сборку.
     exit /b 1
 )
 python -m pip_audit -r backend\requirements-build.lock --require-hashes --disable-pip

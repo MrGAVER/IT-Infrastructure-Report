@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from docs_text import documentation_text
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "backend" / "Dockerfile"
@@ -269,8 +270,7 @@ class TestScheduledPostgresBackupService:
         )
 
     def test_readme_describes_the_service_with_the_same_names_and_commands_as_compose(self, service):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        section = readme[readme.index("### Периодические резервные копии") : readme.index("### Безопасность по умолчанию")]
+        section = (ROOT / "docs" / "backups.md").read_text(encoding="utf-8")  # страница «Периодические резервные копии»
         for name in (*self.ENV_KEYS, "BACKUP_HOST_DIR", "db-backup-scheduled", "backup-schedule", "pg_restore --list"):
             assert name in section, name
         assert "--profile backup-schedule up -d db-backup-scheduled" in section
@@ -456,14 +456,14 @@ class TestScheduledPostgresBackupService:
 
 
 def test_readme_explains_the_update_procedure_backups_and_the_single_instance_rule():
-    text = README.read_text(encoding="utf-8")
+    text = documentation_text()
     assert "docker compose --profile backup run --rm db-backup" in text
     assert "docker-entrypoint.sh" in text and "INFRA_REGISTRY_SKIP_BACKUP" in text
     assert "Один экземпляр приложения" in text and "--scale app=N" in text
 
 
 def test_readme_describes_the_volumes_and_the_read_only_code():
-    text = README.read_text(encoding="utf-8")
+    text = documentation_text()
     assert "`appdata`" in text and "`pgdata`" in text and "/app/data" in text
     assert "PID 1" in text
 

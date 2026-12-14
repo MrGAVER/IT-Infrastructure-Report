@@ -50,9 +50,12 @@ def _audit_rows(session: Session, filters: dict | None, date_from: str | None, d
     offset = 0
     while offset < EXPORT_ROW_LIMIT:
         limit = min(EXPORT_PAGE_SIZE, EXPORT_ROW_LIMIT - offset)
-        items = list_resource("audit-log", session, offset=offset, limit=limit, filters=filters, date_from=date_from, date_to=date_to)[
-            "items"
-        ]
+        # Конец определяется по неполной странице, поэтому общее число записей не нужно: без with_total=False каждая из до 20 страниц
+        # заново считала бы COUNT(*) по всему отфильтрованному набору.
+        page = list_resource(
+            "audit-log", session, offset=offset, limit=limit, filters=filters, date_from=date_from, date_to=date_to, with_total=False
+        )
+        items = page["items"]
         yield from items
         if len(items) < limit:
             return

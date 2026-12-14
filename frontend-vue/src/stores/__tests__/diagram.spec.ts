@@ -160,16 +160,15 @@ describe('useDiagramStore', () => {
       }
       return el
     })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response('<svg/>', {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('/last-export-format')
+        ? new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+        : new Response('<svg/>', {
             status: 200,
             headers: { 'Content-Disposition': 'attachment; filename="______.svg"; filename*=UTF-8\'\'%D0%94.svg' },
           }),
-      ),
     )
+    vi.stubGlobal('fetch', fetchMock)
     const store = useDiagramStore()
     store.diagram = sampleDiagram()
 
@@ -182,9 +181,33 @@ describe('useDiagramStore', () => {
     // ИБ-01: имя файла — настоящее (из filename*), а не ASCII-запасное «______.svg».
     expect(anchors[0].download).toBe('Д.svg')
     expect(store.exporting).toBeNull() // сброшено в finally
-    // Сервер уже сохранил last_export_format — сплит-кнопка экспорта должна отразить это сразу,
-    // без отдельного перезапроса диаграммы (см. DiagramExportPanel.vue).
+    // Экспорт — безопасный GET, формат запоминает отдельный PUT; после его успеха сплит-кнопка экспорта
+    // (DiagramExportPanel.vue) сразу меняет основной формат, без перезапроса диаграммы.
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit?][]
+    expect(calls.map(([url, init]) => `${init?.method ?? 'GET'} ${url}`)).toEqual([
+      'GET /api/v1/diagrams/d1/export?format=svg',
+      'PUT /api/v1/diagrams/d1/last-export-format',
+    ])
     expect(store.diagram?.last_export_format).toBe('svg')
+  })
+
+  it('exportAs: отказ запомнить формат (viewer, 403) не ломает скачивание и не меняет последний формат', async () => {
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:mock'), revokeObjectURL: vi.fn() })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('/last-export-format')
+          ? new Response(JSON.stringify({ detail: 'Недостаточно прав' }), { status: 403 })
+          : new Response('<svg/>', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="d.svg"' } }),
+      ),
+    )
+    const store = useDiagramStore()
+    store.diagram = sampleDiagram({ last_export_format: 'drawio' })
+
+    await expect(store.exportAs('svg')).resolves.toBeUndefined()
+
+    expect(store.exporting).toBeNull()
+    expect(store.diagram?.last_export_format).toBe('drawio') // как на сервере
   })
 
   it('rename() обновляет имя диаграммы в сторе', async () => {

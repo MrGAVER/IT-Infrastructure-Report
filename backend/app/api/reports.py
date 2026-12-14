@@ -72,11 +72,25 @@ REPORT_MEDIA_TYPES = {
 }
 
 
+def _report_not_found() -> HTTPException:
+    return HTTPException(404, "Файл отчета не найден")
+
+
 def _report_file_response(directory: Path, filename: str) -> FileResponse:
-    """Файл отчёта строго из `directory` (не из его подкаталогов и не выше): после resolve() родитель должен совпасть с каталогом."""
-    path = (directory / filename).resolve()
-    if path.parent != directory.resolve() or not path.is_file():
-        raise HTTPException(404, "Файл отчета не найден")
+    """Файл отчёта строго из `directory` (не из его подкаталогов и не выше): после resolve() родитель должен совпасть с каталогом.
+
+    Имя приходит из URL, поэтому может быть чем угодно, в том числе с нулевым байтом (`a%00b.xlsx`): файловая система такое имя не
+    принимает, и Path.resolve() отвечает ValueError — без разбора это был бы 500, а не «файла нет». Любой отказ ОС при разборе
+    имени (ValueError, OSError) — тоже «файл не найден»."""
+    if not filename or "\x00" in filename or Path(filename).name != filename:
+        raise _report_not_found()
+    try:
+        path = (directory / filename).resolve()
+        in_directory = path.parent == directory.resolve() and path.is_file()
+    except (OSError, ValueError):
+        raise _report_not_found() from None
+    if not in_directory:
+        raise _report_not_found()
     return FileResponse(path, media_type=REPORT_MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream"), filename=path.name)
 
 
