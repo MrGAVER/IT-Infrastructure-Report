@@ -1,4 +1,4 @@
-"""Разбор одного варианта решения auto — services/port_sync_reconcile.py: _plan_target.
+"""Разбор одного варианта решения auto — services/port_sync_reconcile/: _plan_target.
 
 Фиксирует поведение до снижения сложности функции (код-ревью, п. 10; сложность 13) и дополняет
 tests/test_port_sync_reconcile.py, который проверяет согласование целиком через HTTP: часть ветвей

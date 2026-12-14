@@ -612,7 +612,7 @@ def test_apply_is_atomic_when_a_write_fails(world, monkeypatch):
     world.configure(b2, vlans=(10, 20))
     world.connect(a2, b2)
     plan = world.preview()
-    from app.services import port_sync_reconcile as module
+    from app.services.port_sync_reconcile import service as module  # write_port_vlans читает применение плана в service
 
     original = module.write_port_vlans
     calls = {"n": 0}
@@ -877,9 +877,9 @@ def test_vlans_skipped_on_a_port_that_is_still_changed_make_the_connection_parti
 
 
 def test_partial_counts_connections_across_the_whole_plan_not_only_the_shown_items(world, monkeypatch):
-    from app.services import port_sync_reconcile
+    from app.services.port_sync_reconcile import model
 
-    monkeypatch.setattr(port_sync_reconcile, "MAX_PREVIEW_ITEMS", 1)
+    monkeypatch.setattr(model, "MAX_PREVIEW_ITEMS", 1)  # читают и разбор страницы (request), и счётчик показанных (service)
     for index in range(3):
         a, b, _c = _trunk_pair_numbered(world, index)
 
@@ -1021,16 +1021,16 @@ def _auto_pairs(world: World, count: int) -> list[str]:
 @pytest.fixture()
 def compute_calls(monkeypatch) -> list[int]:
     """Список, в который попадает запись при каждом расчёте плана (а не показе страницы из кэша)."""
-    from app.services import port_sync_reconcile
+    from app.services.port_sync_reconcile import service
 
     calls: list[int] = []
-    real = port_sync_reconcile._compute
+    real = service._compute
 
     def counting(*args, **kwargs):
         calls.append(1)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(port_sync_reconcile, "_compute", counting)
+    monkeypatch.setattr(service, "_compute", counting)
     return calls
 
 

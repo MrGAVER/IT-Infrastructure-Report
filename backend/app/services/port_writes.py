@@ -1,7 +1,7 @@
 """Запись конфигурации ОДНОГО порта (роль, режим и VLAN) — общая для всех операций, которые меняют порт
 точечно, в обход синхронизации устройства целиком (PUT /devices/{id}/interfaces):
 
-  * согласование по правилам (services/port_sync_reconcile.py);
+  * согласование по правилам (services/port_sync_reconcile/);
   * правка порта на дашборде «Подключения» (services/port_edit.py);
   * смена роли порта (services/connection_review.set_port_role).
 

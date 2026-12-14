@@ -1,5 +1,5 @@
 // Перенос изменений каскадной смены режима порта на редактируемое устройство (см.
-// api/vlanModeCascade.ts и backend/app/services/vlan_mode_cascade.py).
+// api/vlanModeCascade.ts и backend/app/services/vlan_mode_cascade/).
 //
 // Сервер не пишет порты и группы устройства с открытой формой — форма сохраняется целиком и
 // перезаписала бы запись в обход неё. Он отдаёт их в плане с пометкой deferred, а здесь те же

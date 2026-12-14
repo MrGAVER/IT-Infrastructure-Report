@@ -2,7 +2,7 @@
 // Окно подтверждения каскадной смены режима порта (access/trunk): показывает ВСЁ, что изменится —
 // группы, порты, VLAN, которые будут сняты, — и предупреждения о последствиях. Применение требует
 // явной отметки «Я ознакомился с последствиями». Сам план считает сервер
-// (backend/app/services/vlan_mode_cascade.py), здесь он только отображается.
+// (backend/app/services/vlan_mode_cascade/), здесь он только отображается.
 import { computed, ref, watch } from 'vue'
 import type { CascadeGroupChange, CascadePortChange, VlanModeCascadePlan } from '../api/vlanModeCascade'
 import { modeLabel } from '../utils/vlanModeCascade'

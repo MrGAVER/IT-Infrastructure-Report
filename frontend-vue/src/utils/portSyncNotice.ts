@@ -6,7 +6,7 @@ import { fetchDeviceInterfaceConnections } from '../api/deviceConnectivity'
 import { previewPortSync } from '../api/portSync'
 import type { PortSyncSummary } from '../api/types'
 
-/** Не больше подключений за один предпросмотр — как MAX_CONNECTION_IDS на сервере (services/port_sync_reconcile.py). */
+/** Не больше подключений за один предпросмотр — как MAX_CONNECTION_IDS на сервере (services/port_sync_reconcile/). */
 export const PORT_SYNC_NOTICE_MAX_CONNECTIONS = 500
 
 export interface PortSyncNotice {
