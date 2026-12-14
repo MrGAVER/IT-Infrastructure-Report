@@ -3,7 +3,7 @@
 # читателя и для Dependabot (.github/dependabot.yml, docker): он предлагает обновление тега и digest одним PR. Вручную:
 # `docker buildx imagetools inspect python:3.12-slim` → строка Digest (не digest отдельной платформы). Значения взяты из
 # docker-library/repo-info (образы от 04–05.11.2026); сборку образа проверяет шаг CI «Проверка сборки Docker-образа backend».
-FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS frontend-vue-build
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS frontend-vue-build
 WORKDIR /frontend-vue
 # Сначала только манифесты — слой с npm ci кешируется, пока package-lock.json не меняется.
 COPY frontend-vue/package.json frontend-vue/package-lock.json ./
