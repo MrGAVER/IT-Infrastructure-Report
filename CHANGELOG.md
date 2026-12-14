@@ -16,6 +16,16 @@ git, а не в комментариях кода: комментарий отв
 Хронология ранее находилась в `README.md`, с версии 2.77.0 вынесена в отдельный файл (собрана из всех ранее отдельных
 `README_*.md` файлов проекта).
 
+### Не выпущено — Dependabot, восьмой пакет: httpx2, uvicorn, fastapi, psycopg и группа npm
+
+Ветка `deps/dependabot-2026-12-12` (от `main` @ `2deb354`, выпуск 2.164.0). Код приложения не менялся — только `requirements*.txt`, lock-файлы и `frontend-vue/package*.json`. Ветки Dependabot (#98–#102) влиты одним PR, поэтому GitHub отметит их как влитые.
+
+- **#98** `httpx2>=2.18.1` и **#100** `uvicorn[standard]>=0.56.0`: в lock уже стоят `httpx2` 2.18.1 и `uvicorn` 0.56.0, менялась только нижняя граница.
+- **#101** `fastapi>=0.165.2`: lock 0.165.0 → 0.165.2 во всех трёх lock-файлах. Берётся ровно запрошенная версия: `uv` по умолчанию поднял бы сразу до 0.168.0, а для FastAPI 0.x это минорные шаги вне запроса Dependabot. Lock пересобраны командой из раздела «Зависимости backend» (`uv pip compile --universal --generate-hashes … --upgrade-package "fastapi==0.165.2"`), Dependabot lock-файлы не обновляет.
+- **#99** `psycopg[binary]>=3.3.10`: lock 3.3.9 → 3.3.10 (`psycopg` и `psycopg-binary`).
+- **#102** группа npm из 7 обновлений: `@fontsource-variable/golos-text`, `inter` и `jetbrains-mono` 5.3.0 → 5.3.1, `eslint-config-prettier` 10.1.9 → 10.2.0, `typescript-eslint` 8.74.0 → 8.75.0, `vite` 8.4.1 → 8.4.2, `vue-tsc` 3.4.0 → 3.4.1. Lock из PR Dependabot терял `"dev": true` у 31 записи (npm 12.2.3 снимает флаг с необязательных бинарников dev-инструментов — rolldown, lightningcss, fsevents — и у двух типовых пакетов), и `npm audit --omit=dev` с `audit:gate` стали бы считать их рантаймом. Lock пересобран под npm 12.2.3 из `package.json` Dependabot, флаги возвращены из `main` (220 `dev`, как было). `@fontsource-variable/inter` оставлен на 5.3.1: версия 5.3.2 вышла в день сборки пакета.
+- **Проверено** локально (SQLite, Python 3.12.3, Node 22, 1 ядро): backend в чистом окружении из нового `requirements-dev.lock` — 5792 passed, 93 пропущено, `ruff check` и `pip-audit` без замечаний; frontend `npm ci` из пересобранного lock, `vitest run` — 303 файла, 4494 теста, `vue-tsc -b`, `vite build` и `npm audit --omit=dev` без замечаний (0 уязвимостей).
+
 ### 2.164.0 — CI с аннотациями упавших тестов, npm без уязвимостей, седьмой пакет Dependabot
 
 Выпуск собирает всё, что накопилось после 2.163.0. Функциональность приложения не менялась: обновлены зависимости (SQLAlchemy 2.1.9 → 2.1.10, drawpyo 0.2.6 → 0.3.0, vue 3.5.47, dompurify 3.5.1, группа npm, а на стороне сборки — cross-spawn 7.1.2 и minimatch 11.0.12), доработаны CI и тесты, переписаны несколько комментариев. Миграций базы данных нет (Alembic head остаётся `d7b3f9a2c418`), поэтому обновление с 2.163.0 не требует подготовки.
