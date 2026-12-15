@@ -3,7 +3,7 @@
 # .github/dependabot.yml), мажорную линию PostgreSQL — нет: 16 → 17 это миграция данных, а не замена образа.
 services:
   db:
-    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-infra_registry}
@@ -23,7 +23,7 @@ services:
   # Для SQLite копию при старте делает сам образ (docker-entrypoint.sh).
   db-backup:
     profiles: ["backup"]
-    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     depends_on:
       db:
         condition: service_healthy
@@ -55,7 +55,7 @@ services:
   # Работает с сервисом `db` из этого файла; для внешнего PostgreSQL (DATABASE_URL) используйте средства поставщика или pg_dump на хосте.
   db-backup-scheduled:
     profiles: ["backup-schedule"]
-    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     restart: unless-stopped
     depends_on:
       db:
