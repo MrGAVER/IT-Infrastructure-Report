@@ -50,3 +50,23 @@ export interface DashboardCounts {
   vlan: number
   software: number
 }
+
+/** Строка предпросмотра удаления: что это (label), сколько (count) и первые названия (items; остальные — только в count). */
+export interface DeletionPlanEntry {
+  key: string
+  label: string
+  count: number
+  items: string[]
+}
+
+/** GET /api/v1/devices/{id}/deletion-preview (backend/app/services/device_deletion.py): что произойдёт при удалении устройства. */
+export interface DeviceDeletionPlan {
+  device: { id: string; label: string; serial_number: string }
+  /** Удалится вместе с устройством. */
+  delete: DeletionPlanEntry[]
+  /** Останется, но потеряет ссылку на устройство. */
+  detach: DeletionPlanEntry[]
+  /** Мешает удалению: ВМ, контейнеры, размещение ИС. */
+  blockers: DeletionPlanEntry[]
+  can_delete: boolean
+}

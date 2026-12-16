@@ -5,8 +5,8 @@ import { useCatalogsStore } from '../stores/catalogs'
 import { useVLANsStore } from '../stores/vlans'
 import { useDeviceStacksStore } from '../stores/deviceStacks'
 import { useAuthStore } from '../stores/auth'
-import { deleteResource } from '../api/client'
 import { useToast } from '../composables/useToast'
+import { reloadDeviceDependents } from '../composables/reloadDeviceDependents'
 import type { Device, DeviceStack } from '../api/types'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
 import StatCard from '../components/StatCard.vue'
@@ -14,6 +14,7 @@ import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
 import StructuralUnitTree from '../components/StructuralUnitTree.vue'
 import DeviceFormModal from '../components/DeviceFormModal.vue'
+import DeviceDeleteModal from '../components/DeviceDeleteModal.vue'
 import DeviceTableRow from '../components/DeviceTableRow.vue'
 import DeviceStackFormModal from '../components/DeviceStackFormModal.vue'
 import { deviceCountLabel } from '../utils/plural'
@@ -25,7 +26,7 @@ const catalogs = useCatalogsStore()
 const vlans = useVLANsStore()
 const stacks = useDeviceStacksStore()
 const auth = useAuthStore()
-const { notify, notifyError } = useToast()
+const { notify } = useToast()
 
 const modalDevice = ref<Device | null>(null)
 // Фикс п.2: "копировать физическое устройство для создания на его основе нового" — модалка
@@ -33,7 +34,8 @@ const modalDevice = ref<Device | null>(null)
 // в качестве шаблона (см. подробности в DeviceFormModal.vue: watch(copySourceId, ...)).
 const copyFromDevice = ref<Device | null>(null)
 const modalOpen = ref(false)
-const deletingId = ref<string | null>(null)
+// Устройство, для которого открыто окно удаления (DeviceDeleteModal: предпросмотр удаляемого и подтверждение).
+const deleteTarget = ref<Device | null>(null)
 
 // Пункты 1-2 правки "инвентаризация физических устройств": создание стека и раскрытие его
 // строки в этой же таблице (см. stores/devices.ts:groupedFiltered).
@@ -103,22 +105,15 @@ async function onSaved(saved: Device) {
   notify(wasEdit ? 'Устройство обновлено' : 'Устройство добавлено', 'success')
 }
 
-async function removeDevice(d: Device) {
-  const label = d.system_name || d.serial_number
-  if (!confirm(`Удалить устройство «${label}»?`)) return
-  deletingId.value = d.id
-  try {
-    await deleteResource('devices', d.id)
-    await devices.refreshAfterDelete(d)
-    notify('Устройство удалено', 'success')
-  } catch (err) {
-    // REFERENCED_BY_OTHER_RECORDS и любые другие ошибки удаления одинаково
-    // приходят с читаемым message с бэкенда (см. delete_resource) — достаточно
-    // показать как есть, без ветвления по коду.
-    notifyError(err)
-  } finally {
-    deletingId.value = null
-  }
+function openDelete(d: Device) {
+  deleteTarget.value = d
+}
+async function onDeleted(deleted: Device) {
+  deleteTarget.value = null
+  await devices.refreshAfterDelete(deleted)
+  // Вместе с устройством пропали его подключения, членство в стеке и домене: уже загруженные списки перечитываются.
+  void reloadDeviceDependents()
+  notify('Устройство и вложенные данные удалены', 'success')
 }
 
 function openCreateStack() {
@@ -248,11 +243,10 @@ async function onStackSaved(stack: DeviceStack) {
               <DeviceTableRow
                 v-if="row.kind === 'device'"
                 :device="row.device"
-                :removing="deletingId === row.device.id"
                 :read-only="!auth.canWrite"
                 @edit="openEdit"
                 @copy="openCopy"
-                @remove="removeDevice"
+                @remove="openDelete"
               />
               <template v-else>
                 <tr class="stack-summary-row">
@@ -271,11 +265,10 @@ async function onStackSaved(stack: DeviceStack) {
                     :key="m.id"
                     :device="m"
                     :stack-position="m.stack_position"
-                    :removing="deletingId === m.id"
                     :read-only="!auth.canWrite"
                     @edit="openEdit"
                     @copy="openCopy"
-                    @remove="removeDevice"
+                    @remove="openDelete"
                   />
                 </template>
               </template>
@@ -308,6 +301,7 @@ async function onStackSaved(stack: DeviceStack) {
       </div>
     </div>
 
+    <DeviceDeleteModal v-if="deleteTarget" :device="deleteTarget" @close="deleteTarget = null" @deleted="onDeleted" />
     <DeviceFormModal v-if="modalOpen" :device="modalDevice" :copy-from="copyFromDevice" @close="closeModal" @saved="onSaved" />
     <DeviceStackFormModal v-if="stackModalOpen" :stack="stackModalStack" @close="closeStackModal" @saved="onStackSaved" />
   </div>

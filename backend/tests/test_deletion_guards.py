@@ -102,6 +102,18 @@ ALLOWED_DELETIONS = {
     ("app/services/crud/interface_group_subinterfaces.py", "_sync_children", "row"),
     ("app/services/crud/interface_group_subinterfaces.py", "delete_group_subinterfaces", "InterfaceGroupSubinterface"),
     ("app/services/crud/interface_group_subinterfaces.py", "delete_group_subinterfaces", "model"),
+    # каскадное удаление устройства (services/device_deletion.py, DELETE /api/v1/devices/{id}): пользователь заранее видит план
+    # (GET .../deletion-preview), ВМ, контейнеры и размещение в ИС удаление блокируют, дочерние строки устройства удаляются в одной
+    # транзакции, а перед самой записью вызывается assert_deletable() — ссылка, которой нет в плане, откатывает всё (409).
+    # Тесты — test_device_cascade_delete.py
+    ("app/services/device_deletion.py", "delete_device_cascade", "Connection"),
+    ("app/services/device_deletion.py", "delete_device_cascade", "InterfaceVLAN"),
+    ("app/services/device_deletion.py", "delete_device_cascade", "OpenPort"),
+    ("app/services/device_deletion.py", "delete_device_cascade", "DeployedSoftware"),
+    ("app/services/device_deletion.py", "delete_device_cascade", "PhysicalDeviceVLAN"),
+    ("app/services/device_deletion.py", "delete_device_cascade", "VLANDomainDevice"),
+    ("app/services/device_deletion.py", "delete_device_cascade", "DeviceStackMember"),
+    ("app/services/device_deletion.py", "delete_device_cascade", "device"),
     # generic-удаление: перед ним вызывается assert_deletable(), затем очистка полиморфных дочерних
     ("app/services/crud/deletion.py", "delete_resource", "cleanup_model"),
     ("app/services/crud/deletion.py", "delete_resource", "obj"),

@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from ..constants import MAX_PAGE_OFFSET, MAX_SEARCH_LENGTH
 from ..db import get_db
+from ..models import PhysicalDevice
 from ..schemas import DeployedSoftwareSync, DeviceInterfacesSync, DeviceVlansSync
 from ..services.crud import (
     get_device_interface_ips,
@@ -13,7 +14,9 @@ from ..services.crud import (
     sync_device_vlans,
     sync_interfaces,
 )
+from ..services.device_deletion import build_deletion_plan, delete_device_cascade
 from ..services.device_connectivity import list_device_options, list_free_interfaces, list_interface_connections
+from ..services.serialization import enrich_devices
 
 router = APIRouter(prefix="/api/v1/devices", tags=["Devices"])
 
@@ -94,3 +97,28 @@ def device_options(
     """Устройства для выбора соседа в форме подключения (поиск и страницы, без полного списка устройств).
     include — id устройств, которые вернуть независимо от поиска (текущий сосед); exclude — id, которые не возвращать."""
     return list_device_options(session, q=q, include=include, exclude=exclude, offset=offset, limit=limit)
+
+
+@router.get("/{device_id}")
+def get_device(device_id: str, session: Session = Depends(get_db)):
+    """Одно устройство в том же виде, что и элемент списка GET /devices: с вычисляемыми полями (management_ips,
+    embedded_os_name, vlan_summary, stack_*). Общий GET /resources/devices/{id} отдаёт только колонки таблицы — по нему
+    строка реестра после сохранения теряла «ОС» и «IP управления». Объявлен после /options: иначе «options» читался бы как id."""
+    device = session.get(PhysicalDevice, device_id)
+    if device is None:
+        raise HTTPException(404, "Устройство не найдено")
+    return enrich_devices([device], session)[0]
+
+
+@router.get("/{device_id}/deletion-preview")
+def device_deletion_preview(device_id: str, session: Session = Depends(get_db)):
+    """Что произойдёт при удалении устройства: delete — удалится вместе с ним, detach — останется, но потеряет ссылку на него,
+    blockers — мешает удалению (ВМ, контейнеры, размещение ИС); can_delete — blockers пуст. Только чтение."""
+    return build_deletion_plan(device_id, session)
+
+
+@router.delete("/{device_id}")
+def delete_device(device_id: str, session: Session = Depends(get_db)):
+    """Удаляет устройство вместе с портами, подинтерфейсами, IP, открытыми портами, VLAN, группами, подключениями портов, ПО и
+    членством в стеке и доменах VLAN (список — в deletion-preview). 409, если устройство занято ВМ, контейнерами или ИС."""
+    return delete_device_cascade(device_id, session)
