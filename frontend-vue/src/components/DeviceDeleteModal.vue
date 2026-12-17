@@ -9,6 +9,7 @@ import type { DeletionPlanEntry, Device, DeviceDeletionPlan } from '../api/types
 import { useToast } from '../composables/useToast'
 import { ApiError } from '../api/client'
 import BaseModal from './BaseModal.vue'
+import DeviceDependentsPanel from './DeviceDependentsPanel.vue'
 
 const props = defineProps<{ device: Device }>()
 const emit = defineEmits<{ close: []; deleted: [device: Device] }>()
@@ -20,13 +21,17 @@ const busy = ref(false)
 
 const title = `Удалить устройство «${props.device.system_name || props.device.serial_number}»?`
 
-onMounted(async () => {
+/** Предпросмотр запрашивается при открытии и после каждого переноса или отвязки: список мешающих записей уменьшается. */
+async function loadPlan() {
   try {
     plan.value = await fetchDeviceDeletionPlan(props.device.id)
+    loadError.value = ''
   } catch (err) {
     loadError.value = err instanceof ApiError || err instanceof Error ? err.message : String(err)
   }
-})
+}
+
+onMounted(loadPlan)
 
 /** «Gi0/1, Gi0/2, … и ещё 38»: сервер присылает первые названия, остальное — числом. */
 function itemsText(entry: DeletionPlanEntry): string {
@@ -65,13 +70,11 @@ async function confirm() {
       <template v-else>
         <section v-if="plan.blockers.length" class="block block-blockers" aria-label="Мешает удалению">
           <h3>Удалить нельзя: устройство используется</h3>
-          <ul>
-            <li v-for="entry in plan.blockers" :key="entry.key">
-              <strong>{{ entry.label }}: {{ entry.count }}</strong>
-              <span v-if="entry.items.length" class="items">{{ itemsText(entry) }}</span>
-            </li>
-          </ul>
-          <p class="hint">Перенесите или удалите эти записи, затем повторите удаление.</p>
+          <p class="hint">
+            ВМ, контейнеры и информационные системы — самостоятельные записи, вместе с устройством они не удаляются. Выберите их и перенесите на другое
+            устройство или отвяжите.
+          </p>
+          <DeviceDependentsPanel :device-id="device.id" :entries="plan.blockers" @resolved="loadPlan" />
         </section>
 
         <section class="block" aria-label="Будет удалено">

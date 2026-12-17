@@ -68,9 +68,15 @@ class PlanEntry:
     label: str
     count: int = 0
     items: list[str] = field(default_factory=list)
+    # Только у «blockers»: id и название каждой записи целиком (items обрезан) — по ним окно удаления переносит или отвязывает выбранные
+    # (services/device_dependents.py).
+    records: list[dict[str, str]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
-        return {"key": self.key, "label": self.label, "count": self.count, "items": self.items[:MAX_LISTED_ITEMS]}
+        data: dict[str, Any] = {"key": self.key, "label": self.label, "count": self.count, "items": self.items[:MAX_LISTED_ITEMS]}
+        if self.records:
+            data["records"] = self.records
+        return data
 
 
 def _entry(key: str, label: str, names: list[str]) -> PlanEntry:
@@ -139,21 +145,31 @@ def _connection_labels(connections: list[Connection], own_port_ids: set[str], se
     return sorted(labels)
 
 
+def _record_entry(key: str, label: str, rows: list[Any]) -> PlanEntry:
+    names = [str(row.name) for row in rows]
+    return PlanEntry(
+        key=key, label=label, count=len(rows), items=names, records=[{"id": str(row.id), "name": str(row.name)} for row in rows]
+    )
+
+
 def _blockers(device_id: str, session: Session) -> list[PlanEntry]:
-    vms = session.scalars(
-        select(VirtualMachine.name).where(VirtualMachine.physical_device_id == device_id).order_by(VirtualMachine.name)
+    vms = session.execute(
+        select(VirtualMachine.id, VirtualMachine.name).where(VirtualMachine.physical_device_id == device_id).order_by(VirtualMachine.name)
     ).all()
-    containers = session.scalars(select(Container.name).where(Container.physical_device_id == device_id).order_by(Container.name)).all()
+    containers = session.execute(
+        select(Container.id, Container.name).where(Container.physical_device_id == device_id).order_by(Container.name)
+    ).all()
     placements = session.execute(
-        select(InformationSystem.name)
+        select(InformationSystem.id, InformationSystem.name)
         .join(InformationSystemSource, InformationSystemSource.information_system_id == InformationSystem.id)
         .where(InformationSystemSource.source_type == SourceType.DEVICE, InformationSystemSource.owner_id == device_id)
+        .distinct()
         .order_by(InformationSystem.name)
-    ).scalars()
+    ).all()
     entries = [
-        _entry("vms", "Виртуальные машины на устройстве", [str(n) for n in vms]),
-        _entry("containers", "Контейнеры на устройстве", [str(n) for n in containers]),
-        _entry("is_sources", "Информационные системы, размещённые на устройстве", sorted({str(n) for n in placements})),
+        _record_entry("vms", "Виртуальные машины на устройстве", list(vms)),
+        _record_entry("containers", "Контейнеры на устройстве", list(containers)),
+        _record_entry("is_sources", "Информационные системы, размещённые на устройстве", list(placements)),
     ]
     return [e for e in entries if e.count]
 

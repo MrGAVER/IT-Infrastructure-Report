@@ -114,6 +114,10 @@ ALLOWED_DELETIONS = {
     ("app/services/device_deletion.py", "delete_device_cascade", "VLANDomainDevice"),
     ("app/services/device_deletion.py", "delete_device_cascade", "DeviceStackMember"),
     ("app/services/device_deletion.py", "delete_device_cascade", "device"),
+    # отвязка размещения ИС от устройства (services/device_dependents.py, POST /devices/{id}/dependents, action=unbind): удаляется
+    # только строка размещения и её IP, сама ИС и устройство остаются; тесты — test_device_dependents.py
+    ("app/services/device_dependents.py", "_unbind_information_system_source", "IPAddress"),
+    ("app/services/device_dependents.py", "_unbind_information_system_source", "source"),
     # generic-удаление: перед ним вызывается assert_deletable(), затем очистка полиморфных дочерних
     ("app/services/crud/deletion.py", "delete_resource", "cleanup_model"),
     ("app/services/crud/deletion.py", "delete_resource", "obj"),

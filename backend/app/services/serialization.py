@@ -480,6 +480,9 @@ def _enrich_single_information_system(obj: InformationSystem, ln: _InformationSy
             for x in ln.proto_by_is.get(obj.id, [])
             if x.protocol_catalog_id in ln.proto_map
         ),
+        # Сколько размещений (оборудование, ВМ, контейнер, адрес) указано у ИС; 0 — «отвязана», тот же признак, что у правила
+        # проверки is_without_placement. Показывается в списке ИС.
+        "sources_count": len(sources),
         "physical_devices_summary": _unique_joined(device_label(d, fallback=d.id) for d in devices),
         "vms_summary": _unique_joined(v.name or v.id for v in vms),
         "containers_summary": _unique_joined(c.name or c.id for c in containers),

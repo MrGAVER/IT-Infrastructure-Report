@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import DeviceDeleteModal from '../DeviceDeleteModal.vue'
 import { useToast } from '../../composables/useToast'
+import { useCatalogsStore } from '../../stores/catalogs'
+import { useDevicesStore } from '../../stores/devices'
 import type { Device, DeviceDeletionPlan } from '../../api/types'
 
 const device = { id: 'dev-1', serial_number: 'SN-1', system_name: 'srv-del' } as Device
@@ -18,7 +21,18 @@ const planOk: DeviceDeletionPlan = {
 }
 const planBlocked: DeviceDeletionPlan = {
   ...planOk,
-  blockers: [{ key: 'vms', label: 'Виртуальные машины на устройстве', count: 2, items: ['vm-1', 'vm-2'] }],
+  blockers: [
+    {
+      key: 'vms',
+      label: 'Виртуальные машины на устройстве',
+      count: 2,
+      items: ['vm-1', 'vm-2'],
+      records: [
+        { id: 'vm-id-1', name: 'vm-1' },
+        { id: 'vm-id-2', name: 'vm-2' },
+      ],
+    },
+  ],
   can_delete: false,
 }
 
@@ -53,6 +67,10 @@ async function open() {
 const button = (wrapper: Awaited<ReturnType<typeof open>>, text: string) => wrapper.findAll('button').find((b) => b.text() === text)!
 
 beforeEach(() => {
+  setActivePinia(createPinia())
+  // Панель переноса читает устройства и справочники из сторов: сеть им не нужна.
+  vi.spyOn(useDevicesStore(), 'ensureLoaded').mockResolvedValue()
+  vi.spyOn(useCatalogsStore(), 'ensureLoaded').mockResolvedValue()
   useToast().toasts.length = 0
 })
 

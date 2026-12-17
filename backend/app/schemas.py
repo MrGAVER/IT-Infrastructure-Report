@@ -349,6 +349,17 @@ class DeviceVlansSync(_StrictBody):
     vlans: list[dict[str, Any]] = []
 
 
+class DeviceDependentsResolve(_StrictBody):
+    """POST /devices/{id}/dependents — перенести на другое устройство (move) или отвязать (unbind) выбранные ВМ, контейнеры
+    и размещения ИС этого устройства. target_device_id обязателен только при move."""
+
+    action: Literal["move", "unbind"]
+    target_device_id: Optional[str] = None
+    vm_ids: list[str] = Field(default_factory=list, max_length=2000)
+    container_ids: list[str] = Field(default_factory=list, max_length=2000)
+    information_system_ids: list[str] = Field(default_factory=list, max_length=2000)
+
+
 class DeployedSoftwareSync(_StrictBody):
     """PUT /devices/{id}/deployed-software и /vms/{id}/deployed-software — полный список ПО."""
 

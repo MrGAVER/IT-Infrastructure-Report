@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useContainersStore } from '../stores/containers'
 import { useDevicesStore } from '../stores/devices'
 import { useVMsStore } from '../stores/vms'
@@ -9,6 +9,8 @@ import { useToast } from '../composables/useToast'
 import type { Container } from '../api/types'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
 import StatCard from '../components/StatCard.vue'
+import UnboundBadge from '../components/UnboundBadge.vue'
+import { isUnboundContainer } from '../utils/unbound'
 import DataLoadNotice from '../components/DataLoadNotice.vue'
 import ContainerFormModal from '../components/ContainerFormModal.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
@@ -33,7 +35,7 @@ onMounted(async () => {
 // Без сброса страницы поиск оставлял таблицу пустой: список после фильтра короче, а номер страницы
 // прежний (тот же дефект и тот же фикс, что в VMsView/DevicesView/InformationSystemsView).
 watch(
-  () => containers.search,
+  () => [containers.search, containers.unboundOnly],
   () => containers.resetPageOnFilterChange(),
 )
 
@@ -78,6 +80,8 @@ async function removeContainer(c: Container) {
   }
 }
 
+const unboundCount = computed(() => containers.all.filter(isUnboundContainer).length)
+
 function hostLabel(c: Container): string {
   if (c.virtual_machine_id) {
     const vm = vms.all.find((v) => v.id === c.virtual_machine_id)
@@ -106,7 +110,7 @@ function hostLabel(c: Container): string {
       <StatCard :value="containers.all.length" label="Всего контейнеров" />
       <StatCard :value="containers.all.filter((c) => c.virtual_machine_id).length" label="На ВМ" />
       <StatCard :value="containers.all.filter((c) => c.physical_device_id).length" label="Напрямую на устройстве" />
-      <StatCard :value="containers.all.filter((c) => !c.virtual_machine_id && !c.physical_device_id).length" label="Без указанного размещения" tone="warn" />
+      <StatCard :value="unboundCount" label="Без указанного размещения" tone="warn" />
     </div>
 
     <div class="filter-bar">
@@ -114,6 +118,10 @@ function hostLabel(c: Container): string {
         <svg class="icon"><use href="/icons.svg#i-search" /></svg>
         <input v-model="containers.search" type="text" placeholder="Поиск по названию, runtime, назначению…" />
       </div>
+      <label class="unbound-filter" title="Контейнеры, не размещённые ни на ВМ, ни на устройстве: их отмечает проверка данных">
+        <input v-model="containers.unboundOnly" type="checkbox" />
+        Только отвязанные ({{ unboundCount }})
+      </label>
       <div class="spacer"></div>
       <button class="btn btn-secondary" :disabled="containers.loading" @click="containers.reload()">
         <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
@@ -145,7 +153,10 @@ function hostLabel(c: Container): string {
           <tbody>
             <tr v-for="c in containers.pageItems" :key="c.id">
               <td class="cname">{{ c.name }}</td>
-              <td>{{ hostLabel(c) }}</td>
+              <td>
+                <UnboundBadge v-if="isUnboundContainer(c)" label="Не привязан" />
+                <template v-else>{{ hostLabel(c) }}</template>
+              </td>
               <td>{{ [c.runtime, c.runtime_version].filter(Boolean).join(' ') || '—' }}</td>
               <td class="purpose-cell">{{ c.purpose || '—' }}</td>
               <td>
@@ -264,6 +275,14 @@ tbody tr:last-child td {
 }
 tbody tr:hover td {
   background: var(--surface-2);
+}
+.unbound-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
 }
 .cname {
   font-weight: 600;

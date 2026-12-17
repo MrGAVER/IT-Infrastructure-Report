@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useVMsStore } from '../stores/vms'
 import { useCatalogsStore } from '../stores/catalogs'
 import { useDevicesStore } from '../stores/devices'
@@ -10,6 +10,8 @@ import { useToast } from '../composables/useToast'
 import type { VirtualMachine } from '../api/types'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
 import StatCard from '../components/StatCard.vue'
+import UnboundBadge from '../components/UnboundBadge.vue'
+import { isUnboundVM } from '../utils/unbound'
 import VMFormModal from '../components/VMFormModal.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
 import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
@@ -36,7 +38,7 @@ onMounted(async () => {
 // границы и таблица была пустой без сообщения «Ничего не найдено» (найденные ВМ лежали на
 // странице 1). Тот же приём, что в DevicesView/InformationSystemsView/AuditLogView.
 watch(
-  () => vms.search,
+  () => [vms.search, vms.unboundOnly],
   () => vms.resetPageOnFilterChange(),
 )
 
@@ -83,6 +85,8 @@ async function removeVM(vm: VirtualMachine) {
   }
 }
 
+const unboundCount = computed(() => vms.all.filter(isUnboundVM).length)
+
 function hostLabel(id: string | null) {
   if (!id) return '—'
   const host = devices.all.find((d) => d.id === id)
@@ -95,7 +99,7 @@ function hostLabel(id: string | null) {
     <div class="stat-row">
       <StatCard :value="vms.total" label="Всего виртуальных машин" />
       <StatCard :value="vms.all.filter((v) => v.physical_device_id).length" label="Размещены на хосте" />
-      <StatCard :value="vms.all.filter((v) => !v.physical_device_id).length" label="Без указанного хоста" tone="warn" />
+      <StatCard :value="unboundCount" label="Без указанного хоста" tone="warn" />
     </div>
 
     <div class="filter-bar">
@@ -103,6 +107,10 @@ function hostLabel(id: string | null) {
         <svg class="icon"><use href="/icons.svg#i-search" /></svg>
         <input v-model="vms.search" type="text" placeholder="Поиск по названию, назначению…" />
       </div>
+      <label class="unbound-filter" title="Виртуальные машины без физического устройства-хоста: их отмечает проверка данных">
+        <input v-model="vms.unboundOnly" type="checkbox" />
+        Только отвязанные ({{ unboundCount }})
+      </label>
       <div class="spacer"></div>
       <button class="btn btn-secondary" :disabled="vms.loading" @click="vms.reload()">
         <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
@@ -136,7 +144,10 @@ function hostLabel(id: string | null) {
             <tr v-for="vm in vms.pageItems" :key="vm.id">
               <td class="vmname">{{ vm.name }}</td>
               <td>{{ catalogs.label('operating-systems', vm.operating_system_id) }}</td>
-              <td>{{ hostLabel(vm.physical_device_id) }}</td>
+              <td>
+                <UnboundBadge v-if="isUnboundVM(vm)" label="Не привязана" />
+                <template v-else>{{ hostLabel(vm.physical_device_id) }}</template>
+              </td>
               <td>{{ catalogs.label('operating-systems', vm.hypervisor_os_id) }}</td>
               <td class="purpose-cell">{{ vm.purpose || '—' }}</td>
               <td>
@@ -253,6 +264,14 @@ tbody tr:last-child td {
 }
 tbody tr:hover td {
   background: var(--surface-2);
+}
+.unbound-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
 }
 .vmname {
   font-weight: 600;

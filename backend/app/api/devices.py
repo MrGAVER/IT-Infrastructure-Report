@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from ..constants import MAX_PAGE_OFFSET, MAX_SEARCH_LENGTH
 from ..db import get_db
 from ..models import PhysicalDevice
-from ..schemas import DeployedSoftwareSync, DeviceInterfacesSync, DeviceVlansSync
+from ..schemas import DeployedSoftwareSync, DeviceDependentsResolve, DeviceInterfacesSync, DeviceVlansSync
 from ..services.crud import (
     get_device_interface_ips,
     get_device_interface_open_ports,
@@ -14,6 +14,7 @@ from ..services.crud import (
     sync_device_vlans,
     sync_interfaces,
 )
+from ..services.device_dependents import resolve_device_dependents
 from ..services.device_deletion import build_deletion_plan, delete_device_cascade
 from ..services.device_connectivity import list_device_options, list_free_interfaces, list_interface_connections
 from ..services.serialization import enrich_devices
@@ -115,6 +116,13 @@ def device_deletion_preview(device_id: str, session: Session = Depends(get_db)):
     """Что произойдёт при удалении устройства: delete — удалится вместе с ним, detach — останется, но потеряет ссылку на него,
     blockers — мешает удалению (ВМ, контейнеры, размещение ИС); can_delete — blockers пуст. Только чтение."""
     return build_deletion_plan(device_id, session)
+
+
+@router.post("/{device_id}/dependents")
+def resolve_dependents(device_id: str, payload: DeviceDependentsResolve, session: Session = Depends(get_db)):
+    """Перенести выбранные ВМ, контейнеры и размещения ИС этого устройства на другое устройство (action=move) или отвязать их
+    (action=unbind) — то, что мешает удалению устройства. Записи остаются в реестре; отвязанные видны в проверке данных."""
+    return resolve_device_dependents(device_id, payload.model_dump(), session)
 
 
 @router.delete("/{device_id}")

@@ -50,6 +50,16 @@ describe('mergeDomainVlansIntoDraft', () => {
     expect(result[2].vlan_id).toBe('v-30')
   })
 
+  it('VLAN домена добавляется, даже если в черновике уже есть локальный VLAN с тем же номером', () => {
+    // Сопоставление идёт по id определения, не по номеру: локальный VLAN 10 и VLAN 10 домена — разные записи.
+    const withLocal = [...definitions, vlan({ id: 'v-10-local', vlan_id: 10, name: 'Локальный', domain_id: null })]
+    const existing: DeviceVlanDraftRow[] = [{ id: 'dv-1', vlan_id: 'v-10-local', ip_address: '', prefix_length: '', is_management: false, description: '' }]
+
+    const result = mergeDomainVlansIntoDraft(existing, withLocal, 'dom-1')
+
+    expect(result.map((r) => r.vlan_id)).toEqual(['v-10-local', 'v-10', 'v-30'])
+  })
+
   it('у домена нет VLAN или все уже добавлены — возвращает тот же массив (без мутации входа)', () => {
     const existing: DeviceVlanDraftRow[] = [
       { vlan_id: 'v-10', ip_address: '', prefix_length: '', is_management: false, description: '' },

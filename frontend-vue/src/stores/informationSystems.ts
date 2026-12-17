@@ -10,6 +10,7 @@ import type { InformationSystem } from '../api/types'
 import { PAGE_SIZE_OPTIONS, isAllowedPageSize, loadPageSize, pageAfterSizeChange, savePageSize } from '../utils/pageSize'
 import { sortNaturally } from '../utils/naturalSort'
 import { createLatestRequest } from '../utils/latestRequest'
+import { isUnboundSystem } from '../utils/unbound'
 
 const LIST_ID = 'informationSystems'
 
@@ -24,12 +25,14 @@ export const useInformationSystemsStore = defineStore('informationSystems', {
     error: null as string | null,
     search: '',
     siemFilter: 'all' as 'all' | 'yes' | 'no',
+    /** Только ИС без размещения («отвязанные»). */
+    unboundOnly: false,
     page: 1,
     pageSize: loadPageSize(LIST_ID),
   }),
   getters: {
     filtered(state): InformationSystem[] {
-      let rows = state.all
+      let rows = state.unboundOnly ? state.all.filter(isUnboundSystem) : state.all
       if (state.search.trim()) {
         const q = state.search.trim().toLowerCase()
         // IP-адреса — те же строки, что в столбце «IP-адреса» (у адресов ВМ с префиксом, «192.168.5.10/24»): по подстроке
@@ -90,10 +93,11 @@ export const useInformationSystemsStore = defineStore('informationSystems', {
     resetPageOnFilterChange() {
       this.page = 1
     },
-    /** Снимает поиск и фильтр SIEM (кнопка «Сбросить фильтры» в пустой таблице). */
+    /** Снимает поиск и фильтры SIEM и отвязанных (кнопка «Сбросить фильтры» в пустой таблице). */
     resetFilters() {
       this.search = ''
       this.siemFilter = 'all'
+      this.unboundOnly = false
       this.page = 1
     },
   },

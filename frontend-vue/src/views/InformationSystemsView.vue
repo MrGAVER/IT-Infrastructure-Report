@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useInformationSystemsStore } from '../stores/informationSystems'
 import { useCatalogsStore } from '../stores/catalogs'
 import { useDevicesStore } from '../stores/devices'
@@ -11,6 +11,8 @@ import { useToast } from '../composables/useToast'
 import type { InformationSystem } from '../api/types'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
 import StatCard from '../components/StatCard.vue'
+import UnboundBadge from '../components/UnboundBadge.vue'
+import { isUnboundSystem } from '../utils/unbound'
 import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
 import YesNoStatus from '../components/YesNoStatus.vue'
@@ -40,7 +42,7 @@ onMounted(async () => {
 })
 
 watch(
-  () => [systems.search, systems.siemFilter],
+  () => [systems.search, systems.siemFilter, systems.unboundOnly],
   () => systems.resetPageOnFilterChange(),
 )
 
@@ -85,6 +87,7 @@ async function removeSystem(s: InformationSystem) {
   }
 }
 
+const unboundCount = computed(() => systems.all.filter(isUnboundSystem).length)
 const siemCount = () => systems.all.filter((s) => s.siem_enabled).length
 const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled).length
 </script>
@@ -96,6 +99,7 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
       <StatCard :value="siemCount()" label="С покрытием SIEM" />
       <StatCard :value="cryptoCount()" label="С применением СКЗИ" />
       <StatCard :value="systems.all.length - siemCount()" label="Без покрытия SIEM" tone="warn" />
+      <StatCard :value="unboundCount" label="Без размещения" tone="warn" />
     </div>
 
     <div class="filter-bar list-toolbar">
@@ -115,6 +119,10 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
           <button :class="{ on: systems.siemFilter === 'yes' }" @click="systems.siemFilter = 'yes'">Да</button>
           <button :class="{ on: systems.siemFilter === 'no' }" @click="systems.siemFilter = 'no'">Нет</button>
         </div>
+        <label class="unbound-filter" title="ИС, у которых не указано ни одного размещения: их отмечает проверка данных">
+          <input v-model="systems.unboundOnly" type="checkbox" />
+          Только отвязанные ({{ unboundCount }})
+        </label>
       </div>
 
       <div class="filter-actions">
@@ -152,6 +160,7 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
             <tr v-for="s in systems.pageItems" :key="s.id">
               <td>
                 <span class="isname" :title="s.name">{{ s.name }}</span>
+                <UnboundBadge v-if="isUnboundSystem(s)" label="Без размещения" title="Не указано ни одного размещения: ИС отмечена в проверке данных" />
                 <span v-if="s.description" class="isdesc" :title="s.description">{{ s.description }}</span>
               </td>
               <td class="purpose-cell">
@@ -217,6 +226,14 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
 </template>
 
 <style scoped>
+.unbound-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
 .stat-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

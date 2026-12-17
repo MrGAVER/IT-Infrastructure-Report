@@ -98,3 +98,42 @@ describe('VMsView.vue — связь со списком информацион�
     expect(systems.loaded).toBe(true)
   })
 })
+
+describe('VMsView.vue — отвязанные ВМ', () => {
+  const rows = () => [vm(1, { physical_device_id: 'dev-1' }), vm(2), vm(3)]
+
+  it('ВМ без хоста помечена «Не привязана», размещённая — нет', async () => {
+    seed(rows())
+    const wrapper = mount(VMsView)
+    await flushPromises()
+
+    const bodyRows = wrapper.findAll('tbody tr')
+    expect(bodyRows[0].text()).not.toContain('Не привязана')
+    expect(bodyRows[1].text()).toContain('Не привязана')
+    expect(wrapper.findAll('.status.off')).toHaveLength(2)
+  })
+
+  it('галочка «Только отвязанные» оставляет в списке ВМ без хоста и показывает их число', async () => {
+    const store = seed(rows())
+    const wrapper = mount(VMsView)
+    await flushPromises()
+    expect(wrapper.find('.unbound-filter').text()).toContain('(2)')
+
+    await wrapper.find('.unbound-filter input').setValue(true)
+
+    expect(store.unboundOnly).toBe(true)
+    expect(wrapper.findAll('tbody tr').map((r) => r.find('.vmname').text())).toEqual(['VM-02', 'VM-03'])
+  })
+
+  it('«Сбросить фильтры» снимает и фильтр отвязанных', () => {
+    const store = seed(rows())
+    store.unboundOnly = true
+    store.search = 'x'
+
+    store.resetFilters()
+
+    expect(store.unboundOnly).toBe(false)
+    expect(store.search).toBe('')
+    expect(store.filtered).toHaveLength(3)
+  })
+})
