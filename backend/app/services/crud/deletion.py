@@ -113,4 +113,4 @@ def delete_resource(resource: str, item_id: str, session: Session):
         return {"status": "deleted", "id": item_id}
     except IntegrityError as exc:
         session.rollback()
-        raise integrity_error_response(resource, exc) from exc
+        raise integrity_error_response(resource, exc, session=session, deleting=True) from exc

@@ -38,6 +38,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..constants import ErrorCode, OwnerType, SourceType
+from .integrity_explain import explain_integrity_error
 from ..models import (
     Container,
     DeployedSoftware,
@@ -74,13 +75,27 @@ ACTIVE_PORT_COLUMNS = ("connections.source_interface_id", "connections.destinati
 SAME_PORT_CHECK = "ck_connections_distinct_ports"
 
 
-def integrity_error_response(resource: str, exc: IntegrityError) -> HTTPException:
+GENERIC_INTEGRITY_MESSAGE = "Нарушение целостности данных: операция противоречит существующим записям."
+
+
+def integrity_error_response(
+    resource: str,
+    exc: IntegrityError,
+    data: dict[str, Any] | None = None,
+    session: Session | None = None,
+    item_id: str | None = None,
+    deleting: bool = False,
+) -> HTTPException:
     """409 для нарушения ограничения БД БЕЗ текста исходной ошибки.
 
     Раньше клиенту уходило `str(exc.orig)[:300]` — имена таблиц, колонок и ограничений.
     Теперь детали пишутся только в лог сервера, а клиент получает общий код INTEGRITY_ERROR. Исключения — ожидаемые исходы гонки
     двух запросов, для которых есть понятные коды: слот в стойке (RACK_POSITION_OCCUPIED) и порт подключения — уже занят другим
     активным подключением (PORT_ALREADY_CONNECTED) или соединён сам с собой (CONNECTION_SAME_PORT).
+
+    Для остальных нарушений message объясняет, что не так, по-русски (services/integrity_explain.py): раздел, подписи полей, значения
+    из запроса `data` и существующая запись, с которой конфликт. `session` и `data` нужны только для этого пояснения (после отката сессия
+    пригодна для чтения); без них текст беднее, но без технических имён. Не распознали — прежнее общее сообщение.
 
     Вызывающий сам откатывает сессию; функция только строит исключение (`raise ... from exc`).
     """
@@ -113,10 +128,12 @@ def integrity_error_response(resource: str, exc: IntegrityError) -> HTTPExceptio
                 ),
             },
         )
-    return HTTPException(
-        409,
-        detail={"code": ErrorCode.INTEGRITY_ERROR, "message": "Нарушение целостности данных: операция противоречит существующим записям."},
-    )
+    try:
+        message = explain_integrity_error(resource, exc, data=data, session=session, item_id=item_id, deleting=deleting)
+    except Exception:  # пояснение — удобство: любой его сбой (в том числе чтение из сессии) не должен заменять ответ 500-й
+        logger.exception("Не удалось расшифровать нарушение целостности в ресурсе %s", resource)
+        message = None
+    return HTTPException(409, detail={"code": ErrorCode.INTEGRITY_ERROR, "message": message or GENERIC_INTEGRITY_MESSAGE})
 
 
 # resource_key (см. registry.MODEL_MAP) → значение InformationSystemSource.source_type, которое
