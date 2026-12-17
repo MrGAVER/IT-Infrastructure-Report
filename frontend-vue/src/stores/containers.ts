@@ -7,6 +7,7 @@ import { warnIfTruncated } from '../composables/useTruncationWarning'
 import type { Container } from '../api/types'
 import { PAGE_SIZE_OPTIONS, isAllowedPageSize, loadPageSize, pageAfterSizeChange, savePageSize } from '../utils/pageSize'
 import { createLatestRequest } from '../utils/latestRequest'
+import { isUnboundContainer } from '../utils/unbound'
 
 const LIST_ID = 'containers'
 
@@ -24,14 +25,17 @@ export const useContainersStore = defineStore('containers', {
     loading: false,
     error: null as string | null,
     search: '',
+    /** Только контейнеры без размещения («отвязанные»). */
+    unboundOnly: false,
     page: 1,
     pageSize: loadPageSize(LIST_ID),
   }),
   getters: {
     filtered(state): Container[] {
-      if (!state.search.trim()) return state.all
+      const rows = state.unboundOnly ? state.all.filter(isUnboundContainer) : state.all
+      if (!state.search.trim()) return rows
       const q = state.search.trim().toLowerCase()
-      return state.all.filter((c) => [c.name, c.runtime, c.purpose].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)))
+      return rows.filter((c) => [c.name, c.runtime, c.purpose].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)))
     },
     pageSizeOptions(): number[] {
       return [...PAGE_SIZE_OPTIONS]
@@ -75,9 +79,10 @@ export const useContainersStore = defineStore('containers', {
     resetPageOnFilterChange() {
       this.page = 1
     },
-    /** Снимает поиск (кнопка «Сбросить фильтры» в пустой таблице). */
+    /** Снимает поиск и фильтр отвязанных (кнопка «Сбросить фильтры» в пустой таблице). */
     resetFilters() {
       this.search = ''
+      this.unboundOnly = false
       this.page = 1
     },
   },

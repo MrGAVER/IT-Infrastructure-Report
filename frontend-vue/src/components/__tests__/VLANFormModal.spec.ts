@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import VLANFormModal from '../VLANFormModal.vue'
 import { useCatalogsStore } from '../../stores/catalogs'
 import type { VLANDefinition } from '../../api/types'
+import { readStyles } from '../../__tests__/cssSource'
 
 function teleportedContent(): DOMWrapper<HTMLElement> {
   return new DOMWrapper(document.body)
@@ -117,5 +118,33 @@ describe('VLANFormModal.vue', () => {
     await flushPromises()
 
     expect((wrapper.find('.lookup-row select').element as HTMLSelectElement).value).toBe('d-new')
+  })
+
+  it('ошибка 409 с подробным текстом показывается целиком, с переносами строк, и форма остаётся открытой', async () => {
+    const detail = [
+      'Не удалось сохранить в разделе «VLAN»: такая запись уже существует.',
+      'Совпадают поля: «Домен VLAN» = «Домен 1»; «VLAN ID» = 30.',
+      'Уже существует: Домен VLAN: «Домен 1», VLAN ID: 30, Наименование: «первый».',
+    ].join('\n')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ detail: { code: 'INTEGRITY_ERROR', message: detail } }, 409)),
+    )
+    const wrapper = mount(VLANFormModal, { props: { definition: null } })
+
+    await wrapper.find('input[type="number"]').setValue('30')
+    await wrapper.find('input[type="text"]').setValue('второй')
+    await wrapper.findAll('.modal-foot button')[1].trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.form-error').text()).toContain('«Домен VLAN» = «Домен 1»')
+    expect(wrapper.find('.form-error').text()).toContain('Уже существует:')
+    expect(wrapper.find('.form-error').element.textContent).toContain('\n') // переводы строк дошли до разметки
+    expect(wrapper.emitted('saved')).toBeFalsy()
+  })
+
+  it('блок ошибки сохраняет переводы строк сервера (глобальное правило .form-error)', () => {
+    // jsdom стили не считает (css: false), поэтому правило проверяется по исходнику.
+    expect(readStyles('src/styles/base.css')).toMatch(/\.form-error\s*\{[^}]*white-space:\s*pre-line/)
   })
 })

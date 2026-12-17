@@ -140,13 +140,16 @@ def list_resource(
 
 
 @contextmanager
-def _translated_write_errors(resource: str, session: Session) -> Iterator[None]:
-    """Откат транзакции и перевод ошибок БД при записи: нарушение ограничения → понятный ответ, неподходящее значение → 422."""
+def _translated_write_errors(resource: str, session: Session, data: dict | None = None, item_id: str | None = None) -> Iterator[None]:
+    """Откат транзакции и перевод ошибок БД при записи: нарушение ограничения → понятный ответ, неподходящее значение → 422.
+
+    data — сохраняемая запись целиком (при правке: с применёнными изменениями), item_id — её id при правке: по ним сообщение о
+    нарушении называет поля и конфликтующую запись (services/integrity_explain.py)."""
     try:
         yield
     except IntegrityError as exc:
         session.rollback()
-        raise integrity_error_response(resource, exc) from exc
+        raise integrity_error_response(resource, exc, data=data, session=session, item_id=item_id) from exc
     except DataError:
         # Значение не подошло колонке (тип/размер) уже в БД: откатываем явно, а не полагаясь на закрытие сессии, и отдаём
         # дальше — main.data_error_handler ответит 422 без текста драйвера.
@@ -174,7 +177,7 @@ def create_resource(resource: str, payload: dict[str, Any], session: Session):
     _release_rack_slot(model, data, session)
     obj = model(**data)
     session.add(obj)
-    with _translated_write_errors(resource, session):
+    with _translated_write_errors(resource, session, data=data):
         session.flush()
         hooks.after_create(obj, session)
         audit(session, resource, str(obj.id), AuditAction.CREATE, f"Создание записи: {describe_record(obj)}")
@@ -241,7 +244,7 @@ def update_resource(resource: str, item_id: str, payload: dict[str, Any], sessio
         if key in allowed:
             setattr(obj, key, value)
     hooks.apply_derived(obj, proposed)
-    with _translated_write_errors(resource, session):
+    with _translated_write_errors(resource, session, data=proposed, item_id=item_id):
         session.flush()
         notes = hooks.after_update(obj, payload, before, session)
         audit(session, resource, str(obj.id), AuditAction.UPDATE, _describe_update(before, proposed))

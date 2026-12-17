@@ -50,3 +50,47 @@ export interface DashboardCounts {
   vlan: number
   software: number
 }
+
+/** Запись, которая мешает удалению устройства: по id окно удаления переносит или отвязывает выбранные. */
+export interface DeletionPlanRecord {
+  id: string
+  name: string
+}
+
+/** Строка предпросмотра удаления: что это (label), сколько (count) и первые названия (items; остальные — только в count). */
+export interface DeletionPlanEntry {
+  key: string
+  label: string
+  count: number
+  items: string[]
+  /** Только у мешающих записей (blockers): все записи целиком, items обрезан. */
+  records?: DeletionPlanRecord[]
+}
+
+/** POST /api/v1/devices/{id}/dependents: перенести (move, нужен target_device_id) или отвязать (unbind) ВМ, контейнеры и размещения ИС. */
+export interface DeviceDependentsRequest {
+  action: 'move' | 'unbind'
+  target_device_id?: string
+  vm_ids: string[]
+  container_ids: string[]
+  information_system_ids: string[]
+}
+
+export interface DeviceDependentsResult {
+  action: 'move' | 'unbind'
+  vms: number
+  containers: number
+  information_systems: number
+}
+
+/** GET /api/v1/devices/{id}/deletion-preview (backend/app/services/device_deletion.py): что произойдёт при удалении устройства. */
+export interface DeviceDeletionPlan {
+  device: { id: string; label: string; serial_number: string }
+  /** Удалится вместе с устройством. */
+  delete: DeletionPlanEntry[]
+  /** Останется, но потеряет ссылку на устройство. */
+  detach: DeletionPlanEntry[]
+  /** Мешает удалению: ВМ, контейнеры, размещение ИС. */
+  blockers: DeletionPlanEntry[]
+  can_delete: boolean
+}

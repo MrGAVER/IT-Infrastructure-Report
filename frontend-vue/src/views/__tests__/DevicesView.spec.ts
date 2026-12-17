@@ -6,6 +6,7 @@ import { useDevicesStore } from '../../stores/devices'
 import { useCatalogsStore } from '../../stores/catalogs'
 import { useVLANsStore } from '../../stores/vlans'
 import { useDeviceStacksStore } from '../../stores/deviceStacks'
+import { useConnectionsStore } from '../../stores/connections'
 import type { Device } from '../../api/types'
 
 function jsonResponse(body: unknown, status = 200) {
@@ -279,5 +280,92 @@ describe('DevicesView.vue — стеки в дашборде «Стеки уст
 
     expect(calls.some((c) => c.startsWith('GET') && c.includes('/devices'))).toBe(true)
     expect(calls.some((c) => c.startsWith('GET') && c.includes('/resources/device-stacks'))).toBe(true)
+  })
+})
+
+describe('DevicesView.vue — удаление устройства с предпросмотром', () => {
+  const PLAN = {
+    device: { id: 'dev-del', label: 'srv-del', serial_number: 'SN-DEL' },
+    delete: [{ key: 'ports', label: 'Порты', count: 3, items: ['Gi0/1', 'Gi0/2', 'Gi0/3'] }],
+    detach: [],
+    blockers: [],
+    can_delete: true,
+  }
+
+  function stubServer(calls: string[]) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET'
+        calls.push(`${method} ${url}`)
+        if (url.endsWith('/devices/dev-del/deletion-preview')) return jsonResponse(PLAN)
+        if (method === 'DELETE' && url.endsWith('/devices/dev-del')) return jsonResponse({ status: 'deleted', id: 'dev-del' })
+        return jsonResponse({ items: [], total: 0, offset: 0, limit: 1000 })
+      }),
+    )
+  }
+  const deleteButton = (wrapper: ReturnType<typeof mount>) => wrapper.find('button[aria-label="Удалить"]')
+
+  it('кнопка «Удалить» открывает окно с перечнем удаляемого, а не системный confirm()', async () => {
+    seed([device({ id: 'dev-del', serial_number: 'SN-DEL', system_name: 'srv-del' })])
+    const calls: string[] = []
+    stubServer(calls)
+    const confirmSpy = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirmSpy)
+    const wrapper = mount(DevicesView)
+    await flushPromises()
+
+    await deleteButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.delete-device').exists()).toBe(true)
+    expect(wrapper.find('.delete-device').text()).toContain('Порты: 3')
+    expect(calls).toContain('GET /api/v1/devices/dev-del/deletion-preview')
+    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false)
+  })
+
+  it('после подтверждения устройство исчезает из таблицы, а уже загруженные «Подключения» перечитываются', async () => {
+    seed([device({ id: 'dev-del', serial_number: 'SN-DEL', system_name: 'srv-del' }), device({ id: 'dev-keep', serial_number: 'SN-KEEP' })])
+    const connections = useConnectionsStore()
+    connections.loaded = true
+    const calls: string[] = []
+    stubServer(calls)
+    const wrapper = mount(DevicesView)
+    await flushPromises()
+    await deleteButton(wrapper).trigger('click')
+    await flushPromises()
+    calls.length = 0
+
+    await wrapper
+      .findAll('.delete-device button')
+      .find((b) => b.text() === 'Удалить устройство')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(calls).toContain('DELETE /api/v1/devices/dev-del')
+    expect(calls.some((c) => c.includes('/resources/devices/dev-del'))).toBe(false)
+    expect(calls.some((c) => c.startsWith('GET') && c.includes('/resources/connections'))).toBe(true)
+    expect(wrapper.find('.delete-device').exists()).toBe(false)
+    expect(useDevicesStore().all.map((d) => d.id)).not.toContain('dev-del')
+  })
+
+  it('«Отмена» закрывает окно без удаления', async () => {
+    seed([device({ id: 'dev-del', serial_number: 'SN-DEL' })])
+    const calls: string[] = []
+    stubServer(calls)
+    const wrapper = mount(DevicesView)
+    await flushPromises()
+    await deleteButton(wrapper).trigger('click')
+    await flushPromises()
+
+    await wrapper
+      .findAll('.delete-device button')
+      .find((b) => b.text() === 'Отмена')!
+      .trigger('click')
+
+    expect(wrapper.find('.delete-device').exists()).toBe(false)
+    expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false)
+    expect(useDevicesStore().all.map((d) => d.id)).toContain('dev-del')
   })
 })

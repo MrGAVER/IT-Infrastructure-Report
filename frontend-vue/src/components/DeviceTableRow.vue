@@ -14,9 +14,6 @@ defineProps<{
   /** Задан только для строки участника стека — номер позиции показывается вместо обычного
    * порядкового индекса и слегка отступает имя, чтобы визуально показать вложенность в стек. */
   stackPosition?: number | null
-  /** true, пока это устройство удаляется (см. DevicesView.vue:removeDevice) — блокирует кнопку
-   * удаления от повторного клика, пока запрос в процессе. */
-  removing?: boolean
   /** Роль без права записи (viewer): вместо «Редактировать» — «Просмотр» (карточка откроется в режиме
    * просмотра), кнопок «Копировать» и «Удалить» нет. Задаётся родителем (authStore.canWrite). */
   readOnly?: boolean
@@ -66,7 +63,7 @@ function modelLabel(d: Device): string {
         <button v-if="!readOnly" type="button" aria-label="Копировать" @click="$emit('copy', device)">
           <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
         </button>
-        <button v-if="!readOnly" type="button" aria-label="Удалить" :disabled="removing" @click="$emit('remove', device)">
+        <button v-if="!readOnly" type="button" aria-label="Удалить" @click="$emit('remove', device)">
           <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
         </button>
       </div>

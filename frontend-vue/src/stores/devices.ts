@@ -6,7 +6,7 @@
 // адекватный для объёма реестра одной организации, а не публичного SaaS. Сохранение или удаление одного устройства вне стека
 // обновляет только его запись (refreshAfterSave/refreshAfterDelete); полный reload() остаётся для стеков и операций над несколькими записями.
 import { defineStore } from 'pinia'
-import { api, getResource } from '../api/client'
+import { api } from '../api/client'
 import type { Device, DevicesResponse } from '../api/types'
 import { useCatalogsStore } from './catalogs'
 import { PAGE_SIZE_OPTIONS, isAllowedPageSize, loadPageSize, pageAfterSizeChange, savePageSize } from '../utils/pageSize'
@@ -149,11 +149,12 @@ export const useDevicesStore = defineStore('devices', {
       this.page = Math.min(this.page, this.pageCount)
       if (wasLoading) void this.reload()
     },
-    /** Перечитывает ОДНО устройство (GET /resources/devices/{id} отдаёт ту же обогащённую запись, что и список) и применяет её.
+    /** Перечитывает ОДНО устройство и применяет его. GET /devices/{id} отдаёт ту же обогащённую запись, что и список (IP управления,
+     * встроенная ОС, VLAN, стек); общий GET /resources/devices/{id} — только колонки таблицы, и строка после сохранения теряла бы эти поля.
      * `false` — перечитать не удалось (сеть, 404): вызывающий откатывается на полный reload(), чтобы список не остался устаревшим. */
     async refreshOne(id: string): Promise<boolean> {
       try {
-        this.upsert(await getResource<Device>('devices', id))
+        this.upsert(await api.get<Device>(`/devices/${encodeURIComponent(id)}`))
         return true
       } catch {
         return false

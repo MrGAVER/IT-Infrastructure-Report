@@ -182,3 +182,47 @@ describe('InformationSystemsView.vue — длинные значения (UI-06)
     expect(cell.attributes('title')).toBeUndefined()
   })
 })
+
+describe('InformationSystemsView.vue — отвязанные ИС', () => {
+  const rows = () => [
+    system({ id: 'is-1', name: 'Размещена', sources_count: 2 }),
+    system({ id: 'is-2', name: 'Отвязана', sources_count: 0 }),
+    system({ id: 'is-3', name: 'Только что создана' }), // в ответе на создание sources_count нет — неизвестно, не «отвязана»
+  ]
+
+  it('ИС без размещений помечена «Без размещения»; у остальных пометки нет', async () => {
+    stubServer(rows())
+    const wrapper = await mountView()
+
+    // Список сортируется по названию, поэтому строки ищем по имени, а не по номеру.
+    const rowOf = (name: string) => wrapper.findAll('tbody tr').find((r) => r.text().includes(name))!
+    expect(rowOf('Размещена').text()).not.toContain('Без размещения')
+    expect(rowOf('Отвязана').text()).toContain('Без размещения')
+    expect(rowOf('Только что создана').text()).not.toContain('Без размещения')
+  })
+
+  it('карточка «Без размещения» и галочка «Только отвязанные» считают только ИС с нулём размещений', async () => {
+    stubServer(rows())
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Без размещения')
+    expect(wrapper.find('.unbound-filter').text()).toContain('(1)')
+
+    await wrapper.find('.unbound-filter input').setValue(true)
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    expect(wrapper.find('tbody').text()).toContain('Отвязана')
+  })
+
+  it('«Сбросить фильтры» снимает фильтр отвязанных вместе с SIEM и поиском', async () => {
+    stubServer(rows())
+    await mountView()
+    const store = useInformationSystemsStore()
+    store.unboundOnly = true
+    store.siemFilter = 'yes'
+    store.search = 'q'
+
+    store.resetFilters()
+
+    expect([store.unboundOnly, store.siemFilter, store.search]).toEqual([false, 'all', ''])
+  })
+})

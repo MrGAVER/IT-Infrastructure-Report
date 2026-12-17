@@ -143,3 +143,34 @@ describe('ContainersView.vue', () => {
     expect(wrapper.text()).not.toContain('Ничего не найдено')
   })
 })
+
+describe('ContainersView.vue — отвязанные контейнеры', () => {
+  const rows = () => [
+    { id: 'ct-1', name: 'on-vm', virtual_machine_id: 'vm-1', physical_device_id: null, runtime: null, runtime_version: null, purpose: null },
+    { id: 'ct-2', name: 'on-device', virtual_machine_id: null, physical_device_id: 'dev-1', runtime: null, runtime_version: null, purpose: null },
+    { id: 'ct-3', name: 'nowhere', virtual_machine_id: null, physical_device_id: null, runtime: null, runtime_version: null, purpose: null },
+  ]
+
+  it('контейнер без размещения помечен «Не привязан», остальные — нет', async () => {
+    seedStores(rows())
+    const wrapper = mount(ContainersView)
+    await flushPromises()
+
+    const bodyRows = wrapper.findAll('tbody tr')
+    expect(bodyRows[0].text()).not.toContain('Не привязан')
+    expect(bodyRows[1].text()).not.toContain('Не привязан')
+    expect(bodyRows[2].text()).toContain('Не привязан')
+  })
+
+  it('галочка «Только отвязанные» оставляет контейнеры без размещения', async () => {
+    seedStores(rows())
+    const wrapper = mount(ContainersView)
+    await flushPromises()
+    expect(wrapper.find('.unbound-filter').text()).toContain('(1)')
+
+    await wrapper.find('.unbound-filter input').setValue(true)
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    expect(wrapper.find('tbody').text()).toContain('nowhere')
+  })
+})

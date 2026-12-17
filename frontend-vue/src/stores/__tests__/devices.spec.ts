@@ -165,7 +165,7 @@ describe('useDevicesStore: точечные обновления', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
-        const one = /\/resources\/devices\/([^/?]+)$/.exec(url)
+        const one = /\/api\/v1\/devices\/([^/?]+)$/.exec(url)
         if (one) {
           calls.single.push(one[1])
           const response = single(one[1])
@@ -220,6 +220,33 @@ describe('useDevicesStore: точечные обновления', () => {
     expect(calls.single).toEqual(['dev-2'])
     expect(calls.list).toBe(1)
     expect(store.all.find((d) => d.id === 'dev-2')?.management_ips).toBe('10.99.0.1')
+  })
+
+  it('после сохранения строка сохраняет вычисляемые поля: IP управления и встроенную ОС приходят из обогащённого GET /devices/{id}', async () => {
+    // Регрессия: refreshOne читал GET /resources/devices/{id} — запись без management_ips и embedded_os_name, и после «Сохранить»
+    // в таблице пропадали «ОС» и «IP управления». Мок отвечает только на обогащённый маршрут, общий ресурс даёт «голую» запись.
+    const urls: string[] = []
+    const enriched = { ...fixtureDevice('dev-2'), management_ips: '10.20.30.40/24', embedded_os_name: 'IOS XE', operating_system_id: null }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url)
+        if (/\/api\/v1\/devices\/dev-2$/.test(url)) return new Response(JSON.stringify(enriched))
+        if (/\/resources\/devices\/dev-2$/.test(url))
+          return new Response(JSON.stringify({ ...enriched, management_ips: undefined, embedded_os_name: undefined }))
+        if (/\/devices$/.test(url)) return new Response(JSON.stringify(devicesFixture))
+        return new Response(JSON.stringify({ items: [], total: 0, offset: 0, limit: 1000 }))
+      }),
+    )
+    const store = useDevicesStore()
+    await store.ensureLoaded()
+
+    await store.refreshAfterSave(fixtureDevice('dev-2'))
+
+    const row = store.all.find((d) => d.id === 'dev-2')
+    expect(row?.management_ips).toBe('10.20.30.40/24')
+    expect(row?.embedded_os_name).toBe('IOS XE')
+    expect(urls.some((u) => u.includes('/resources/devices/'))).toBe(false)
   })
 
   it('refreshOne при ошибке возвращает false и оставляет список как был', async () => {
