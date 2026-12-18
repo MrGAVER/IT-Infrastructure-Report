@@ -30,8 +30,8 @@
   (тест, которому нужно боевое число, помечается `@pytest.mark.real_password_hashing`); стартовое наполнение справочников
   приложения (`seed_catalogs_on_startup`) и родительские записи для обхода OpenAPI (`openapi_walk.seed_path_values`) берутся
   из снимка in-memory SQLite, построенного настоящим кодом один раз на процесс, и только для нетронутой базы (отключить снимок
-  стартового наполнения: `INFRA_REGISTRY_TEST_NO_STARTUP_IMAGE=1`); на PostgreSQL после теста очищаются только непустые таблицы
-  (построчным `DELETE`, а при триггерах в схеме или использованной последовательности — `TRUNCATE`). Тесты этих приёмов — `test_db_acceleration.py`.
+  стартового наполнения: `INFRA_REGISTRY_TEST_NO_STARTUP_IMAGE=1`); на PostgreSQL после теста `TRUNCATE`-ом очищаются только непустые таблицы
+  (построчный `DELETE` не годится: после него запросы без `ORDER BY` возвращают строки не в порядке вставки). Тесты этих приёмов — `test_db_acceleration.py`.
   Для одноразового тестового сервера PostgreSQL заметно помогает отключённый fsync (`ALTER SYSTEM SET fsync = off` и ещё
   `synchronous_commit`, `full_page_writes`, затем `SELECT pg_reload_conf()`) — так сделано в job-ах CI; на рабочей базе этого делать нельзя.
 - **Покрытие backend**: `pytest --cov` (настройки — `[tool.coverage]` в `pyproject.toml`, считаются и ветви; нужен

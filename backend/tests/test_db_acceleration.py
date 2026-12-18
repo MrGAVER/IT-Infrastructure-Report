@@ -1,7 +1,7 @@
 """Приёмы, ускоряющие сам тестовый набор (backend/tests/conftest.py): их тесты, чтобы ускорение не меняло результат тестов.
 
 1. Каждому процессу pytest-xdist — своя база PostgreSQL (`<база>_<gwN>`), иначе очистка между тестами мешала бы соседям.
-2. После теста на PostgreSQL очищаются только непустые таблицы (а при использованной последовательности — все, как раньше).
+2. После теста на PostgreSQL TRUNCATE-ом очищаются только непустые таблицы (а при использованной последовательности — все, как раньше).
 3. SQLite: стартовое наполнение приложения берётся из снимка, построенного настоящим кодом приложения, и только для нетронутой базы.
 
 Запуск: pytest backend/tests/test_db_acceleration.py -v   (PostgreSQL-часть: INFRA_REGISTRY_TEST_DATABASE_URL)
@@ -50,44 +50,35 @@ class _FakeResult:
 
 
 class _FakeConnection:
-    """Отвечает на запросы `_plan_cleanup`: признаки схемы (последовательность использована, есть триггеры) и непустые таблицы."""
+    """Отвечает на запросы `_tables_to_truncate`: о последовательностях и о непустых таблицах."""
 
-    def __init__(self, *, used_sequence: bool = False, has_triggers: bool = False, non_empty: tuple[str, ...] = ()) -> None:
-        self.flags = (used_sequence, has_triggers)
+    def __init__(self, *, used_sequence: bool = False, non_empty: tuple[str, ...] = ()) -> None:
+        self.used_sequence = used_sequence
         self.non_empty = non_empty
         self.statements: list[str] = []
 
     def exec_driver_sql(self, statement: str) -> _FakeResult:
         self.statements.append(statement)
         if "pg_sequences" in statement:
-            return _FakeResult([self.flags])
+            return _FakeResult([(1,)] if self.used_sequence else [])
         return _FakeResult((name,) for name in self.non_empty)
 
 
 TABLES = ["buildings", "rooms", "vlans"]
 
 
-def test_without_triggers_only_non_empty_tables_are_deleted_row_by_row_and_each_table_is_probed():
+def test_only_non_empty_tables_are_truncated_in_dependency_order_and_each_table_is_probed():
     connection = _FakeConnection(non_empty=("vlans", "buildings"))  # порядок ответа не важен — порядок задаёт список зависимостей
 
-    mode, tables = suite._plan_cleanup(connection, TABLES)
-
-    assert (mode, tables) == ("delete", ["buildings", "vlans"])
+    assert suite._tables_to_truncate(connection, TABLES) == ["buildings", "vlans"]
     assert all(f'FROM "{name}"' in connection.statements[-1] for name in TABLES)
-
-
-def test_with_row_triggers_non_empty_tables_are_truncated_because_truncate_does_not_fire_them():
-    """Триггеры при DELETE могли бы записать что-то в другие таблицы (схема из миграций: owner_cleanup) — там остаётся TRUNCATE."""
-    connection = _FakeConnection(has_triggers=True, non_empty=("rooms",))
-
-    assert suite._plan_cleanup(connection, TABLES) == ("truncate", ["rooms"])
 
 
 def test_every_table_is_truncated_when_a_sequence_has_been_used():
     """Счётчик использованной последовательности вернул бы в следующий тест старые значения — как и раньше, чистится всё."""
     connection = _FakeConnection(used_sequence=True)
 
-    assert suite._plan_cleanup(connection, TABLES) == ("truncate", TABLES)
+    assert suite._tables_to_truncate(connection, TABLES) == TABLES
     assert len(connection.statements) == 1  # до проверки строк дело не дошло
 
 

@@ -160,53 +160,34 @@ def _rebuild_schema_with_migrations(engine) -> None:
         command.upgrade(cfg, "head")
 
 
-_CLEANUP_FLAGS_SQL = """
-SELECT EXISTS (SELECT 1 FROM pg_sequences WHERE last_value IS NOT NULL),
-       EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-               WHERE NOT t.tgisinternal AND n.nspname = 'public')
-"""
+def _tables_to_truncate(connection, table_names: list[str]) -> list[str]:
+    """Таблицы, которые нужно очистить после теста: только непустые.
 
+    Раньше после каждого теста выполнялся TRUNCATE всех 66 таблиц — перезапись файлов на диске, десятки миллисекунд на тест. Проверка
+    «есть ли строки» — один запрос (~2 мс), а изменяет тест обычно десяток таблиц. Использованная последовательность вернула бы в
+    следующий тест старые значения — тогда очищаются ВСЕ таблицы с RESTART IDENTITY, как и раньше (сейчас последовательностей в
+    схеме нет: ключи — UUID/строки).
 
-def _plan_cleanup(connection, table_names: list[str]) -> tuple[str, list[str]]:
-    """Как очистить базу после теста: ("truncate" | "delete", таблицы в порядке зависимостей — родители первыми).
-
-    Раньше после каждого теста выполнялся TRUNCATE всех 66 таблиц: это перезапись файлов на диске, ~30–80 мс на тест. Теперь:
-    - очищаются только непустые таблицы (проверка — один запрос, ~2 мс; изменяет тест обычно десяток таблиц, из них большую часть
-      засевает сам запуск приложения);
-    - если в схеме нет пользовательских триггеров, они удаляются построчно (`DELETE`, ~4 мс против ~23 мс у TRUNCATE на тех же
-      таблицах). Триггеры строк (схема из миграций: owner_cleanup, is_source_guard) при DELETE срабатывали бы и могли оставить
-      записи в других таблицах, поэтому там остаётся TRUNCATE, который их не вызывает;
-    - использованная последовательность вернула бы в следующий тест старые значения — тогда TRUNCATE ВСЕХ таблиц с RESTART
-      IDENTITY, как и раньше. Сейчас последовательностей в схеме нет (ключи — UUID/строки)."""
-    used_sequence, has_triggers = connection.exec_driver_sql(_CLEANUP_FLAGS_SQL).first()
-    if used_sequence:
-        return "truncate", table_names
+    Очищает именно TRUNCATE, а не построчный DELETE (он быстрее, но не годится): после DELETE PostgreSQL переиспользует освободившееся
+    место в страницах таблицы, и запрос без ORDER BY возвращает строки не в порядке вставки. Часть тестов читает такие запросы как
+    `rows[-1]` (так упал test_lockout_known_client.py в CI), а после TRUNCATE таблица всегда «свежая» и порядок совпадает со вставкой."""
+    if connection.exec_driver_sql("SELECT 1 FROM pg_sequences WHERE last_value IS NOT NULL LIMIT 1").first() is not None:
+        return table_names
     probe = " UNION ALL ".join(f"SELECT '{name}' WHERE EXISTS (SELECT 1 FROM \"{name}\")" for name in table_names)
     non_empty = {row[0] for row in connection.exec_driver_sql(probe)}
-    return ("truncate" if has_triggers else "delete"), [name for name in table_names if name in non_empty]
+    return [name for name in table_names if name in non_empty]
 
 
 def _truncate_all(engine) -> None:
-    from sqlalchemy.exc import DBAPIError
-
     from app.models import Base
 
     with engine.begin() as connection:
         # lock_timeout: сессия, забытая тестом внутри транзакции, не должна вешать весь прогон на очистку.
         connection.exec_driver_sql("SET LOCAL lock_timeout = '15s'")
-        mode, tables = _plan_cleanup(connection, [table.name for table in Base.metadata.sorted_tables])
-        if not tables:
-            return
-        if mode == "delete":
-            try:
-                with connection.begin_nested():  # точка сохранения: сбой построчного удаления не должен ломать транзакцию целиком
-                    for name in reversed(tables):  # дочерние таблицы раньше родительских
-                        connection.exec_driver_sql(f'DELETE FROM "{name}"')
-                return
-            except DBAPIError:  # например, цикл внешних ключей между непустыми таблицами — тогда как раньше
-                pass
-        names = ", ".join(f'"{name}"' for name in tables)
-        connection.exec_driver_sql(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE")
+        dirty = _tables_to_truncate(connection, [table.name for table in Base.metadata.sorted_tables])
+        if dirty:
+            names = ", ".join(f'"{name}"' for name in dirty)
+            connection.exec_driver_sql(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE")
 
 
 _SQLITE_SCHEMA_TEMPLATE: tuple | None = None
