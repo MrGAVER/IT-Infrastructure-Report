@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from typing import Any
 
 import pytest
@@ -155,10 +156,44 @@ def created_id(client, url: str, body: dict) -> str | None:
     return str(response.json()["id"]) if response.status_code == 201 else None
 
 
+# Снимок базы с созданными родительскими записями и словарь их id: один на процесс, строится первым вызовом seed_path_values.
+_PATH_VALUES_SNAPSHOT: tuple[sqlite3.Connection, dict[str, str]] | None = None
+
+
+def _pristine_sqlite_connection(client) -> sqlite3.Connection | None:
+    """Соединение SQLite теста, если клиент создан на снимке стартового наполнения и с тех пор в базу ничего не записывали.
+
+    Иначе None: база могла измениться (тест что-то создал, включил вход…), и снимок ей не подходит."""
+    state = getattr(client, "pristine_since_start", None)
+    if state is None:
+        return None
+    connection, changes_after_start = state
+    return connection if connection.total_changes == changes_after_start and not connection.in_transaction else None
+
+
 def seed_path_values(client) -> dict[str, str]:
     """Существующие родительские записи — чтобы тело доходило до записи в БД, а не обрывалось 404 на пути.
 
-    Запись, которую не удалось создать, просто не попадает в словарь: путь получит ``MISSING_ID`` и запрос ответит 404 (не 5xx)."""
+    Запись, которую не удалось создать, просто не попадает в словарь: путь получит ``MISSING_ID`` и запрос ответит 404 (не 5xx).
+
+    Каждый вызов раньше делал ~12 запросов к API (~100 мс), а таких тестов ~600. Результат на нетронутой базе всегда один и тот же, поэтому
+    первый вызов в процессе создаёт записи через API и запоминает снимок базы, а следующие на нетронутой базе копируют его
+    (sqlite3 backup, ~1 мс) и возвращают те же id. База с данными (тест что-то записал до вызова) заполняется через API, как и раньше."""
+    global _PATH_VALUES_SNAPSHOT
+    pristine = _pristine_sqlite_connection(client)
+    if pristine is not None and _PATH_VALUES_SNAPSHOT is not None:
+        snapshot, values = _PATH_VALUES_SNAPSHOT
+        snapshot.backup(pristine)
+        return dict(values)
+    values = _seed_path_values_through_api(client)
+    if pristine is not None and _PATH_VALUES_SNAPSHOT is None and not pristine.in_transaction:
+        snapshot = sqlite3.connect(":memory:", check_same_thread=False)
+        pristine.backup(snapshot)
+        _PATH_VALUES_SNAPSHOT = (snapshot, dict(values))
+    return values
+
+
+def _seed_path_values_through_api(client) -> dict[str, str]:
     api = "/api/v1/resources"
     values: dict[str, str] = {"group_key": "g1"}
     category = client.get(f"{api}/device-categories", params={"limit": 1}).json()["items"][0]["id"]

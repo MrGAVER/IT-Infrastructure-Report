@@ -22,11 +22,18 @@
   видит только первый (тесты `test_api.py` написаны в стиле pytest-фикстур, а не `unittest.TestCase`).
 - **Скорость прогона backend** (~5 500 тестов): `pytest -n auto -m "not slow"` раскладывает их по ядрам (`pytest-xdist` из dev-зависимостей;
   на SQLite тесты независимы), а пять тестов на время (метка `slow`: `test_report_layout_performance.py` и `test_vsdx_export_performance.py`) идут отдельно: `pytest -m slow` —
-  рядом с другим процессом они выходят за лимит; так же сделан шаг в CI. Без `-n` для отладки (`--pdb`, `-s`) и на PostgreSQL (`INFRA_REGISTRY_TEST_DATABASE_URL`):
-  там одна общая база, и параллельные процессы мешали бы друг другу. Внутри `conftest.py` три ускорения: схема SQLite из
-  моделей копируется из шаблона, а не строится в каждом тесте; результат `alembic upgrade` на пустой файловой SQLite
+  рядом с другим процессом они выходят за лимит; так же сделан шаг в CI. Без `-n` — для отладки (`--pdb`, `-s`). На PostgreSQL
+  (`INFRA_REGISTRY_TEST_DATABASE_URL`) `-n auto` тоже работает: у каждого процесса xdist своя база `<база>_gw0`, `<база>_gw1`, …
+  на том же сервере (создаётся и удаляется самим набором, роли нужно право `CREATEDB`). Внутри `conftest.py` ускорения:
+  схема SQLite из моделей копируется из шаблона, а не строится в каждом тесте; результат `alembic upgrade` на пустой файловой SQLite
   запоминается на процесс (отключить: `INFRA_REGISTRY_TEST_NO_UPGRADE_CACHE=1`); PBKDF2 в тестах идёт на 1 000 итераций
-  (тест, которому нужно боевое число, помечается `@pytest.mark.real_password_hashing`).
+  (тест, которому нужно боевое число, помечается `@pytest.mark.real_password_hashing`); стартовое наполнение справочников
+  приложения (`seed_catalogs_on_startup`) и родительские записи для обхода OpenAPI (`openapi_walk.seed_path_values`) берутся
+  из снимка in-memory SQLite, построенного настоящим кодом один раз на процесс, и только для нетронутой базы (отключить снимок
+  стартового наполнения: `INFRA_REGISTRY_TEST_NO_STARTUP_IMAGE=1`); на PostgreSQL после теста `TRUNCATE`-ом очищаются только непустые таблицы
+  (построчный `DELETE` не годится: после него запросы без `ORDER BY` возвращают строки не в порядке вставки). Тесты этих приёмов — `test_db_acceleration.py`.
+  Для одноразового тестового сервера PostgreSQL заметно помогает отключённый fsync (`ALTER SYSTEM SET fsync = off` и ещё
+  `synchronous_commit`, `full_page_writes`, затем `SELECT pg_reload_conf()`) — так сделано в job-ах CI; на рабочей базе этого делать нельзя.
 - **Покрытие backend**: `pytest --cov` (настройки — `[tool.coverage]` в `pyproject.toml`, считаются и ветви; нужен
   `pytest-cov` из dev-зависимостей). Построчный отчёт: `coverage report` (или `coverage html`). Покрытие `backend/app` на SQLite — около 97 %, порог в `pyproject.toml` (`fail_under`) — 92 %; CI запускает тесты с `--cov`, печатает сводку в Summary job-а и
   падает, если покрытие ниже порога. Самые слабые места: `services/db_backup.py` (81 %: командная строка для Docker, на SQLite-тестах не

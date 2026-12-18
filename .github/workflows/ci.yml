@@ -114,8 +114,8 @@ jobs:
         # Сводка по файлам с непокрытыми строками — в Summary job-а. Порог (fail_under) задан в pyproject.toml:
         # покрытие не должно падать ниже достигнутого; поднимайте порог вместе с ростом покрытия.
         # -n auto (pytest-xdist): тесты идут на SQLite in-memory/временных файлах и друг от друга не зависят, поэтому
-        # раскладываются по ядрам раннера; pytest-cov сам собирает покрытие со всех процессов. Job-ы на PostgreSQL ниже
-        # без -n: у них одна общая база, которую каждый тест очищает (TRUNCATE), — параллельные процессы мешали бы друг другу.
+        # раскладываются по ядрам раннера; pytest-cov сам собирает покрытие со всех процессов. Job-ы на PostgreSQL ниже тоже
+        # идут с -n auto: у каждого процесса там своя база (`<база>_gw0`, … — tests/conftest.py, _worker_database_url).
         # Тесты с меткой slow (test_report_layout_performance.py) проверяют время работы и на 2-ядерном раннере в паре со вторым
         # процессом и измерением покрытия выходят за лимит (3,8–4,0 с при лимите 3,0 с), поэтому идут отдельным шагом без -n,
         # а покрытие дописывается (--cov-append). Порог покрытия проверяет только второй шаг — по сумме обоих.
@@ -369,6 +369,8 @@ jobs:
   # индексы и типы ведут себя иначе, чем в SQLite. Схема создаётся из моделей (см. tests/conftest.py,
   # INFRA_REGISTRY_TEST_DATABASE_URL); тесты миграций на SQLite работают на собственных файлах и от этого не зависят.
   # Цепочку Alembic на чистой PostgreSQL проверяют tests/test_migrations_postgres.py (идут и здесь) и job ниже.
+  # Ускорение (раньше job шёл 25–30 минут последовательно): -n auto с отдельной базой на процесс, очистка между тестами только
+  # непустых таблиц (tests/conftest.py, _plan_cleanup) и отключённый fsync у одноразового сервера.
   test-postgres:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -401,11 +403,29 @@ jobs:
       - name: Установить зависимости backend (runtime + dev)
         run: pip install --require-hashes -r backend/requirements-dev.lock
 
+      - name: Отключить fsync у тестового PostgreSQL
+        # Сервер одноразовый: надёжность записи на диск при сбое питания не нужна, а транзакций за прогон — десятки тысяч (каждый тест
+        # пишет и очищает базу), и без fsync их фиксация заметно быстрее. Настройки применяются без перезапуска (pg_reload_conf).
+        run: |
+          python - <<'PY'
+          import psycopg
+          with psycopg.connect("postgresql://infra:infra_test@localhost:5432/infra_test", autocommit=True) as connection:
+              for setting in ("fsync", "synchronous_commit", "full_page_writes"):
+                  connection.execute(f"ALTER SYSTEM SET {setting} = off")
+              connection.execute("SELECT pg_reload_conf()")
+          PY
+
       - name: Тесты backend на PostgreSQL
         # Бюджет неожиданных пропусков — как в job `test` (там же объяснение).
+        # -n auto: у каждого процесса pytest-xdist своя база на том же сервере. Тесты с меткой slow проверяют время работы и
+        # в паре со вторым процессом выходят за лимит, поэтому идут отдельным шагом без -n (как в job `test`).
         env:
           INFRA_REGISTRY_MAX_UNEXPECTED_SKIPS: "2"
-        run: pytest -v -rs
+        run: |
+          status=0
+          pytest -n auto -m "not slow" -v -rs || status=$?
+          pytest -m slow -v -rs || status=$?
+          exit $status
 
   # Тот же набор тестов на PostgreSQL, но схема собрана цепочкой миграций Alembic (`alembic upgrade head`), как при
   # первом запуске docker-compose, а не из моделей: так проверяется схема, которую получат реальные установки.
@@ -457,11 +477,29 @@ jobs:
           alembic upgrade head
           alembic check
 
+      - name: Отключить fsync у тестового PostgreSQL
+        # Сервер одноразовый: надёжность записи на диск при сбое питания не нужна, а транзакций за прогон — десятки тысяч (каждый тест
+        # пишет и очищает базу), и без fsync их фиксация заметно быстрее. Настройки применяются без перезапуска (pg_reload_conf).
+        run: |
+          python - <<'PY'
+          import psycopg
+          with psycopg.connect("postgresql://infra:infra_test@localhost:5432/infra_test", autocommit=True) as connection:
+              for setting in ("fsync", "synchronous_commit", "full_page_writes"):
+                  connection.execute(f"ALTER SYSTEM SET {setting} = off")
+              connection.execute("SELECT pg_reload_conf()")
+          PY
+
       - name: Тесты backend на PostgreSQL (схема из миграций)
         # Бюджет неожиданных пропусков — как в job `test` (там же объяснение).
+        # -n auto: у каждого процесса pytest-xdist своя база на том же сервере. Тесты с меткой slow проверяют время работы и
+        # в паре со вторым процессом выходят за лимит, поэтому идут отдельным шагом без -n (как в job `test`).
         env:
           INFRA_REGISTRY_MAX_UNEXPECTED_SKIPS: "2"
-        run: pytest -v -rs
+        run: |
+          status=0
+          pytest -n auto -m "not slow" -v -rs || status=$?
+          pytest -m slow -v -rs || status=$?
+          exit $status
 
       - name: Живой запуск приложения на PostgreSQL
         working-directory: backend

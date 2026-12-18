@@ -91,7 +91,8 @@
   сортировки по тексту в PostgreSQL зависит от локали базы (в `en_US` порт `eth0` стоит перед `Gi0/1`, в SQLite — после),
   пустые значения в выдаче отчёта идут первыми на обоих движках (`ORDER BY … IS NULL DESC`).
 - **Тесты backend идут и на SQLite, и на PostgreSQL.** Job `test-postgres` в CI выполняет весь набор на PostgreSQL 16
-  (`INFRA_REGISTRY_TEST_DATABASE_URL`; схема создаётся из моделей, между тестами таблицы очищаются), job
+  (`INFRA_REGISTRY_TEST_DATABASE_URL`; схема создаётся из моделей, между тестами очищаются изменённые таблицы; запуск идёт с `-n auto`,
+  у каждого процесса своя база), job
   `test-postgres-migrations` — тот же набор на схеме, собранной цепочкой миграций (`INFRA_REGISTRY_TEST_SCHEMA=migrations`),
   и затем живой запуск приложения. Локально:
   `INFRA_REGISTRY_TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/infra_test pytest` (к этой команде

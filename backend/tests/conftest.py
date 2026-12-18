@@ -35,7 +35,7 @@ os.environ.setdefault("INFRA_REGISTRY_ALLOWED_HOSTS", "testserver,localhost,127.
 
 import pytest
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from skip_budget import POSTGRES_ONLY_REASON, SQLITE_ONLY_REASON, pytest_sessionfinish  # noqa: F401  (хук бюджета пропусков)
@@ -85,20 +85,60 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+def _worker_database_url(url: str, worker_id: str | None) -> URL:
+    """Адрес базы для процесса pytest-xdist: у каждого рабочего процесса своя база `<база>_<gwN>` на том же сервере.
+
+    Тесты очищают общую базу (TRUNCATE) после каждого теста, поэтому параллельные процессы на одной базе мешали бы друг другу.
+    Без xdist (`worker_id` пуст) или в управляющем процессе — исходный адрес без изменений."""
+    parsed = make_url(url)
+    if not worker_id or worker_id == "master":
+        return parsed
+    return parsed.set(database=f"{parsed.database}_{worker_id}")
+
+
+def _recreate_database(admin_url: str, name: str) -> None:
+    """Пустая база `name` на сервере `admin_url`: прежняя (от оборванного прогона) удаляется принудительно."""
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT", future=True)
+    try:
+        quoted = admin.dialect.identifier_preparer.quote(name)
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f"DROP DATABASE IF EXISTS {quoted} WITH (FORCE)")
+            connection.exec_driver_sql(f"CREATE DATABASE {quoted}")
+    finally:
+        admin.dispose()
+
+
+def _drop_database(admin_url: str, name: str) -> None:
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT", future=True)
+    try:
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f"DROP DATABASE IF EXISTS {admin.dialect.identifier_preparer.quote(name)} WITH (FORCE)")
+    finally:
+        admin.dispose()
+
+
 @pytest.fixture(scope="session")
 def _postgres_engine():
-    """Один движок PostgreSQL на весь прогон; схема создаётся заново — из моделей (как create_all у SQLite-фикстуры)
-    или, при INFRA_REGISTRY_TEST_SCHEMA=migrations, цепочкой миграций Alembic."""
+    """Один движок PostgreSQL на весь прогон (при xdist — на рабочий процесс, со своей базой); схема создаётся заново — из моделей
+    (как create_all у SQLite-фикстуры) или, при INFRA_REGISTRY_TEST_SCHEMA=migrations, цепочкой миграций Alembic."""
     from app.models import Base
 
-    engine = create_engine(TEST_DATABASE_URL, future=True, pool_pre_ping=True)
-    if SCHEMA_FROM_MIGRATIONS:
-        _rebuild_schema_with_migrations(engine)
-    else:
-        Base.metadata.drop_all(engine)
-        Base.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    url = _worker_database_url(TEST_DATABASE_URL, os.environ.get("PYTEST_XDIST_WORKER"))
+    own_database = url.database != make_url(TEST_DATABASE_URL).database
+    if own_database:
+        _recreate_database(TEST_DATABASE_URL, url.database)
+    engine = create_engine(url, future=True, pool_pre_ping=True)
+    try:
+        if SCHEMA_FROM_MIGRATIONS:
+            _rebuild_schema_with_migrations(engine)
+        else:
+            Base.metadata.drop_all(engine)
+            Base.metadata.create_all(engine)
+        yield engine
+    finally:
+        engine.dispose()
+        if own_database:
+            _drop_database(TEST_DATABASE_URL, url.database)
 
 
 def _rebuild_schema_with_migrations(engine) -> None:
@@ -116,18 +156,38 @@ def _rebuild_schema_with_migrations(engine) -> None:
     cfg = Config(str(backend_dir / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend_dir / "alembic"))
     cfg.attributes["configure_logger"] = False
-    with settings_override(database_url=TEST_DATABASE_URL):
+    with settings_override(database_url=engine.url.render_as_string(hide_password=False)):
         command.upgrade(cfg, "head")
+
+
+def _tables_to_truncate(connection, table_names: list[str]) -> list[str]:
+    """Таблицы, которые нужно очистить после теста: только непустые.
+
+    Раньше после каждого теста выполнялся TRUNCATE всех 66 таблиц — перезапись файлов на диске, десятки миллисекунд на тест. Проверка
+    «есть ли строки» — один запрос (~2 мс), а изменяет тест обычно десяток таблиц. Использованная последовательность вернула бы в
+    следующий тест старые значения — тогда очищаются ВСЕ таблицы с RESTART IDENTITY, как и раньше (сейчас последовательностей в
+    схеме нет: ключи — UUID/строки).
+
+    Очищает именно TRUNCATE, а не построчный DELETE (он быстрее, но не годится): после DELETE PostgreSQL переиспользует освободившееся
+    место в страницах таблицы, и запрос без ORDER BY возвращает строки не в порядке вставки. Часть тестов читает такие запросы как
+    `rows[-1]` (так упал test_lockout_known_client.py в CI), а после TRUNCATE таблица всегда «свежая» и порядок совпадает со вставкой."""
+    if connection.exec_driver_sql("SELECT 1 FROM pg_sequences WHERE last_value IS NOT NULL LIMIT 1").first() is not None:
+        return table_names
+    probe = " UNION ALL ".join(f"SELECT '{name}' WHERE EXISTS (SELECT 1 FROM \"{name}\")" for name in table_names)
+    non_empty = {row[0] for row in connection.exec_driver_sql(probe)}
+    return [name for name in table_names if name in non_empty]
 
 
 def _truncate_all(engine) -> None:
     from app.models import Base
 
-    names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
     with engine.begin() as connection:
-        # lock_timeout: сессия, забытая тестом внутри транзакции, не должна вешать весь прогон на TRUNCATE.
+        # lock_timeout: сессия, забытая тестом внутри транзакции, не должна вешать весь прогон на очистку.
         connection.exec_driver_sql("SET LOCAL lock_timeout = '15s'")
-        connection.exec_driver_sql(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE")
+        dirty = _tables_to_truncate(connection, [table.name for table in Base.metadata.sorted_tables])
+        if dirty:
+            names = ", ".join(f'"{name}"' for name in dirty)
+            connection.exec_driver_sql(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE")
 
 
 _SQLITE_SCHEMA_TEMPLATE: tuple | None = None
@@ -147,6 +207,70 @@ def _sqlite_schema_template() -> sqlite3.Connection:
         Base.metadata.create_all(engine)
         _SQLITE_SCHEMA_TEMPLATE = (engine, engine.raw_connection().driver_connection)
     return _SQLITE_SCHEMA_TEMPLATE[1]
+
+
+_STARTUP_IMAGE: tuple | None = None
+
+
+def _startup_image() -> sqlite3.Connection:
+    """In-memory SQLite со схемой из моделей и результатом стартового наполнения приложения — один раз на процесс.
+
+    Каждый тест с `client` входит в TestClient, а lifespan приложения на пустой базе наполняет её справочниками
+    (`seed_catalogs_on_startup`: сид справочников, правила согласования портов, настройки входа) — ~45 мс на тест, при тысячах
+    тестов треть всего времени. Результат наполнения на пустой базе всегда один и тот же, поэтому он строится здесь настоящим кодом
+    приложения (а не копией его логики — снимок не может разойтись с кодом) и копируется в пустую базу теста через
+    sqlite3.Connection.backup() (~1 мс), как и шаблон схемы выше. Вход в lifespan при этом не пропускается: он идёт как обычно и
+    находит всё готовым (сид повторно ничего не добавляет — его однократность отмечена в catalog_seed_markers)."""
+    global _STARTUP_IMAGE
+    if _STARTUP_IMAGE is None:
+        import logging
+
+        from app import main as app_main
+        from app.db import configure_sqlite_connection
+
+        schema_template = _sqlite_schema_template()
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool, future=True)
+
+        @event.listens_for(engine, "connect")
+        def _configure(dbapi_connection, _record):
+            configure_sqlite_connection(dbapi_connection)
+            schema_template.backup(dbapi_connection)
+
+        original_session_factory = app_main.SessionLocal
+        previously_disabled = logging.root.manager.disable
+        app_main.SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+        # Предупреждения запуска (слабые секреты и т. п.) здесь не нужны: иначе они попали бы в caplog того теста, который первым
+        # построил снимок, и его проверки зависели бы от порядка тестов.
+        logging.disable(logging.CRITICAL)
+        try:
+            app_main.seed_catalogs_on_startup()
+        finally:
+            logging.disable(previously_disabled)
+            app_main.SessionLocal = original_session_factory
+        _STARTUP_IMAGE = (engine, engine.raw_connection().driver_connection)  # движок держим: иначе соединение закроется
+    return _STARTUP_IMAGE[1]
+
+
+def _apply_startup_image_if_pristine(engine) -> sqlite3.Connection | None:
+    """Кладёт стартовое наполнение в базу теста, если в неё ещё ничего не записывали.
+
+    «Не записывали» — `total_changes == 0`: счётчик изменённых строк соединения; копирование шаблона схемы (backup) его не меняет, а
+    любая вставка/правка/удаление — меняет. База с данными (тест что-то записал до создания клиента) не трогается: lifespan наполнит
+    её сам, как и раньше, — например, не добавит запись по умолчанию, если справочник уже не пуст. Только in-memory SQLite из
+    `db_session`; PostgreSQL и файловые базы идут прежним путём. Отключить: INFRA_REGISTRY_TEST_NO_STARTUP_IMAGE=1.
+
+    Возвращает соединение SQLite, если снимок применён, иначе None."""
+    if IS_POSTGRES or os.environ.get("INFRA_REGISTRY_TEST_NO_STARTUP_IMAGE") or engine.url.database not in (None, "", ":memory:"):
+        return None
+    connection = engine.raw_connection()
+    try:
+        driver_connection = connection.driver_connection
+        if driver_connection.total_changes != 0 or driver_connection.in_transaction:
+            return None
+        _startup_image().backup(driver_connection)
+        return driver_connection
+    finally:
+        connection.close()
 
 
 @pytest.fixture()
@@ -368,6 +492,7 @@ def client_factory(db_session, monkeypatch):
     opened: list = []
 
     def _make(client_host: str = "127.0.0.1", *, keep_cookies: bool = False):
+        pristine = _apply_startup_image_if_pristine(db_session.get_bind())
         # Прямое соединение с этого же компьютера — это и loopback-адрес, и локальное имя в Host (services/auth/guards._is_direct_localhost
         # требует оба: прокси на том же хосте делает адрес loopback-ным, но Host у него внешний). Удалённым клиентам остаётся testserver.
         base_url = "http://localhost" if client_host in {"127.0.0.1", "::1"} else "http://testserver"
@@ -378,6 +503,10 @@ def client_factory(db_session, monkeypatch):
             # (test_session_cookie.py) просят keep_cookies=True.
             test_client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
         test_client.__enter__()
+        if pristine is not None:
+            # (соединение, число изменённых строк после запуска): пока оно не выросло, база равна стартовому наполнению — на этом
+            # держится снимок openapi_walk.seed_path_values.
+            test_client.pristine_since_start = (pristine, pristine.total_changes)
         opened.append(test_client)
         return test_client
 
