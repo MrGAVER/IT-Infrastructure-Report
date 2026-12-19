@@ -134,6 +134,8 @@ def test_package_modules_are_the_expected_set():
     # Новый модуль в пакете — осознанное решение: добавьте его сюда и в «Состав пакета» докстринга __init__.py.
     assert _submodule_names() == [
         "_common",
+        "access_policy",
+        "common_passwords",
         "gate",
         "guards",
         "lockout",

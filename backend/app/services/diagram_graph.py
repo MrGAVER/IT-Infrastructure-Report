@@ -680,11 +680,12 @@ def _positions_digest(node_positions: Optional[dict]) -> str:
 
 
 def build_graph_cached(session: Session, saved_diagram: SavedDiagram, *, node_positions: Optional[dict] = None) -> dict:
-    """Граф только для чтения (``persist=False``): то же, что ``build_graph``, но готовый результат переиспользуется, пока реестр не менялся.
+    """Граф только для чтения (``persist=False``): как ``build_graph``, но готовый результат переиспользуется, пока реестр не менялся.
 
     Возвращает ОБЩИЙ объект — вызывающий код его не изменяет (ответы API и экспорт только читают; контракт проверяет
     tests/test_review_2166_graph_cache.py). Мимо кэша идут: сессия с несохранёнными записями (граф обязан увидеть записи собственной
-    сессии, а ревизия о них ещё не знает; см. has_uncommitted_writes) и вызов с ревизией старее кэшированной (запоздавший читатель не откатывает кэш назад).
+    сессии, а ревизия о них ещё не знает; см. has_uncommitted_writes) и вызов с ревизией старее кэшированной (запоздавший читатель
+    не откатывает кэш назад).
     Ревизия читается ДО чтения данных — иначе в кэш могло бы попасть значение старее ключа (см. services/registry_revision.py)."""
     global _graph_cache_revision
     if session.new or session.dirty or session.deleted or has_uncommitted_writes(session):

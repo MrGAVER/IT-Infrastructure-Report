@@ -70,7 +70,7 @@ jobs:
       - name: ruff (pyflakes F, синтаксис E9, сложность C901 ≤ 12, bugbear B, SIM, PERF, устаревшие noqa RUF100, слепой except BLE001 — см. pyproject.toml)
         run: ruff check backend
 
-      - name: mypy (критичные пакеты: services/auth, config, services/crud — строгие аннотации, см. [tool.mypy] в pyproject.toml)
+      - name: mypy (критичные пакеты — services/auth, config, services/crud, строгие аннотации; настройки в разделе tool.mypy файла pyproject.toml)
         # Проверка постепенная: модули crud с неразобранными замечаниями перечислены в pyproject.toml (ignore_errors), список только сокращается.
         run: mypy
 
