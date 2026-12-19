@@ -1,5 +1,6 @@
 from __future__ import annotations
 import logging
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -201,7 +202,7 @@ def rekey_approvals_on_startup() -> None:
         moved = rekey_legacy_approvals(session)
         if moved:
             logger.info("Одобрений проверки данных перенесено на новые отпечатки: %d", moved)
-    except Exception:  # noqa: BLE001 — запуск из-за переноса падать не должен
+    except Exception:  # запуск из-за переноса падать не должен
         session.rollback()
         logger.exception("Не удалось перенести одобрения проверки данных на новые отпечатки")
     finally:
@@ -224,6 +225,7 @@ def seed_catalogs_on_startup():
         _warn_if_remote_access_without_auth(auth_settings.enabled)
         _warn_if_host_check_disabled(auth_settings.enabled)
         _warn_if_weak_secrets()
+        _warn_if_multiple_workers()
     finally:
         session.close()
 
@@ -249,6 +251,30 @@ def _warn_if_weak_secrets() -> None:
             "короче %d символов. Замените его на свой пароль.",
             MIN_DB_PASSWORD_LENGTH,
         )
+
+
+# Переменные окружения, которыми число воркеров задаётся без ключа командной строки: WEB_CONCURRENCY читает gunicorn и uvicorn,
+# UVICORN_WORKERS — только uvicorn. Ключ `--workers N` приложение со своей стороны увидеть не может.
+_WORKER_COUNT_VARIABLES = ("WEB_CONCURRENCY", "UVICORN_WORKERS")
+
+
+def _warn_if_multiple_workers() -> None:
+    """Задано больше одного воркера — а приложение рассчитано на один процесс.
+
+    Троттлинг входа и токена установки, кэш флага аутентификации, кэш графа диаграмм и ревизия реестра живут в памяти процесса
+    (docs/known-limitations.md). При нескольких воркерах лимиты перебора умножаются на их число, а кэш одного воркера не узнаёт об
+    изменениях, сделанных через другой. Запуск не блокируется — пишется предупреждение с именем переменной."""
+    for name in _WORKER_COUNT_VARIABLES:
+        raw = os.environ.get(name, "").strip()
+        if raw.isdecimal() and int(raw) > 1:
+            logger.warning(
+                "%s=%s: приложение рассчитано на один процесс. Троттлинг входа и токена установки и кэши хранятся в памяти процесса, "
+                "поэтому лимиты подбора умножаются на число воркеров, а кэш одного воркера не видит записей другого. Запустите один "
+                "воркер (см. docs/known-limitations.md).",
+                name,
+                raw,
+            )
+            return
 
 
 def _warn_if_remote_access_without_auth(auth_enabled: bool) -> None:

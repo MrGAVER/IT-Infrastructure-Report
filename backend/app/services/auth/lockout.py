@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import case, select, update
 from sqlalchemy.orm import Session
 
 from ... import config
@@ -18,21 +18,6 @@ from ...constants import AuditAction, ErrorCode
 from ...models import AuditLog, User
 from ..actor_context import Actor
 from ..crud import audit
-
-
-def _increment_failed_attempts(session: Session, user_id: str) -> int:
-    """Атомарный `UPDATE ... SET failed_attempts = failed_attempts + 1` в самой БД — а не
-    read-modify-write в Python (было: `user.failed_attempts += 1; session.commit()`). При
-    нескольких процессах backend за общей БД (см. docs/docker.md — серверный вариант, Docker+PostgreSQL)
-    два параллельных неверных пароля от ОДНОГО пользователя, обработанные разными процессами
-    почти одновременно, иначе могли оба прочитать один и тот же старый счётчик и оба записать
-    n+1 вместо n+2 — теряя попытку из порога AUTH_MAX_FAILED_ATTEMPTS. Postgres выполняет такой
-    UPDATE атомарно на уровне строки независимо от уровня изоляции; на SQLite вопрос не стоит —
-    она и так сериализует писателей на уровне файла БД целиком. Возвращает значение после
-    инкремента (отдельным SELECT, не RETURNING — совместимо со старыми сборками SQLite)."""
-    session.execute(update(User).where(User.id == user_id).values(failed_attempts=User.failed_attempts + 1))
-    session.commit()
-    return session.scalar(select(User.failed_attempts).where(User.id == user_id)) or 0
 
 
 def is_known_client(session: Session, user_id: str, client_ip: Optional[str], now: datetime) -> bool:
@@ -80,24 +65,28 @@ def register_failed_password(
     now: datetime,
     actor: Optional[Actor] = None,
 ) -> bool:
-    """Учёт неверного пароля — общий для входа и смены пароля: атомарный инкремент `failed_attempts`, блокировка учётной записи на
-    AUTH_LOCKOUT_MINUTES при достижении AUTH_MAX_FAILED_ATTEMPTS, запись LOGIN_FAILED в журнал аудита. Возвращает True, если эта
-    попытка заблокировала учётную запись. actor не передан — автор берётся из контекста запроса (см. crud.audit)."""
-    new_attempts = _increment_failed_attempts(session, user.id)
-    locked_now = new_attempts >= config.settings.auth_max_failed_attempts
-    if locked_now:
-        # Тоже атомарный UPDATE, не user.locked_until = ...; session.commit() — user здесь
-        # уже мог устареть относительно счётчика, только что изменённого выше отдельным
-        # запросом (см. _increment_failed_attempts); пишем оба поля явным UPDATE по id.
-        session.execute(
-            update(User)
-            .where(User.id == user.id)
-            .values(
-                locked_until=now + timedelta(minutes=config.settings.auth_lockout_minutes),
-                failed_attempts=0,
-            )
+    """Учёт неверного пароля — общий для входа и смены пароля: счётчик `failed_attempts`, блокировка учётной записи на
+    AUTH_LOCKOUT_MINUTES при достижении AUTH_MAX_FAILED_ATTEMPTS и запись LOGIN_FAILED в журнал аудита. Возвращает True, если эта
+    попытка заблокировала учётную запись. actor не передан — автор берётся из контекста запроса (см. crud.audit).
+
+    Инвариант: счётчик, блокировка и запись аудита фиксируются одним commit — вместе или никак. Счётчик и блокировка меняются одним
+    атомарным UPDATE в самой БД (а не read-modify-write в Python): два параллельных неверных пароля одного пользователя, даже из разных
+    процессов за общей БД, не потеряют попытку из порога. Достигнут порог — failed_attempts сбрасывается в 0, а не растёт дальше,
+    поэтому «0 после UPDATE» и значит «эта попытка заблокировала запись». Значение читается отдельным SELECT в той же транзакции:
+    строка заблокирована собственным UPDATE до commit, и чужая попытка между ними не вклинится (RETURNING не нужен — так совместимо
+    со старыми сборками SQLite)."""
+    limit = config.settings.auth_max_failed_attempts
+    locked_until = now + timedelta(minutes=config.settings.auth_lockout_minutes)
+    reached = User.failed_attempts + 1 >= limit
+    session.execute(
+        update(User)
+        .where(User.id == user.id)
+        .values(
+            failed_attempts=case((reached, 0), else_=User.failed_attempts + 1),
+            locked_until=case((reached, locked_until), else_=User.locked_until),
         )
-        session.commit()
+    )
+    locked_now = session.scalar(select(User.failed_attempts).where(User.id == user.id)) == 0
     audit(
         session, "auth", user.id, AuditAction.LOGIN_FAILED, details + (" — учётная запись заблокирована" if locked_now else ""), actor=actor
     )

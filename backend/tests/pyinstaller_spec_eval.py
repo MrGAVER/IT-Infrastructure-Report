@@ -44,7 +44,7 @@ def evaluate_spec(monkeypatch: Any) -> dict[str, Any]:
         "PYZ": lambda *args, **kwargs: None,
         "EXE": lambda *args, **kwargs: None,
     }
-    exec(compile(SPEC_PATH.read_text(encoding="utf-8"), str(SPEC_PATH), "exec"), namespace)  # noqa: S102 - собственный .spec репозитория
+    exec(compile(SPEC_PATH.read_text(encoding="utf-8"), str(SPEC_PATH), "exec"), namespace)  # собственный .spec репозитория
     if "hiddenimports" not in captured:
         raise AssertionError("infra_registry.spec не вызвал Analysis(..., hiddenimports=...)")
     return captured

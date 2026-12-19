@@ -16,9 +16,9 @@ import pytest
 from sqlalchemy import select
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from report_seed import seed_registry  # noqa: E402
+from report_seed import seed_registry
 
-from app import reporting  # noqa: E402
+from app import reporting
 from app.models import (
     Connection,
     DeviceInterface,
@@ -27,8 +27,8 @@ from app.models import (
     EmbeddedOperatingSystem,
     InformationSystem,
     PhysicalDevice,
-)  # noqa: E402
-from app.services.serialization import enrich_connections, enrich_devices, enrich_information_systems, enrich_interfaces  # noqa: E402
+)
+from app.services.serialization import enrich_connections, enrich_devices, enrich_information_systems, enrich_interfaces
 
 DEVICE_FIELDS = (
     "management_interface",

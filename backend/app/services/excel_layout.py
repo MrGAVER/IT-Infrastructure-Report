@@ -320,7 +320,7 @@ def fit_merged_block_heights(ws, spans: Iterable[RowSpan], columns: Iterable[int
         if extra <= 0:
             continue
         share, rest = divmod(extra, len(rows))
-        for index, (row, lines) in enumerate(zip(rows, own)):
+        for index, (row, lines) in enumerate(zip(rows, own, strict=True)):
             ws.row_dimensions[row].height = min((lines + share + (index < rest)) * LINE_HEIGHT_PT, MAX_ROW_HEIGHT_PT)
 
 

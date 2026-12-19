@@ -57,7 +57,7 @@ class TestInterfacesSync:
             ).status_code
             == 200
         )
-        groups = lambda: client.get(f"/api/v1/devices/{device['id']}/interface-groups").json()["items"]  # noqa: E731
+        groups = lambda: client.get(f"/api/v1/devices/{device['id']}/interface-groups").json()["items"]
         assert len(groups()) == 1
         assert _put_interfaces(client, device["id"], ["eth0"]).status_code == 200  # без ключа groups
         assert len(groups()) == 1

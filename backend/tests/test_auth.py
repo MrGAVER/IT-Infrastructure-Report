@@ -382,21 +382,24 @@ class TestConcurrencySafety:
         compiled = str(stmt.compile(dialect=postgresql.dialect()))
         assert "FOR UPDATE" in compiled.upper()
 
-    def test_failed_attempts_increment_is_a_single_atomic_update_not_read_modify_write(self, db_session):
+    def test_failed_attempts_increment_is_a_single_atomic_update_not_read_modify_write(self, db_session, sql_log):
         """Регрессионный тест на конкретный баг-класс: если кто-то в будущем вернёт
-        `user.failed_attempts += 1; session.commit()`, этот тест не поймает саму гонку (нужен
-        реальный параллелизм), но зафиксирует, что _increment_failed_attempts всё ещё существует
-        и действительно выполняет UPDATE на уровне БД, а не полагается на объект user из другой
-        сессии — та же ошибка класса, что была найдена и исправлена в change_own_password."""
+        `user.failed_attempts += 1; session.commit()`, этот тест не поймает саму гонку (нужен реальный параллелизм), но
+        зафиксирует, что счётчик меняется одним UPDATE на уровне БД (выражение над столбцом), а не значением, прочитанным
+        в Python, — та же ошибка класса, что была найдена и исправлена в change_own_password."""
         from app.services.auth import create_user
-        from app.services.auth.lockout import _increment_failed_attempts
+        from app.services.auth._common import naive_utc_now
+        from app.services.auth.lockout import register_failed_password
 
         user = create_user(db_session, username="admin", password="Admin1234", role="admin")
         assert user.failed_attempts == 0
+        start = len(sql_log)
 
-        new_value = _increment_failed_attempts(db_session, user.id)
+        register_failed_password(db_session, user, details="Неудачная попытка", now=naive_utc_now())
 
-        assert new_value == 1
+        updates = [text for text in sql_log[start:] if text.lstrip().upper().startswith("UPDATE USERS")]
+        assert len(updates) == 1
+        assert "failed_attempts + " in updates[0]
         db_session.refresh(user)
         assert user.failed_attempts == 1
 

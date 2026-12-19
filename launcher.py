@@ -214,7 +214,7 @@ def open_browser_when_ready(port: int):
                 if response.status < 500:
                     webbrowser.open(url)
                     return
-        except Exception:
+        except Exception:  # noqa: BLE001 — сервер ещё не поднялся: любая ошибка соединения означает «пробуем ещё раз»
             time.sleep(0.25)
     webbrowser.open(url)
 

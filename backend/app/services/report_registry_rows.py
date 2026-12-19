@@ -66,7 +66,7 @@ def _rows_from_values(values_lists: list[list]) -> list[SimpleNamespace]:
 
 
 def _zip_fields(names: list[str], values: list) -> dict:
-    return dict(zip(names, values))
+    return dict(zip(names, values, strict=True))  # расхождение длин — ошибка, а не тихая потеря колонки
 
 
 # ---------- Лист 1 "Перечень ИС" ----------

@@ -74,7 +74,7 @@ def _edited(device_id: str | None, ports: dict[str, str | dict] | None = None, g
     группы}; без ports/groups сервер берёт всё из БД."""
     if not device_id:
         return None
-    wrap = lambda value: {"mode": value} if isinstance(value, str) else value  # noqa: E731
+    wrap = lambda value: {"mode": value} if isinstance(value, str) else value
     return {
         "device_id": device_id,
         "ports": {k: wrap(v) for k, v in (ports or {}).items()},

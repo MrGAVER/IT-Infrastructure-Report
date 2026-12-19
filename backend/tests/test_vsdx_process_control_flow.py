@@ -73,11 +73,11 @@ class _FakeContext:
         self.process, self.pipe = process, (receiver, sender)
         self.process_kwargs: dict = {}
 
-    def Pipe(self, duplex=True):  # noqa: N802 — имя метода multiprocessing
+    def Pipe(self, duplex=True):
         assert duplex is False, "канал односторонний: родитель только читает"
         return self.pipe
 
-    def Process(self, **kwargs):  # noqa: N802
+    def Process(self, **kwargs):
         self.process_kwargs = kwargs
         return self.process
 

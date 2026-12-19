@@ -481,7 +481,7 @@ def test_edge_with_unknown_interfaces_is_not_trunk():
 
 # --- A-05: раскладке из БД нельзя доверять ---------------------------------------------------------------------------
 
-import pytest  # noqa: E402
+import pytest
 
 
 @pytest.mark.parametrize("raw", [{"x": 1, "y": 2}, {"x": 0, "y": 0}, {"x": -5.5, "y": 1e6}, {"x": 1, "y": 2, "extra": "ignored"}])

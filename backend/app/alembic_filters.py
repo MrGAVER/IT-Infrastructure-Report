@@ -32,8 +32,6 @@ def make_include_object(dialect_name: str) -> IncludeObject:
     def include_object(obj: Any, name: str | None, type_: str, reflected: bool, compare_to: Any) -> bool:
         if dialect_name == "sqlite" and type_ == "unique_constraint":
             return False
-        if type_ == "index" and name in POSTGRES_ONLY_INDEXES:
-            return False
-        return True
+        return not (type_ == "index" and name in POSTGRES_ONLY_INDEXES)
 
     return include_object
