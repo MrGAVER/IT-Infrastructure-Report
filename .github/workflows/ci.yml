@@ -67,8 +67,12 @@ jobs:
         run: npm run format:check
         working-directory: frontend-vue
 
-      - name: ruff (реальные ошибки — pyflakes F + синтаксис E9 — и сложность функций C901 ≤ 12, см. pyproject.toml)
+      - name: ruff (pyflakes F, синтаксис E9, сложность C901 ≤ 12, bugbear B, SIM, PERF, устаревшие noqa RUF100, слепой except BLE001 — см. pyproject.toml)
         run: ruff check backend
+
+      - name: mypy (критичные пакеты: services/auth, config, services/crud — строгие аннотации, см. [tool.mypy] в pyproject.toml)
+        # Проверка постепенная: модули crud с неразобранными замечаниями перечислены в pyproject.toml (ignore_errors), список только сокращается.
+        run: mypy
 
       - name: ruff format --check (весь backend, кроме списка исключений в pyproject.toml)
         # Форматируется всё; исключения — модули, ещё не переведённые на форматтер ([tool.ruff.format] exclude в pyproject.toml, единственное

@@ -38,6 +38,7 @@ from .services.backup_scheduler import BackupScheduler
 from .services.body_limit import BodySizeLimitMiddleware
 from .services.catalogs import seed_defaults
 from .services.csrf_guard import SameOriginGuardMiddleware, forwarded_host_trusted
+from .services.gzip_responses import SelectiveGZipMiddleware
 from .services.integrity import ReferencedRecordError
 from .services.network_access import (
     ClientAccessMiddleware,
@@ -102,7 +103,7 @@ def install_http_security(
       DNS-rebinding); '*' в списке разрешает любой Host. Если разрешены клиенты не только с этого компьютера
       либо включён accept_ip_hosts (INFRA_REGISTRY_ACCEPT_IP_HOSTS), Host в виде IP-адреса принимается всегда
       (http://192.168.1.10:8000): подменить его через DNS нельзя, а перечислять в настройках адрес сервера
-      было бы лишним шагом. Имена по-прежнему проверяются по списку.
+      было бы лишним шагом. Имена проверяются по списку.
     - allowed_clients — подсети, с которых принимаются подключения (403 всем остальным). Пустой или None —
       без ограничений по адресу. Фильтр — САМЫЙ внешний слой: чужой адрес не доходит ни до проверки
       Host, ни до аутентификации.
@@ -157,7 +158,7 @@ def is_database_locked(exc: OperationalError) -> bool:
 
 async def operational_error_handler(request: Request, exc: OperationalError) -> JSONResponse:
     """Блокировка БД при параллельных записях — временная ситуация: 503 с Retry-After вместо 500, текст драйвера клиенту не
-    показывается. Любая другая операционная ошибка (БД недоступна, обрыв соединения) по-прежнему поднимается как есть: это сбой
+    показывается. Любая другая операционная ошибка (БД недоступна, обрыв соединения) поднимается как есть: это сбой
     сервера, а не просьба повторить."""
     if not is_database_locked(exc):
         raise exc
@@ -364,7 +365,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     """Собирает приложение: мидлвари, роутеры, обработчики ошибок, раздача интерфейса.
 
     ``settings`` задаёт то, что фиксируется при сборке: адреса документации API, допустимые Host/клиенты/origin, предел тела запроса.
-    Не задан — ``config.settings``. Значения, которые код читает в момент запроса, по-прежнему берутся из ``config.settings``
+    Не задан — ``config.settings``. Значения, которые код читает в момент запроса, берутся из ``config.settings``
     (так тесты подменяют их через ``override_settings``), поэтому второе приложение с другими настройками сборки
     независимо от первого по мидлварям и маршрутам, но не по текущим значениям настроек.
 
@@ -398,6 +399,9 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         max_body_bytes=settings.max_request_body_bytes,
         accept_ip_hosts=settings.accept_ip_hosts,
     )
+    # Сжатие ответов — между защитой HTTP и заголовками безопасности: отказы внешних слоёв (400/403/413) крошечные и не сжимаются, а
+    # заголовки безопасности ставятся уже на сжатый ответ (services/gzip_responses.py).
+    application.add_middleware(SelectiveGZipMiddleware)
     # Заголовки безопасности — САМЫЙ внешний слой: после install_http_security, потому что последний добавленный
     # слой в Starlette стоит снаружи. Так их получают и ответы, которые формируют внутренние слои сами (400 по Host, 403 по клиенту и
     # origin, 413).

@@ -6,6 +6,7 @@ from ..db import get_db
 from ..models import InformationSystem
 from ..registry import DISPLAY_NAMES, MODEL_MAP
 from ..services.auth import require_admin_if_auth_enabled
+from ..services.auth.access_policy import ADMIN_ONLY_RESOURCES
 from ..services.crud import (
     columns_for,
     create_resource,
@@ -23,15 +24,11 @@ router = APIRouter(prefix="/api/v1/resources", tags=["CRUD"])
 
 RESERVED_QUERY_PARAMS = {"q", "offset", "limit", "date_from", "date_to"}
 
-# Ресурсы generic-роутера, которые при включённой аутентификации читает только администратор. Журнал аудита
-# (имена пользователей, IP-адреса, неудачные входы) есть и в MODEL_MAP, а зависимость require_admin_if_auth_enabled
-# висит лишь на выделенном роутере /api/v1/audit-log, — без этой проверки viewer читал бы журнал здесь.
-# Запись в такие ресурсы закрыта отдельно: роль viewer не пишет вовсе, а audit-log ещё и в registry.READONLY_RESOURCES.
-ADMIN_ONLY_RESOURCES = frozenset({"audit-log"})
 
-
-def _guard(resource: str, request: Request) -> None:
-    """Проверка роли выполняется раньше поиска ресурса и записи: по коду ответа нельзя понять, есть ли запись."""
+def _guard_resource(resource: str, request: Request) -> None:
+    """Зависимость маршрутов чтения {resource}: закрытые ресурсы (services/auth/access_policy.ADMIN_ONLY_RESOURCES) при включённой
+    аутентификации читает только администратор. Выполняется раньше разбора параметров запроса, поиска ресурса и записи, поэтому по
+    коду ответа нельзя понять, есть ли запись; новый GET по {resource} защищается тем же `dependencies=[Depends(_guard_resource)]`."""
     if resource in ADMIN_ONLY_RESOURCES:
         require_admin_if_auth_enabled(request)
 
@@ -45,14 +42,13 @@ def resources():
     ]
 
 
-@router.get("/{resource}/schema")
-def resource_schema(resource: str, request: Request):
-    _guard(resource, request)
+@router.get("/{resource}/schema", dependencies=[Depends(_guard_resource)])
+def resource_schema(resource: str):
     model = model_for(resource)
     return {"key": resource, "name": DISPLAY_NAMES.get(resource, resource), "columns": columns_for(model)}
 
 
-@router.get("/{resource}")
+@router.get("/{resource}", dependencies=[Depends(_guard_resource)])
 def list_endpoint(
     resource: str,
     request: Request,
@@ -63,7 +59,6 @@ def list_endpoint(
     date_to: str | None = None,
     session: Session = Depends(get_db),
 ):
-    _guard(resource, request)
     # Любой параметр запроса, кроме q/offset/limit/date_from/date_to, — фильтр «колонка = значение», например
     # GET /resources/interfaces?physical_device_id=<id>. Имена проверяются по настоящим колонкам модели в list_resource,
     # поэтому через них нельзя добраться до произвольных атрибутов.
@@ -88,9 +83,8 @@ def information_system_details_update(item_id: str, body: InformationSystemDetai
     return sync_information_system_details(item_id, body.model_dump(), session)
 
 
-@router.get("/{resource}/{item_id}")
-def get_endpoint(resource: str, item_id: str, request: Request, session: Session = Depends(get_db)):
-    _guard(resource, request)
+@router.get("/{resource}/{item_id}", dependencies=[Depends(_guard_resource)])
+def get_endpoint(resource: str, item_id: str, session: Session = Depends(get_db)):
     model = model_for(resource)
     obj = session.get(model, item_id)
     if not obj:

@@ -8,10 +8,11 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import timedelta
-from typing import Optional
+from typing import Any, Optional, cast
 
 from fastapi import Request
 from sqlalchemy import delete, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from ... import config
@@ -66,7 +67,9 @@ def _trim_user_sessions(session: Session, user_id: str, *, keep: int) -> int:
         .order_by(AuthSession.created_at.desc(), AuthSession.id.desc())
         .limit(max(keep, 0))
     )
-    result = session.execute(delete(AuthSession).where(AuthSession.user_id == user_id, AuthSession.id.not_in(keep_ids)))
+    result = cast(
+        "CursorResult[Any]", session.execute(delete(AuthSession).where(AuthSession.user_id == user_id, AuthSession.id.not_in(keep_ids)))
+    )
     return result.rowcount or 0
 
 
@@ -74,7 +77,7 @@ def cleanup_expired_sessions(session: Session) -> int:
     """Удаляет ВСЕ просроченные сессии (всех пользователей), не только текущего — вызывается на
     каждый логин (см. create_session). Возвращает количество удалённых строк (пригодится, если
     когда-нибудь понадобится залогировать/промониторить объём)."""
-    result = session.execute(delete(AuthSession).where(AuthSession.expires_at < naive_utc_now()))
+    result = cast("CursorResult[Any]", session.execute(delete(AuthSession).where(AuthSession.expires_at < naive_utc_now())))
     session.commit()
     return result.rowcount or 0
 
@@ -123,7 +126,9 @@ def revoke_session_by_id(session: Session, user_id: str, session_id: str) -> boo
     мог бы подобрать чужой session_id и разлогинить произвольного человека. Возвращает False,
     если такой сессии нет (не найдена или принадлежит другому пользователю) — эндпоинт превращает
     это в 404, не различая эти два случая (чтобы не подтверждать существование чужих session_id)."""
-    result = session.execute(delete(AuthSession).where(AuthSession.id == session_id, AuthSession.user_id == user_id))
+    result = cast(
+        "CursorResult[Any]", session.execute(delete(AuthSession).where(AuthSession.id == session_id, AuthSession.user_id == user_id))
+    )
     session.commit()
     return result.rowcount > 0
 
@@ -145,5 +150,5 @@ def serialize_session(row: AuthSession, *, current_token: Optional[str] = None) 
         "expires_at": iso_utc(row.expires_at),
         "user_agent": row.user_agent,
         "ip_address": row.ip_address,
-        "current": bool(current_token) and row.token_hash == _hash_token(current_token),
+        "current": bool(current_token and row.token_hash == _hash_token(current_token)),
     }

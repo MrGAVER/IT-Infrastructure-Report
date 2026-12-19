@@ -25,13 +25,15 @@ def get_or_create_auth_settings(session: Session) -> AuthSettings:
     session.add(row)
     try:
         session.commit()
-    except IntegrityError:
+    except IntegrityError as race:
         # Гонка на самом первом запросе к пустой БД: два конкурентных запроса не увидели строку
         # и оба попытались её создать — проигравший просто перечитывает то, что вставил первый.
         session.rollback()
-        row = session.get(AuthSettings, "singleton")
-    else:
-        session.refresh(row)
+        winner = session.get(AuthSettings, "singleton")
+        if winner is None:  # проигравший гонку обязан увидеть строку победителя
+            raise RuntimeError("Строка настроек аутентификации не найдена после конкурентного создания") from race
+        return winner
+    session.refresh(row)
     return row
 
 
