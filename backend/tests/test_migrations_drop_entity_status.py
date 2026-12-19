@@ -23,7 +23,7 @@ from alembic.script import ScriptDirectory
 from alembic.config import Config
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from migration_support import insert_row  # noqa: E402
+from migration_support import insert_row
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 PRE_REVISION = "e9b4c2a7d136"

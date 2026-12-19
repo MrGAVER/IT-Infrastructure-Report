@@ -18,6 +18,7 @@ from fastapi import HTTPException
 
 from ... import config
 from ...constants import ErrorCode
+from .common_passwords import COMMON_PASSWORDS
 
 PBKDF2_ALGORITHM = "pbkdf2_sha256"
 PBKDF2_ITERATIONS = 600_000  # рекомендация OWASP для PBKDF2-HMAC-SHA256; хеши с меньшим числом итераций пересчитываются при входе
@@ -82,6 +83,8 @@ def needs_rehash(stored: str) -> bool:
 
 
 def validate_password_strength(password: str, *, username: Optional[str] = None) -> None:
+    """Правила стойкости при создании и смене пароля: длина, не равен имени, есть буква и цифра, не из словаря частых паролей.
+    Нарушение — HTTPException(422, code=WEAK_PASSWORD). Уже заданные пароли не перепроверяются (хеш необратим)."""
     if len(password) < config.settings.auth_min_password_length:
         raise HTTPException(
             422,
@@ -103,6 +106,14 @@ def validate_password_strength(password: str, *, username: Optional[str] = None)
             422,
             {
                 "message": "Пароль должен содержать и буквы, и цифры.",
+                "code": ErrorCode.WEAK_PASSWORD,
+            },
+        )
+    if password.casefold() in COMMON_PASSWORDS:
+        raise HTTPException(
+            422,
+            {
+                "message": "Слишком распространённый пароль: его подбирают в первую очередь. Придумайте другой.",
                 "code": ErrorCode.WEAK_PASSWORD,
             },
         )

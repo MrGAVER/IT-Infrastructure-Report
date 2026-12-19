@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any, Callable
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -158,10 +159,8 @@ def _validate_physical_device_vlan_entry(
     device_id, vlan_id = data.get("physical_device_id"), data.get("vlan_id")
     if device_id and vlan_id and vlan_id in locked_vlan_ids(session, device_id):
         prefix = data.get("prefix_length")
-        try:
+        with contextlib.suppress(TypeError, ValueError):  # нечисловое значение заведомо не равно настройке — получит понятный 409
             prefix = None if prefix in (None, "") else int(prefix)
-        except (TypeError, ValueError):
-            pass  # нечисловое значение заведомо не равно настройке — получит понятный 409
         assert_device_vlan_editable(
             session, device_id, {vlan_id: (normalize_ip(data.get("ip_address")), prefix, bool(data.get("is_management")))}, set()
         )

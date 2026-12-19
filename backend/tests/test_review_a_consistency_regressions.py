@@ -23,12 +23,12 @@ def test_a5_approval_time_carries_the_utc_offset(client, db_session):
 
 # --- A-2: отпечаток не зависит от отображаемого текста ---------------------------------------------------------------------------------
 
-import dataclasses  # noqa: E402
+import dataclasses
 
-import pytest  # noqa: E402
+import pytest
 
-from app.constants import OwnerType  # noqa: E402
-from app.models import (  # noqa: E402
+from app.constants import OwnerType
+from app.models import (
     Building,
     Container,
     CryptoProtectionMeans,
@@ -38,9 +38,9 @@ from app.models import (  # noqa: E402
     Room,
     VirtualMachine,
 )
-from app.services.consistency import RULES, run_checks  # noqa: E402
-from app.services.consistency.model import Category, Finding, Severity, ref  # noqa: E402
-from test_consistency_checks import _device, _ip, _of_rule, _port, _save  # noqa: E402
+from app.services.consistency import RULES, run_checks
+from app.services.consistency.model import Category, Finding, Severity, ref
+from test_consistency_checks import _device, _ip, _of_rule, _port, _save
 
 
 def _location_mismatch(session):

@@ -32,7 +32,7 @@ from ..services.diagram_export import export_drawio, export_svg
 from ..services.export_cache import export_cache, graph_fingerprint
 from ..services.vsdx_process import VSDX_RENDER_TIMEOUT_SECONDS, VsdxRenderTimeout, export_vsdx_isolated
 from ..services.timeutil import iso_utc
-from ..services.diagram_graph import MAX_LAYOUT_KEY_LENGTH, build_graph, clean_positions_lenient, parse_scope_filter
+from ..services.diagram_graph import MAX_LAYOUT_KEY_LENGTH, build_graph, build_graph_cached, clean_positions_lenient, parse_scope_filter
 from .diagram_schemas import (
     MAX_DIAGRAM_NAME_LENGTH,
     DiagramCreate,
@@ -206,7 +206,7 @@ def get_diagram(diagram_id: str, session: Session = Depends(get_db)):
     layout, positions = _load_layout(session, diagram_id)
     # GET ничего не пишет: состояние групп выше порога считается в памяти (persist=False), его сохраняют создание и
     # regenerate. Иначе просмотр менял данные от имени viewer и при параллельных запросах давал 500 (uq_diagram_group_state).
-    graph = build_graph(session, diagram, node_positions=positions, persist=False)
+    graph = build_graph_cached(session, diagram, node_positions=positions)
     viewport = _parse_viewport(layout.viewport) if layout else None
     return {**_diagram_out(diagram), "nodes": graph["nodes"], "edges": graph["edges"], "viewport": viewport}
 
@@ -413,7 +413,7 @@ def export_diagram(
     _check_export_format(format)
     media_type, serialize = EXPORT_FORMATS[format]
     _, positions = _load_layout(session, diagram_id)
-    graph = build_graph(session, diagram, node_positions=positions, persist=False)
+    graph = build_graph_cached(session, diagram, node_positions=positions)
     _check_export_size(format, graph)  # до слота: слишком большая диаграмма не занимает его и не ждёт таймаута
     data = _serialize_graph(format, serialize, graph, diagram_id)
     filename = f"{diagram.name}.{format}"

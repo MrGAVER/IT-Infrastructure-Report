@@ -9,6 +9,7 @@ from ..models import Connection, Container, InformationSystem, PhysicalDevice, S
 from ..services.catalogs import seed_defaults
 from ..services.integrity import (
     find_duplicate_open_port_numbers,
+    find_invalid_diagram_icons,
     find_off_port_subinterfaces,
     find_orphaned_owner_references,
     find_stale_group_subinterfaces,
@@ -27,11 +28,14 @@ def health():
 
 @router.get("/api/v1/integrity")
 def integrity_report(session: Session = Depends(get_db)):
-    """Диагностика ссылочной целостности связей без настоящего FK (owner_id у OpenPort/
-    DeployedSoftware/IPAddress/InformationSystemSource): находит записи, чей владелец уже не
-    существует. Только чтение. ok=True и пустой orphans — всё в порядке."""
+    """Диагностика целостности данных. `orphans` — записи связей без настоящего FK (owner_id у OpenPort/DeployedSoftware/IPAddress/
+    InformationSystemSource), чей владелец уже не существует. `invalid_icons` — сохранённые иконки диаграмм, чей SVG не проходит
+    серверную проверку (`reason: invalid_svg_markup`): она срабатывает только при записи. Только чтение. ok=True и пустые списки —
+    всё в порядке; total — число записей в обоих списках."""
     orphans = find_orphaned_owner_references(session)
-    return {"ok": not orphans, "total": len(orphans), "orphans": orphans}
+    invalid_icons = find_invalid_diagram_icons(session)
+    total = len(orphans) + len(invalid_icons)
+    return {"ok": total == 0, "total": total, "orphans": orphans, "invalid_icons": invalid_icons}
 
 
 @router.get("/api/v1/integrity/open-port-duplicates")

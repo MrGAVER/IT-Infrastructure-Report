@@ -56,7 +56,7 @@ def _render_worker(connection: Connection, graph: dict) -> None:
         with open(os.devnull, "w", encoding="utf-8") as sink, contextlib.redirect_stdout(sink):
             data = export_vsdx(graph)
         connection.send(("ok", data))
-    except Exception:
+    except Exception:  # noqa: BLE001 — любая ошибка рендера уходит родителю текстом traceback, процесс обязан завершиться
         connection.send(("error", traceback.format_exc()))
     finally:
         connection.close()

@@ -20,6 +20,7 @@ services:
   #   docker compose --profile backup run --rm db-backup
   # Часть миграций необратима, а приложение применяет их при каждом старте контейнера: без копии вернуться к прежней версии нельзя.
   # Файл pg_dump (формат custom, восстанавливается pg_restore) пишется в том appdata, каталог db-backups; хранятся пять последних.
+  # Дамп содержит хеши паролей и журнал аудита, а том appdata смонтирован и в приложение: права только у владельца (umask 077).
   # Для SQLite копию при старте делает сам образ (docker-entrypoint.sh).
   db-backup:
     profiles: ["backup"]
@@ -39,6 +40,7 @@ services:
     command:
       - |
         set -eu
+        umask 077
         mkdir -p /backup/db-backups
         target="/backup/db-backups/$${PGDATABASE}.$$(date +%Y%m%d-%H%M%S).dump"
         pg_dump --format=custom --file="$${target}.tmp"

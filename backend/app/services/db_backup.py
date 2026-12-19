@@ -29,6 +29,7 @@ import sqlite3
 import sys
 import threading
 import time
+import contextlib
 from contextlib import closing
 from pathlib import Path
 
@@ -198,10 +199,8 @@ def backup_before_migration(db_path: Path, cfg) -> Path | None:
                 source.backup(destination)
         os.replace(temporary, target)
     except (OSError, sqlite3.Error) as exc:
-        try:
+        with contextlib.suppress(OSError):
             temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
         raise MigrationBackupError(f"не удалось создать резервную копию базы {db_path} в {target.parent}: {exc}") from exc
     _rotate_backups(db_path)
     return target

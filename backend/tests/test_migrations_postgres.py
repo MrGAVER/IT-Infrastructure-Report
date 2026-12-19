@@ -35,7 +35,7 @@ from sqlalchemy.engine import make_url
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app.models import Base
-from migration_support import insert_row  # noqa: E402
+from migration_support import insert_row
 from settings_support import settings_override
 
 pytestmark = pytest.mark.postgres_only

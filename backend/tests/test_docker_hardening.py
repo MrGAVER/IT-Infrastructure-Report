@@ -135,7 +135,7 @@ class TestCompose:
         """Код-ревью main 2026-12-02, п. 9: писать приложению нужно в /app/data (том) и /tmp (экспорт Visio); больше никуда."""
         app = compose["services"]["app"]
         assert app["read_only"] is True
-        assert app["tmpfs"] == ["/tmp"]  # noqa: S108 — путь внутри контейнера, не каталог хоста
+        assert app["tmpfs"] == ["/tmp"]  # путь внутри контейнера, не каталог хоста
         assert "appdata:/app/data" in app["volumes"]
         assert [v for v in app["volumes"] if not v.startswith("appdata:")] == [], "любой другой том — ещё одно место для записи"
 

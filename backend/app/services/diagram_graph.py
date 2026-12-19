@@ -44,10 +44,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import threading
 import uuid
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+from collections.abc import Iterable, Mapping
 from typing import Optional
 
 from sqlalchemy import select
@@ -81,6 +84,7 @@ from .device_label import device_label
 from .diagram_icons import MAX_PORT_TICKS, IconLookups, build_device_icon
 from .port_config import DEFAULT_VLAN_MODE, VLAN_MODE_TRUNK
 from .port_vlans import carries_all_vlans, effective_vlan_ids
+from .registry_revision import has_uncommitted_writes, registry_revision
 
 GROUP_DIMENSIONS = ("structural_unit", "vlan", "building", "device_category")
 UNASSIGNED_DIMENSION_VALUE = "none"
@@ -142,65 +146,89 @@ def parse_scope_filter(raw: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _load_all(session: Session, model) -> dict:
-    return {row.id: row for row in session.scalars(select(model)).all()}
-
-
 class GraphContext:
-    """Все справочники реестра, загруженные ОДНИМ проходом (без N+1 запроса на устройство) —
-    переиспользуются на всех этапах построения графа: фильтрация охвата, узлы, рёбра, группировка."""
+    """Все справочники реестра в одном контейнере — переиспользуются на всех этапах построения графа: фильтрация охвата, узлы, рёбра,
+    группировка.
 
-    def __init__(self, session: Session):
-        self.devices = _load_all(session, PhysicalDevice)
-        self.device_types = _load_all(session, DeviceType)
-        self.categories = _load_all(session, DeviceCategory)
-        self.manufacturers = _load_all(session, Manufacturer)
-        self.models = _load_all(session, DeviceModel)
-        self.icons = _load_all(session, DiagramIcon)
-        self.buildings = _load_all(session, Building)
-        self.structural_units = _load_all(session, StructuralUnit)
-        self.vlans = _load_all(session, VLAN)
-        self.connection_types = _load_all(session, ConnectionType)
+    Конструктор — чистая раскладка переданных строк по индексам, БЕЗ ввода-вывода: контекст собирается из объектов в памяти и
+    проверяется без БД. Реестр читает фабрика ``GraphContext.load(session)`` — одним проходом, без запроса на каждое устройство (N+1).
+
+    ``interfaces`` — в порядке создания: по нему считается порядковая позиция порта (пункт 5 докстринга модуля).
+    ``all_vlans_effective`` — {id порта с «Все VLAN»: id VLAN его устройства}, вычисляется запросом (services/port_vlans), поэтому
+    приходит готовым."""
+
+    def __init__(
+        self,
+        *,
+        devices: Iterable[PhysicalDevice] = (),
+        device_types: Iterable[DeviceType] = (),
+        categories: Iterable[DeviceCategory] = (),
+        manufacturers: Iterable[Manufacturer] = (),
+        models: Iterable[DeviceModel] = (),
+        icons: Iterable[DiagramIcon] = (),
+        buildings: Iterable[Building] = (),
+        structural_units: Iterable[StructuralUnit] = (),
+        vlans: Iterable[VLAN] = (),
+        connection_types: Iterable[ConnectionType] = (),
+        interfaces: Iterable[DeviceInterface] = (),
+        interface_ips: Iterable[IPAddress] = (),
+        subinterfaces: Iterable[DeviceSubinterface] = (),
+        subinterface_ips: Iterable[IPAddress] = (),
+        device_vlans: Iterable[PhysicalDeviceVLAN] = (),
+        interface_vlans: Iterable[InterfaceVLAN] = (),
+        all_vlans_effective: Optional[Mapping[str, Iterable[str]]] = None,
+        connections: Iterable[Connection] = (),
+    ):
+        self.devices = {row.id: row for row in devices}
+        self.device_types = {row.id: row for row in device_types}
+        self.categories = {row.id: row for row in categories}
+        self.manufacturers = {row.id: row for row in manufacturers}
+        self.models = {row.id: row for row in models}
+        self.icons = {row.id: row for row in icons}
+        self.buildings = {row.id: row for row in buildings}
+        self.structural_units = {row.id: row for row in structural_units}
+        self.vlans = {row.id: row for row in vlans}
+        self.connection_types = {row.id: row for row in connection_types}
 
         self.interfaces_by_device: dict[str, list[DeviceInterface]] = defaultdict(list)
-        for iface in session.scalars(select(DeviceInterface).order_by(DeviceInterface.created_at, DeviceInterface.id)).all():
+        for iface in interfaces:
             self.interfaces_by_device[iface.physical_device_id].append(iface)
         self.interfaces_by_id = {i.id: i for ifaces in self.interfaces_by_device.values() for i in ifaces}
+        self._interface_position = {i.id: position for ifaces in self.interfaces_by_device.values() for position, i in enumerate(ifaces)}
 
         self.interface_ips_by_interface: dict[str, list[IPAddress]] = defaultdict(list)
-        for ip in session.scalars(select(IPAddress).where(IPAddress.owner_type == OwnerType.DEVICE_INTERFACE)).all():
+        for ip in interface_ips:
             self.interface_ips_by_interface[ip.owner_id].append(ip)
 
         # Подинтерфейсы портов: их IP попадают в IP узла устройства, а VLAN — во VLAN ребра порта-родителя
         # (подинтерфейс на VLAN 10 — это VLAN 10 на линии). Порядок — по номеру VLAN, затем по имени.
         self.subinterfaces_by_interface: dict[str, list[DeviceSubinterface]] = defaultdict(list)
-        subinterfaces = session.scalars(select(DeviceSubinterface)).all()
-        subinterfaces.sort(
-            key=lambda sub: (self.vlans[sub.vlan_id].vlan_id if sub.vlan_id in self.vlans else 0, sub.name.casefold(), sub.id)
+        ordered_subinterfaces = sorted(
+            subinterfaces,
+            key=lambda sub: (self.vlans[sub.vlan_id].vlan_id if sub.vlan_id in self.vlans else 0, sub.name.casefold(), sub.id),
         )
-        for sub in subinterfaces:
+        for sub in ordered_subinterfaces:
             self.subinterfaces_by_interface[sub.parent_interface_id].append(sub)
         self.subinterface_ips_by_subinterface: dict[str, list[IPAddress]] = defaultdict(list)
-        for ip in session.scalars(select(IPAddress).where(IPAddress.owner_type == OwnerType.DEVICE_SUBINTERFACE)).all():
+        for ip in subinterface_ips:
             self.subinterface_ips_by_subinterface[ip.owner_id].append(ip)
 
         self.device_vlans_by_device: dict[str, list[PhysicalDeviceVLAN]] = defaultdict(list)
-        for link in session.scalars(select(PhysicalDeviceVLAN)).all():
+        for link in device_vlans:
             self.device_vlans_by_device[link.physical_device_id].append(link)
 
         # VLAN порта: выбранные (interface_vlans) или, у порта с «Все VLAN», — все VLAN его устройства (services/port_vlans.py).
         self.interface_vlan_ids_by_interface: dict[str, list[str]] = defaultdict(list)
         all_vlans_ids = {i.id for i in self.interfaces_by_id.values() if carries_all_vlans(i)}
-        for link in session.scalars(select(InterfaceVLAN)).all():
+        for link in interface_vlans:
             if link.interface_id not in all_vlans_ids:
                 self.interface_vlan_ids_by_interface[link.interface_id].append(link.vlan_id)
-        if all_vlans_ids:
-            for interface_id, vlan_ids in effective_vlan_ids(session, all_vlans_ids).items():
-                self.interface_vlan_ids_by_interface[interface_id] = sorted(
-                    vlan_ids, key=lambda v: (self.vlans[v].vlan_id if v in self.vlans else 0, v)
-                )
+        for interface_id, vlan_ids in (all_vlans_effective or {}).items():
+            self.interface_vlan_ids_by_interface[interface_id] = sorted(
+                vlan_ids, key=lambda v: (self.vlans[v].vlan_id if v in self.vlans else 0, v)
+            )
 
-        self.connections = list(session.scalars(select(Connection)).all())
+        self.connections = list(connections)
 
         self.icon_lookups = IconLookups(
             device_types_by_id=self.device_types,
@@ -210,13 +238,39 @@ class GraphContext:
             icons_by_id=self.icons,
         )
 
+    @classmethod
+    def load(cls, session: Session) -> GraphContext:
+        """Читает реестр одним проходом (около полутора десятков SELECT по таблицам целиком) и собирает контекст."""
+        interfaces = session.scalars(select(DeviceInterface).order_by(DeviceInterface.created_at, DeviceInterface.id)).all()
+        all_vlans_ids = {i.id for i in interfaces if carries_all_vlans(i)}
+        return cls(
+            devices=session.scalars(select(PhysicalDevice)).all(),
+            device_types=session.scalars(select(DeviceType)).all(),
+            categories=session.scalars(select(DeviceCategory)).all(),
+            manufacturers=session.scalars(select(Manufacturer)).all(),
+            models=session.scalars(select(DeviceModel)).all(),
+            icons=session.scalars(select(DiagramIcon)).all(),
+            buildings=session.scalars(select(Building)).all(),
+            structural_units=session.scalars(select(StructuralUnit)).all(),
+            vlans=session.scalars(select(VLAN)).all(),
+            connection_types=session.scalars(select(ConnectionType)).all(),
+            interfaces=interfaces,
+            interface_ips=session.scalars(select(IPAddress).where(IPAddress.owner_type == OwnerType.DEVICE_INTERFACE)).all(),
+            subinterfaces=session.scalars(select(DeviceSubinterface)).all(),
+            subinterface_ips=session.scalars(select(IPAddress).where(IPAddress.owner_type == OwnerType.DEVICE_SUBINTERFACE)).all(),
+            device_vlans=session.scalars(select(PhysicalDeviceVLAN)).all(),
+            interface_vlans=session.scalars(select(InterfaceVLAN)).all(),
+            all_vlans_effective=effective_vlan_ids(session, all_vlans_ids) if all_vlans_ids else None,
+            connections=session.scalars(select(Connection)).all(),
+        )
+
     def interface_count(self, device_id: str) -> int:
         return len(self.interfaces_by_device.get(device_id, []))
 
     def interface_index(self, interface: DeviceInterface) -> int:
         """Порядковая позиция (с нуля) интерфейса среди интерфейсов его устройства, по порядку
         создания записи — см. пункт 5 в docstring модуля."""
-        return self.interfaces_by_device.get(interface.physical_device_id, []).index(interface)
+        return self._interface_position[interface.id]
 
     def device_vlan_ids(self, device_id: str) -> set[str]:
         ids = {link.vlan_id for link in self.device_vlans_by_device.get(device_id, [])}
@@ -545,7 +599,7 @@ def build_graph(session: Session, saved_diagram: SavedDiagram, *, node_positions
     ``persist=True`` (создание, regenerate): сохраняет состояния групп (см. apply_grouping) — вызывающий код (роутер)
     отвечает за commit. ``persist=False`` (GET диаграммы, экспорт): ничего не пишет в сессию; свёрнутость групп выше порога
     считается в памяти, результат графа тот же."""
-    ctx = GraphContext(session)
+    ctx = GraphContext.load(session)
     node_positions = clean_positions_lenient(node_positions)
     scope_filter = parse_scope_filter(saved_diagram.scope_filter)
     device_ids = _filter_device_ids(ctx, scope_filter)
@@ -601,3 +655,67 @@ def build_graph(session: Session, saved_diagram: SavedDiagram, *, node_positions
         edges.append(build_edge(connection, ctx, source_node_id, target_node_id))
 
     return {"nodes": nodes, "edges": edges}
+
+
+# --- Кэш графа для чтения ----------------------------------------------------------------------------------------------
+# Граф для GET диаграммы и экспорта считается по ВСЕМУ реестру (около полутора десятков запросов), а меняется только записью. Готовый
+# граф (не ORM-объекты: они привязаны к сессии) хранится под ключом (диаграмма, раскладка) и действителен, пока не изменилась ревизия
+# реестра (services/registry_revision.py): любая фиксация сбрасывает кэш целиком. Только текущая ревизия, поэтому кэш невелик.
+GRAPH_CACHE_MAX_ENTRIES = 8
+_graph_cache: OrderedDict[tuple, dict] = OrderedDict()
+_graph_cache_revision = -1
+_graph_cache_lock = threading.Lock()
+
+
+def graph_cache_size() -> int:
+    with _graph_cache_lock:
+        return len(_graph_cache)
+
+
+def _positions_digest(node_positions: Optional[dict]) -> str:
+    """Короткий отпечаток раскладки для ключа кэша: сама раскладка (до 5000 узлов) в ключе занимала бы сотни килобайт."""
+    if not node_positions:
+        return ""
+    return hashlib.sha256(json.dumps(node_positions, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+
+
+def build_graph_cached(session: Session, saved_diagram: SavedDiagram, *, node_positions: Optional[dict] = None) -> dict:
+    """Граф только для чтения (``persist=False``): как ``build_graph``, но готовый результат переиспользуется, пока реестр не менялся.
+
+    Возвращает ОБЩИЙ объект — вызывающий код его не изменяет (ответы API и экспорт только читают; контракт проверяет
+    tests/test_review_2166_graph_cache.py). Мимо кэша идут: сессия с несохранёнными записями (граф обязан увидеть записи собственной
+    сессии, а ревизия о них ещё не знает; см. has_uncommitted_writes) и вызов с ревизией старее кэшированной (запоздавший читатель
+    не откатывает кэш назад).
+    Ревизия читается ДО чтения данных — иначе в кэш могло бы попасть значение старее ключа (см. services/registry_revision.py)."""
+    global _graph_cache_revision
+    if session.new or session.dirty or session.deleted or has_uncommitted_writes(session):
+        return build_graph(session, saved_diagram, node_positions=node_positions, persist=False)
+    revision = registry_revision()
+    key = (
+        saved_diagram.id,
+        saved_diagram.scope_filter,
+        saved_diagram.group_by,
+        saved_diagram.collapse_threshold,
+        _positions_digest(node_positions),
+    )
+    with _graph_cache_lock:
+        if revision < _graph_cache_revision:
+            cacheable = False
+        else:
+            cacheable = True
+            if revision > _graph_cache_revision:
+                _graph_cache.clear()
+                _graph_cache_revision = revision
+            hit = _graph_cache.get(key)
+            if hit is not None:
+                _graph_cache.move_to_end(key)
+                return hit
+    graph = build_graph(session, saved_diagram, node_positions=node_positions, persist=False)
+    if cacheable:
+        with _graph_cache_lock:
+            if revision == _graph_cache_revision:  # пока строили, фиксация могла сменить ревизию: тогда результат уже устарел
+                _graph_cache[key] = graph
+                _graph_cache.move_to_end(key)
+                while len(_graph_cache) > GRAPH_CACHE_MAX_ENTRIES:
+                    _graph_cache.popitem(last=False)
+    return graph

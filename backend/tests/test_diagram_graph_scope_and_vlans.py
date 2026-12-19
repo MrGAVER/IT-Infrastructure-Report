@@ -89,7 +89,7 @@ class TestAllVlansPort:
         )  # выбран вручную, но на устройстве его нет: при «Все VLAN» выбор не действует
         db_session.flush()
 
-        ctx = GraphContext(db_session)
+        ctx = GraphContext.load(db_session)
 
         assert ctx.interface_vlan_ids_by_interface[port.id] == [device.v10.id, device.v20.id], (
             "VLAN устройства по возрастанию номера (10, 20), а не по порядку добавления"
@@ -102,7 +102,7 @@ class TestAllVlansPort:
         db_session.add(InterfaceVLAN(interface_id=port.id, vlan_id=device.v30.id))
         db_session.flush()
 
-        ctx = GraphContext(db_session)
+        ctx = GraphContext.load(db_session)
 
         assert ctx.interface_vlan_ids_by_interface[port.id] == [device.v30.id], "у access-порта действует только то, что выбрано"
 
@@ -113,7 +113,7 @@ class TestAllVlansPort:
         db_session.add(InterfaceVLAN(interface_id=port.id, vlan_id=device.v30.id))
         db_session.flush()
 
-        ctx = GraphContext(db_session)
+        ctx = GraphContext.load(db_session)
 
         assert ctx.device_vlan_ids(device.device.id) == {device.v10.id, device.v20.id, device.v30.id}
         assert ctx.device_vlan_ids("no-such-device") == set()
@@ -138,7 +138,7 @@ class TestManagementVlanAndGroupingByVlan:
         self._link(db_session, managed, v99, management=True)
         self._link(db_session, plain, v10)
 
-        ctx = GraphContext(db_session)
+        ctx = GraphContext.load(db_session)
 
         assert ctx.management_vlan_id(managed.id) == v99.id
         assert ctx.management_vlan_id(plain.id) is None
@@ -154,7 +154,7 @@ class TestManagementVlanAndGroupingByVlan:
         self._link(db_session, without_mgmt, v10)
         self._link(db_session, without_mgmt, v5)  # без управляющего — наименьший номер
 
-        ctx = GraphContext(db_session)
+        ctx = GraphContext.load(db_session)
 
         assert group_key_for_device(with_mgmt, "vlan", ctx) == f"vlan:{v99.id}"
         assert group_key_for_device(without_mgmt, "vlan", ctx) == f"vlan:{v5.id}"
@@ -164,7 +164,7 @@ class TestManagementVlanAndGroupingByVlan:
         device = _device(db_session, types["switch"], "SN-X")
 
         with pytest.raises(ValueError, match="Неизвестное измерение группировки: 'color'"):
-            group_key_for_device(device, "color", GraphContext(db_session))
+            group_key_for_device(device, "color", GraphContext.load(db_session))
 
     def test_collapsed_vlan_group_gets_a_readable_label(self, db_session, types):
         vlan = VLAN(vlan_id=10, name="Серверы")

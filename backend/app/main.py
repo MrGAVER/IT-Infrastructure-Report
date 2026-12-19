@@ -1,5 +1,6 @@
 from __future__ import annotations
 import logging
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -37,6 +38,7 @@ from .services.backup_scheduler import BackupScheduler
 from .services.body_limit import BodySizeLimitMiddleware
 from .services.catalogs import seed_defaults
 from .services.csrf_guard import SameOriginGuardMiddleware, forwarded_host_trusted
+from .services.gzip_responses import SelectiveGZipMiddleware
 from .services.integrity import ReferencedRecordError
 from .services.network_access import (
     ClientAccessMiddleware,
@@ -101,7 +103,7 @@ def install_http_security(
       DNS-rebinding); '*' в списке разрешает любой Host. Если разрешены клиенты не только с этого компьютера
       либо включён accept_ip_hosts (INFRA_REGISTRY_ACCEPT_IP_HOSTS), Host в виде IP-адреса принимается всегда
       (http://192.168.1.10:8000): подменить его через DNS нельзя, а перечислять в настройках адрес сервера
-      было бы лишним шагом. Имена по-прежнему проверяются по списку.
+      было бы лишним шагом. Имена проверяются по списку.
     - allowed_clients — подсети, с которых принимаются подключения (403 всем остальным). Пустой или None —
       без ограничений по адресу. Фильтр — САМЫЙ внешний слой: чужой адрес не доходит ни до проверки
       Host, ни до аутентификации.
@@ -156,7 +158,7 @@ def is_database_locked(exc: OperationalError) -> bool:
 
 async def operational_error_handler(request: Request, exc: OperationalError) -> JSONResponse:
     """Блокировка БД при параллельных записях — временная ситуация: 503 с Retry-After вместо 500, текст драйвера клиенту не
-    показывается. Любая другая операционная ошибка (БД недоступна, обрыв соединения) по-прежнему поднимается как есть: это сбой
+    показывается. Любая другая операционная ошибка (БД недоступна, обрыв соединения) поднимается как есть: это сбой
     сервера, а не просьба повторить."""
     if not is_database_locked(exc):
         raise exc
@@ -201,7 +203,7 @@ def rekey_approvals_on_startup() -> None:
         moved = rekey_legacy_approvals(session)
         if moved:
             logger.info("Одобрений проверки данных перенесено на новые отпечатки: %d", moved)
-    except Exception:  # noqa: BLE001 — запуск из-за переноса падать не должен
+    except Exception:  # запуск из-за переноса падать не должен
         session.rollback()
         logger.exception("Не удалось перенести одобрения проверки данных на новые отпечатки")
     finally:
@@ -224,6 +226,7 @@ def seed_catalogs_on_startup():
         _warn_if_remote_access_without_auth(auth_settings.enabled)
         _warn_if_host_check_disabled(auth_settings.enabled)
         _warn_if_weak_secrets()
+        _warn_if_multiple_workers()
     finally:
         session.close()
 
@@ -249,6 +252,30 @@ def _warn_if_weak_secrets() -> None:
             "короче %d символов. Замените его на свой пароль.",
             MIN_DB_PASSWORD_LENGTH,
         )
+
+
+# Переменные окружения, которыми число воркеров задаётся без ключа командной строки: WEB_CONCURRENCY читает gunicorn и uvicorn,
+# UVICORN_WORKERS — только uvicorn. Ключ `--workers N` приложение со своей стороны увидеть не может.
+_WORKER_COUNT_VARIABLES = ("WEB_CONCURRENCY", "UVICORN_WORKERS")
+
+
+def _warn_if_multiple_workers() -> None:
+    """Задано больше одного воркера — а приложение рассчитано на один процесс.
+
+    Троттлинг входа и токена установки, кэш флага аутентификации, кэш графа диаграмм и ревизия реестра живут в памяти процесса
+    (docs/known-limitations.md). При нескольких воркерах лимиты перебора умножаются на их число, а кэш одного воркера не узнаёт об
+    изменениях, сделанных через другой. Запуск не блокируется — пишется предупреждение с именем переменной."""
+    for name in _WORKER_COUNT_VARIABLES:
+        raw = os.environ.get(name, "").strip()
+        if raw.isdecimal() and int(raw) > 1:
+            logger.warning(
+                "%s=%s: приложение рассчитано на один процесс. Троттлинг входа и токена установки и кэши хранятся в памяти процесса, "
+                "поэтому лимиты подбора умножаются на число воркеров, а кэш одного воркера не видит записей другого. Запустите один "
+                "воркер (см. docs/known-limitations.md).",
+                name,
+                raw,
+            )
+            return
 
 
 def _warn_if_remote_access_without_auth(auth_enabled: bool) -> None:
@@ -338,7 +365,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     """Собирает приложение: мидлвари, роутеры, обработчики ошибок, раздача интерфейса.
 
     ``settings`` задаёт то, что фиксируется при сборке: адреса документации API, допустимые Host/клиенты/origin, предел тела запроса.
-    Не задан — ``config.settings``. Значения, которые код читает в момент запроса, по-прежнему берутся из ``config.settings``
+    Не задан — ``config.settings``. Значения, которые код читает в момент запроса, берутся из ``config.settings``
     (так тесты подменяют их через ``override_settings``), поэтому второе приложение с другими настройками сборки
     независимо от первого по мидлварям и маршрутам, но не по текущим значениям настроек.
 
@@ -372,6 +399,9 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         max_body_bytes=settings.max_request_body_bytes,
         accept_ip_hosts=settings.accept_ip_hosts,
     )
+    # Сжатие ответов — между защитой HTTP и заголовками безопасности: отказы внешних слоёв (400/403/413) крошечные и не сжимаются, а
+    # заголовки безопасности ставятся уже на сжатый ответ (services/gzip_responses.py).
+    application.add_middleware(SelectiveGZipMiddleware)
     # Заголовки безопасности — САМЫЙ внешний слой: после install_http_security, потому что последний добавленный
     # слой в Starlette стоит снаружи. Так их получают и ответы, которые формируют внутренние слои сами (400 по Host, 403 по клиенту и
     # origin, 413).

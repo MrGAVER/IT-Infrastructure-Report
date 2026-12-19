@@ -472,7 +472,7 @@ class TestOrphanDiagnostics:
     def test_endpoint_reports_ok_then_orphans(self, client, db_session):
         r = client.get("/api/v1/integrity")
         assert r.status_code == 200
-        assert r.json() == {"ok": True, "total": 0, "orphans": []}
+        assert r.json() == {"ok": True, "total": 0, "orphans": [], "invalid_icons": []}
 
         _seed_orphan_dataset(db_session)
         body = client.get("/api/v1/integrity").json()

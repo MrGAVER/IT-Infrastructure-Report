@@ -13,7 +13,7 @@ services/crud/deletion.py:delete_resource(). Любой новый путь уд
    срабатывает на любое ORM-удаление, даже в обход delete_resource().
 3. Триггеры БД (миграция 5b1e7c94a2d8) — последний рубеж: срабатывают и на прямой SQL.
 4. find_orphaned_owner_references() — диагностика: находит уже существующие «висячие» ссылки
-   (GET /api/v1/integrity и тест целостности).
+   (GET /api/v1/integrity и тест целостности); find_invalid_diagram_icons() там же перепроверяет SVG уже сохранённых иконок.
 5. tests/test_deletion_guards.py — статическая проверка исходников: новый путь прямого удаления
    в app/ без явного разрешения роняет тест.
 
@@ -38,6 +38,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..constants import ErrorCode, OwnerType, SourceType
+from .diagram_icons import validate_svg_markup
 from .integrity_explain import explain_integrity_error
 from ..models import (
     Container,
@@ -45,19 +46,20 @@ from ..models import (
     DeviceInterface,
     DeviceSubinterface,
     DeviceTypeVLAN,
-    IPAddress,
+    DiagramIcon,
     InformationSystem,
     InformationSystemSource,
     InterfaceGroup,
     InterfaceGroupOpenPort,
     InterfaceGroupSubinterface,
+    IPAddress,
     ISProtocol,
     OpenPort,
     PhysicalDevice,
     PhysicalDeviceVLAN,
     ProtocolPortCatalog,
-    VLAN,
     VirtualMachine,
+    VLAN,
 )
 from ..registry import DISPLAY_NAMES
 from .port_vlans import allowed_vlan_ids_by_device, effective_group_vlan_ids, effective_vlan_ids
@@ -273,6 +275,21 @@ def find_orphaned_owner_references(session: Session) -> list[dict[str, Any]]:
             for r in rows
         )
     return orphans
+
+
+def find_invalid_diagram_icons(session: Session) -> list[dict[str, Any]]:
+    """Иконки диаграмм, чья разметка не проходит серверную проверку SVG (validate_svg_markup).
+
+    Проверка срабатывает только при записи, поэтому иконка, сохранённая раньше (или в обход API), при чтении не перепроверялась бы, а
+    другие потребители API (скрипты, импорт, будущие интеграции) получили бы такую разметку как есть. Только чтение: иконку чинит или
+    удаляет человек. Пустой список — все сохранённые иконки проходят проверку."""
+    invalid: list[dict[str, Any]] = []
+    for icon in session.scalars(select(DiagramIcon).order_by(DiagramIcon.name, DiagramIcon.id)):
+        try:
+            validate_svg_markup(icon.svg_markup)
+        except HTTPException:
+            invalid.append({"table": DiagramIcon.__tablename__, "id": icon.id, "name": icon.name, "reason": "invalid_svg_markup"})
+    return invalid
 
 
 # Владелец у открытых портов ГРУППЫ — не полиморфный OpenPort.owner_type, а отдельная таблица с

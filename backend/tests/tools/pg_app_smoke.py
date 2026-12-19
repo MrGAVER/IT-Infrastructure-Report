@@ -56,7 +56,7 @@ def main() -> int:
             try:
                 health = call("GET", "/health")
                 break
-            except Exception:
+            except Exception:  # noqa: BLE001 — смоук: любая ошибка запроса означает «сервер ещё не готов», ждём дальше
                 if server.poll() is not None:
                     raise RuntimeError("сервер завершился при старте")
                 time.sleep(1)
