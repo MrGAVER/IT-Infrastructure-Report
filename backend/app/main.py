@@ -357,7 +357,12 @@ def spa_fallback(full_path: str):
         raise HTTPException(404, "Not Found")
     index = config.settings.frontend_dir / "index.html"
     if not index.is_file():
-        raise HTTPException(500, f"Файл интерфейса не найден: {index}. Соберите frontend-vue (npm run build).")
+        # Фоллбэк стоит вне шлюза доступа (он закрывает только /api/*): абсолютный путь раскрыл бы любому посетителю структуру каталогов
+        # сервера, поэтому в ответ он не попадает — только в журнал.
+        logger.error("Файл интерфейса не найден: %s. Соберите frontend-vue (npm run build).", index)
+        raise HTTPException(
+            500, "Интерфейс не собран: отсутствует каталог сборки frontend-vue/dist. Выполните npm run build в каталоге frontend-vue."
+        )
     return FileResponse(index, media_type="text/html; charset=utf-8")
 
 

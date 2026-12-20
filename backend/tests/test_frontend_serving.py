@@ -43,6 +43,21 @@ def test_root_without_built_dist_gives_actionable_error_not_a_crash(client, tmp_
     assert "npm run build" in r.text
 
 
+def test_missing_dist_error_does_not_reveal_the_server_path(client, tmp_path, override_settings, caplog):
+    """SPA-фоллбэк стоит вне шлюза доступа (он закрывает только /api/*), и ответ видит любой посетитель: абсолютный путь к каталогу
+    сборки (структура каталогов, имя пользователя ОС) в ответ не попадает — только в журнал сервера."""
+    missing = tmp_path / "secret-user-dir" / "not-built-yet"
+    override_settings(frontend_dir=missing)
+
+    with caplog.at_level("ERROR"):
+        r = client.get("/")
+
+    assert r.status_code == 500
+    assert str(tmp_path) not in r.text and "secret-user-dir" not in r.text
+    assert "npm run build" in r.text
+    assert str(missing / "index.html") in caplog.text
+
+
 def test_legacy_path_no_longer_exists(client, tmp_path, monkeypatch, override_settings):
     """Vanilla-фронтенд и путь '/legacy' удалены в 2.59.0 (см. changelog) — теперь по этому пути
     срабатывает тот же SPA-фоллбэк, что и для любого другого неизвестного пути (app.main:
