@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic.script import ScriptDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from migration_support import alembic_config, insert_row, migrate  # noqa: E402
+from migration_support import alembic_config, insert_row, migrate
 
 REVISION = "c4e8a7d91b20"
 

@@ -215,8 +215,7 @@ class _ConnectionRows:
                 # подинтерфейсов, и объединённая строка потеряла бы, чьи они.
                 key = (i.id,) if d.subs_by_iface.get(i.id) else tuple(sorted(ip_label(x) for x in d.ips_by_iface.get(i.id, [])))
                 groups[key].append(i)
-            for iface_group in groups.values():
-                pending.append((dev, self.disconnected_row(dev, iface_group)))
+            pending.extend((dev, self.disconnected_row(dev, iface_group)) for iface_group in groups.values())
         return pending
 
     def numbered_rows(self) -> list:

@@ -128,7 +128,7 @@ def parse_port_change(raw: Any, *, allow_mode: bool = False) -> tuple[PortChange
     if "role" not in raw and "vlan_ids" not in raw and "all_vlans" not in raw:
         raise HTTPException(422, "Укажите role, vlan_ids и/или all_vlans")
     role = _parse_role(raw["role"]) if "role" in raw else None
-    all_vlans = raw["all_vlans"] if "all_vlans" in raw else None
+    all_vlans = raw.get("all_vlans")
     if all_vlans is not None and not isinstance(all_vlans, bool):
         raise HTTPException(422, "Поле all_vlans должно быть true или false")
     # С «Все VLAN» набор игнорируется (набор порта — все VLAN устройства), но формат поля проверяется как обычно.

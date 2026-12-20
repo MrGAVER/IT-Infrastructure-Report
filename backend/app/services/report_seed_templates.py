@@ -84,7 +84,7 @@ def _sheet(title: str, entity_key: str, headers: list[str], widths: list[int]) -
     # символов: в колонке шириной 20-30 они занимали 15-25 строк и обрезались. Колонка расширяется
     # ровно настолько, чтобы заголовок уложился в лимит строк шапки и ни одно слово не рвалось
     # (services/excel_layout.py; кнопки автофильтра в шаблонах конструктора нет).
-    widths = [header_width(h, w, filter_button=False) for h, w in zip(headers, widths)]
+    widths = [header_width(h, w, filter_button=False) for h, w in zip(headers, widths, strict=True)]
 
     cells = []
     if numbered:

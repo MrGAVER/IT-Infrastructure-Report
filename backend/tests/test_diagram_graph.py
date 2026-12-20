@@ -81,7 +81,7 @@ def test_group_key_differs_by_dimension_for_same_device(db_session):
     device = _make_device(db_session, server_type.id, "SN-1", building_id=building.id)
     db_session.flush()
 
-    ctx = GraphContext(db_session)
+    ctx = GraphContext.load(db_session)
     by_building = group_key_for_device(device, "building", ctx)
     by_structural_unit = group_key_for_device(device, "structural_unit", ctx)
     by_category = group_key_for_device(device, "device_category", ctx)
@@ -94,7 +94,7 @@ def test_group_key_differs_by_dimension_for_same_device(db_session):
 def test_group_key_for_device_without_building_is_unassigned(db_session):
     server_type, _ = _seed_base_catalogs(db_session)
     device = _make_device(db_session, server_type.id, "SN-2")
-    ctx = GraphContext(db_session)
+    ctx = GraphContext.load(db_session)
     assert group_key_for_device(device, "building", ctx) == "building:none"
 
 
@@ -437,7 +437,7 @@ def test_subinterfaces_do_not_count_as_ports_of_the_device_icon(db_session):
     router, _, _ = _router_with_subinterfaces(db_session)
     db_session.commit()
 
-    assert GraphContext(db_session).interface_count(router.id) == 1
+    assert GraphContext.load(db_session).interface_count(router.id) == 1
 
 
 def _edge_for_port_modes(db_session, source_mode: str, destination_mode: str) -> dict:
@@ -481,7 +481,7 @@ def test_edge_with_unknown_interfaces_is_not_trunk():
 
 # --- A-05: раскладке из БД нельзя доверять ---------------------------------------------------------------------------
 
-import pytest  # noqa: E402
+import pytest
 
 
 @pytest.mark.parametrize("raw", [{"x": 1, "y": 2}, {"x": 0, "y": 0}, {"x": -5.5, "y": 1e6}, {"x": 1, "y": 2, "extra": "ignored"}])

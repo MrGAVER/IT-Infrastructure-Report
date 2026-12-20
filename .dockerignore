@@ -13,3 +13,11 @@ backend/.pytest_cache
 venv
 build
 dist
+
+# Секреты и дампы не нужны образу (команды COPY в backend/Dockerfile точечные), но без этих строк `.env` и каталог backups/ попадали
+# в контекст, который docker build отправляет демону. `!.env.example` — после общего правила: исключение действует только за ним.
+.env
+.env.*
+!.env.example
+backups/
+*.dump

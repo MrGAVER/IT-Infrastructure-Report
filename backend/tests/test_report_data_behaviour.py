@@ -19,9 +19,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from report_seed import seed_registry  # noqa: E402
+from report_seed import seed_registry
 
-from app.reporting import ReportData, load_report_data  # noqa: E402
+from app.reporting import ReportData, load_report_data
 
 
 @pytest.fixture()

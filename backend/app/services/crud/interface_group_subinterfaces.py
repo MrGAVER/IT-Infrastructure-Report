@@ -254,7 +254,7 @@ def with_reused_ids(
     assigned: list[str | None] = [pool[key(w)].pop(0) if pool.get(key(w)) else None for w in wanted]
     taken = {a for a in assigned if a}
     spare = [row_id for row_id, _ in existing if row_id not in taken]
-    return [{**w, "id": a or (spare.pop(0) if spare else None)} for w, a in zip(wanted, assigned)]
+    return [{**w, "id": a or (spare.pop(0) if spare else None)} for w, a in zip(wanted, assigned, strict=True)]
 
 
 def apply_group_subinterfaces(iface: DeviceInterface, templates: list[dict[str, Any]], session: Session) -> None:

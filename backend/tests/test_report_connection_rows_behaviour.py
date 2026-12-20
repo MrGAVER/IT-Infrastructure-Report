@@ -20,9 +20,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from report_seed import seed_registry  # noqa: E402
+from report_seed import seed_registry
 
-from app.reporting import connection_row_values_list, connection_rows_by_device, load_report_data  # noqa: E402
+from app.reporting import connection_row_values_list, connection_rows_by_device, load_report_data
 
 # Управление SW-1: IP его порта управления, подинтерфейса управления и VLAN управления — так выглядит IP соседа у всех его линий.
 SW1_MGMT_IPS = "192.168.1.1/24; 192.168.1.2/24; 172.16.99.1/24; 192.168.20.1/24"

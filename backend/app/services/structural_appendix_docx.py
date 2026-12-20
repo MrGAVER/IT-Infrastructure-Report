@@ -151,9 +151,9 @@ def _new_table(doc: DocumentObject, widths: Sequence[float], title: str, header:
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.autofit = False
-    for column, width in zip(table.columns, widths):
+    for column, width in zip(table.columns, widths, strict=True):
         column.width = Cm(width)
-    for cell, width in zip(table.rows[0].cells, widths):
+    for cell, width in zip(table.rows[0].cells, widths, strict=True):
         cell.width = Cm(width)
 
     title_row = table.rows[0]
@@ -164,7 +164,7 @@ def _new_table(doc: DocumentObject, widths: Sequence[float], title: str, header:
 
     if header:
         header_row = _add_row(table, widths)
-        for cell, text in zip(header_row.cells, header):
+        for cell, text in zip(header_row.cells, header, strict=True):
             _write(cell, text, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER)
         _repeat_row_on_each_page(header_row)
     return table
@@ -172,7 +172,7 @@ def _new_table(doc: DocumentObject, widths: Sequence[float], title: str, header:
 
 def _add_row(table: Table, widths: Sequence[float]):
     row = table.add_row()
-    for cell, width in zip(row.cells, widths):
+    for cell, width in zip(row.cells, widths, strict=True):
         cell.width = Cm(width)
     _keep_row_together(row)
     return row

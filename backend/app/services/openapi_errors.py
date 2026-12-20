@@ -80,12 +80,12 @@ def _references(node: object, target: str) -> bool:
 
 def _operations_with_body(schema: dict[str, Any]) -> list[dict[str, Any]]:
     """Операции, у которых описано тело запроса: только им предел размера тела бывает «виден» клиенту."""
-    operations = []
-    for path_item in schema.get("paths", {}).values():
-        for operation in path_item.values():
-            if isinstance(operation, dict) and "requestBody" in operation:
-                operations.append(operation)
-    return operations
+    return [
+        operation
+        for path_item in schema.get("paths", {}).values()
+        for operation in path_item.values()
+        if isinstance(operation, dict) and "requestBody" in operation
+    ]
 
 
 def apply_error_formats(schema: dict[str, Any], max_body_bytes: int) -> dict[str, Any]:

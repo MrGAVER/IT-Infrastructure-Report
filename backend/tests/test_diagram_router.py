@@ -418,9 +418,9 @@ def test_export_drawio_of_dirty_category_does_not_fail_and_has_no_foreign_style(
 
 # --- A-05: PUT /layout проверяет вход, а сохранённая раскладка не ломает чтение -----------------------------------------
 
-import json as _json  # noqa: E402
+import json as _json
 
-import pytest  # noqa: E402
+import pytest
 
 
 def _put_layout(client, diagram_id, **body):

@@ -55,7 +55,7 @@ def test_deleted_default_values_are_not_restored_on_next_start(db_session):
 
     seed_defaults(db_session)  # «перезапуск приложения»
 
-    names = lambda model: {x.name for x in db_session.scalars(select(model)).all()}  # noqa: E731
+    names = lambda model: {x.name for x in db_session.scalars(select(model)).all()}
     assert "1 Gbps" not in names(InterfaceSpeed)
     assert "Витая пара" not in names(ConnectionType)
     assert "Cisco" not in names(Manufacturer)

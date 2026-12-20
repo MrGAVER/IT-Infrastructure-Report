@@ -54,7 +54,7 @@ class UserRole:
 
     ADMIN = "admin"
     VIEWER = "viewer"
-    ALL = {ADMIN, VIEWER}
+    ALL = frozenset({ADMIN, VIEWER})
 
 
 class SourceType:
@@ -65,7 +65,7 @@ class SourceType:
     VM = "vm"
     CONTAINER = "container"
 
-    ALL = {MANUAL, DEVICE, VM, CONTAINER}
+    ALL = frozenset({MANUAL, DEVICE, VM, CONTAINER})
 
 
 class OwnerType:

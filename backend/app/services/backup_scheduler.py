@@ -72,7 +72,7 @@ async def run_scheduled_backups(
 
     try:
         delay = await asyncio.to_thread(seconds_until_due, db_path, backup_dir, interval)
-    except Exception as exc:  # noqa: BLE001 — каталог копий нечитаем (отключённый диск и т. п.): планировщик обязан жить и повторять
+    except Exception as exc:  # каталог копий нечитаем (отключённый диск и т. п.): планировщик обязан жить и повторять
         logger.exception("Плановые копии: не удалось определить срок следующей копии")
         report(BackupAttempt(utcnow_naive(), error=f"не удалось определить срок следующей копии: {exc}"))
         delay = min(interval, RETRY_AFTER_FAILURE_SECONDS)
@@ -86,7 +86,7 @@ async def run_scheduled_backups(
             report(BackupAttempt(utcnow_naive(), error=str(exc)))
             delay = min(interval, RETRY_AFTER_FAILURE_SECONDS)
             continue
-        except Exception as exc:  # noqa: BLE001 — непредвиденный сбой не должен молча убить планировщик; он записан с трассировкой
+        except Exception as exc:  # непредвиденный сбой не должен молча убить планировщик; он записан с трассировкой
             logger.exception("Плановая копия базы: непредвиденная ошибка")
             report(BackupAttempt(utcnow_naive(), error=f"непредвиденная ошибка: {exc}"))
             delay = min(interval, RETRY_AFTER_FAILURE_SECONDS)
