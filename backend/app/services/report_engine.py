@@ -133,37 +133,51 @@ def _resolve(ctx: ReportContext, entity_key: str, obj: Any, segments: list[str],
     seg = segments[0]
     is_many = seg.endswith("[]")
     name = seg[:-2] if is_many else seg
+    info = ctx.entity(entity_key)
 
     if len(segments) == 1:
-        return getattr(obj, name, None)
-
-    info = ctx.entity(entity_key)
+        # Только объявленные поля: шаблон, правленный в БД вручную или оставшийся после переименования поля, не должен отдать служебный
+        # атрибут ORM-объекта (metadata, registry) или скрытую колонку — validate_path проверяет это лишь при сохранении шаблона.
+        return getattr(obj, name, None) if name in info["field_names"] else None
     if is_many:
-        if expand_relation and name == expand_relation and expand_obj is not None:
-            targets = [expand_obj]
-            target_entity = info["to_many"].get(name, {}).get("source")
-            if target_entity is None:
-                return None
-        else:
-            rel = info["to_many"].get(name)
-            if not rel:
-                return None
-            targets = ctx.to_many(entity_key, obj.id, name)
-            target_entity = rel["source"]
-        values = [_resolve(ctx, target_entity, t, segments[1:], expand_relation, expand_obj) for t in targets]
-        flat: list[Any] = []
-        for v in values:
-            if isinstance(v, list):
-                flat.extend(v)
-            else:
-                flat.append(v)
-        return flat
+        return _resolve_many(ctx, entity_key, obj, name, segments[1:], expand_relation, expand_obj)
+    return _resolve_one(ctx, info, obj, name, segments[1:], expand_relation, expand_obj)
+
+
+def _resolve_many(
+    ctx: ReportContext, entity_key: str, obj: Any, name: str, rest: list[str], expand_relation: str | None, expand_obj: Any
+) -> Any:
+    """Связь «многие» (`name[]`) в середине пути: значение по оставшемуся пути для каждой связанной строки, одним плоским списком.
+    Развёрнутая связь (`expand_relation`) даёт одну строку — ту, по которой развёрнута текущая строка отчёта."""
+    info = ctx.entity(entity_key)
+    if expand_relation and name == expand_relation and expand_obj is not None:
+        targets = [expand_obj]
+        target_entity = info["to_many"].get(name, {}).get("source")
     else:
-        rel = info["to_one"].get(name)
-        if not rel:
-            return None
-        target_obj = ctx.get_by_id(rel["target"], getattr(obj, rel["fk_column"], None))
-        return _resolve(ctx, rel["target"], target_obj, segments[1:], expand_relation, expand_obj)
+        rel = info["to_many"].get(name)
+        targets = ctx.to_many(entity_key, obj.id, name) if rel else []
+        target_entity = rel["source"] if rel else None
+    if target_entity is None:
+        return None
+    flat: list[Any] = []
+    for target in targets:
+        value = _resolve(ctx, target_entity, target, rest, expand_relation, expand_obj)
+        if isinstance(value, list):
+            flat.extend(value)
+        else:
+            flat.append(value)
+    return flat
+
+
+def _resolve_one(
+    ctx: ReportContext, info: dict[str, Any], obj: Any, name: str, rest: list[str], expand_relation: str | None, expand_obj: Any
+) -> Any:
+    """Связь «один» в середине пути: переходит к связанной строке по внешнему ключу и продолжает путь."""
+    rel = info["to_one"].get(name)
+    if not rel:
+        return None
+    target_obj = ctx.get_by_id(rel["target"], getattr(obj, rel["fk_column"], None))
+    return _resolve(ctx, rel["target"], target_obj, rest, expand_relation, expand_obj)
 
 
 def _to_text(raw: Any, separator: str = "; ") -> str:

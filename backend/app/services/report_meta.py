@@ -79,7 +79,9 @@ def _table_to_resource_key() -> dict[str, str]:
 
 @lru_cache(maxsize=1)
 def build_entity_metadata() -> dict[str, dict[str, Any]]:
-    """Строит {entity_key: {label, model, fields:[...], to_one:{}, to_many:{}}} по MODEL_MAP.
+    """Строит {entity_key: {label, model, fields:[...], field_names, to_one:{}, to_many:{}}} по MODEL_MAP.
+
+    field_names — имена из fields: единственное, что отчёт вправе прочитать у объекта строки (report_engine._resolve).
 
     to_one[relation_name]  = {'target': entity_key, 'fk_column': col_name}
     to_many[relation_name] = {'source': entity_key, 'fk_column': col_name, 'via_relation': relation_name}
@@ -113,6 +115,7 @@ def build_entity_metadata() -> dict[str, dict[str, Any]]:
             "label": DISPLAY_NAMES.get(key, key),
             "model": model,
             "fields": fields,
+            "field_names": frozenset(f["name"] for f in fields),
             "to_one": to_one,
             "to_many": {},
         }
@@ -145,11 +148,13 @@ def build_entity_metadata() -> dict[str, dict[str, Any]]:
     # по таблице. Добавляются после вычисления обратных связей выше — у них нет ни своих to_one
     # (не участвуют в подсчёте target_counts), ни входящих to_many от MODEL_MAP-сущностей.
     for ve in VIRTUAL_ENTITIES.values():
+        virtual_fields = [{"name": f.name, "label": f.label, "type": "String", "is_foreign_key": False} for f in ve.fields]
         meta[ve.key] = {
             "label": ve.label,
             "model": None,
             "virtual_loader": ve.loader,
-            "fields": [{"name": f.name, "label": f.label, "type": "String", "is_foreign_key": False} for f in ve.fields],
+            "fields": virtual_fields,
+            "field_names": frozenset(f["name"] for f in virtual_fields),
             "to_one": {},
             "to_many": {},
         }

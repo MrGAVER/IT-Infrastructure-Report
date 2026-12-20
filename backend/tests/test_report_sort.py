@@ -51,14 +51,29 @@ def test_numbers_are_sorted_by_value_not_as_text(vlans):
     assert _ordered(vlans, "vlans", "vlan_id", "vlan_id") == ["2", "9", "10", "100"]
 
 
-def test_dates_are_sorted_chronologically(vlans):
-    # Раньше (по тексту ДД.ММ.ГГГГ): 01.01.2025, 01.02.2026, 15.01.2026, 31.12.2025.
-    assert _ordered(vlans, "vlans", "created_at", "created_at") == [
-        "01.01.2025 00:00",
-        "31.12.2025 23:59",
-        "15.01.2026 09:30",
-        "01.02.2026 10:00",
-    ]
+def test_dates_are_sorted_chronologically(db_session):
+    # Раньше (по тексту ДД.ММ.ГГГГ) порядок был бы 01.01.2025, 01.02.2026, 15.01.2026, 31.12.2025. Поле — только из объявленных в метаданных сущности:
+    # служебные created_at/updated_at отчёту недоступны.
+    category = DeviceCategory(name="Серверы и СХД")
+    db_session.add(category)
+    db_session.flush()
+    device_type = DeviceType(name="Сервер", category_id=category.id)
+    db_session.add(device_type)
+    db_session.flush()
+    for serial, registry_date in [
+        ("SN-1", date(2026, 2, 1)),
+        ("SN-2", date(2026, 1, 15)),
+        ("SN-3", date(2025, 12, 31)),
+        ("SN-4", date(2025, 1, 1)),
+    ]:
+        db_session.add(
+            PhysicalDevice(
+                device_type_id=device_type.id, serial_number=serial, system_name=serial, oac_certificate_registry_date=registry_date
+            )
+        )
+    db_session.commit()
+    path = "oac_certificate_registry_date"
+    assert _ordered(db_session, "devices", path, path) == ["2025-01-01", "2025-12-31", "2026-01-15", "2026-02-01"]
 
 
 def test_empty_values_go_last(vlans):
