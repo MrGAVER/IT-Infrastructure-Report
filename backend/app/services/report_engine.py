@@ -206,24 +206,25 @@ def resolve_value(
     return _resolve(ctx, entity_key, obj, segments, expand_relation, expand_obj)
 
 
+def param_value(key: str, params: dict[str, Any]) -> Any:
+    """Значение подстановки `{{key}}`: служебная дата, параметр запроса или пустая строка (параметр не задан либо пуст)."""
+    # datetime.now() здесь намеренно без timezone: это плейсхолдер даты для человека,
+    # читающего готовый отчёт ({{report_date}}/{{now}}), а не хранимая метка времени — должен
+    # показывать локальное время сервера, а не UTC.
+    if key == "report_date":
+        return datetime.now().strftime("%d.%m.%Y")
+    if key in ("now", "datetime"):
+        return datetime.now().strftime("%d.%m.%Y %H:%M")
+    if key in params and params[key] not in (None, ""):
+        return params[key]
+    return ""
+
+
 def substitute_params(text: str | None, params: dict[str, Any]) -> str:
+    """Текст с подставленными `{{ключ}}`. Для формул Excel — не эта функция, а `report_formula.substitute_formula_params`."""
     if not text:
         return ""
-
-    def repl(match: re.Match) -> str:
-        key = match.group(1).strip()
-        # datetime.now() здесь намеренно без timezone: это плейсхолдер даты для человека,
-        # читающего готовый отчёт ({{report_date}}/{{now}}), а не хранимая метка времени — должен
-        # показывать локальное время сервера, а не UTC.
-        if key == "report_date":
-            return datetime.now().strftime("%d.%m.%Y")
-        if key in ("now", "datetime"):
-            return datetime.now().strftime("%d.%m.%Y %H:%M")
-        if key in params and params[key] not in (None, ""):
-            return str(params[key])
-        return ""
-
-    return _PARAM_TOKEN_RE.sub(repl, text)
+    return _PARAM_TOKEN_RE.sub(lambda match: str(param_value(match.group(1).strip(), params)), text)
 
 
 _FILTER_OPS = {"eq", "ne", "contains", "not_contains", "not_empty", "is_true", "is_false"}

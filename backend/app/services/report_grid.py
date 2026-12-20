@@ -79,6 +79,7 @@ from .report_engine import (
     substitute_params,
     validate_path,
 )
+from .report_formula import substitute_formula_params
 
 _CELL_KINDS = {"static", "field", "index", "formula"}
 _ALIGN_H = {"left", "center", "right"}
@@ -273,7 +274,7 @@ def _cell_geometry(cell: dict[str, Any]) -> dict[str, int]:
 
 
 def _formula_value(cell: dict[str, Any], params: dict[str, Any]) -> str:
-    text = substitute_params(cell.get("text", ""), params)
+    text = substitute_formula_params(cell.get("text", ""), params)
     return text if text.startswith("=") else f"={text}"
 
 
