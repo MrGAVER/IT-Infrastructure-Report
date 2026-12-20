@@ -99,12 +99,16 @@ def list_entities():
 @router.post("/report-builder/preview")
 def preview(body: ReportPreviewRequest, session: Session = Depends(get_db)):
     """Быстрый предпросмотр (первые строки/ячейки каждого листа-блока) без сохранения шаблона и
-    файла. xlsx — материализованная сетка (report_grid.preview_grid), docx — таблицы блоков."""
+    файла. xlsx — материализованная сетка (report_grid.preview_grid), docx — таблицы блоков.
+
+    Данные шаблона собираются в памяти так же, как при формировании отчёта (ограничено только число отданных строк), поэтому
+    предпросмотр занимает тот же слот report_slot, и при занятых слотах — 503 с Retry-After."""
     try:
         _validate_by_format(build_entity_metadata(), body.format, body.config)
-        if body.format == "xlsx":
-            return preview_grid(session, body.config, limit=body.limit)
-        return preview_rows(session, body.config, limit=body.limit)
+        with report_slot():
+            if body.format == "xlsx":
+                return preview_grid(session, body.config, limit=body.limit)
+            return preview_rows(session, body.config, limit=body.limit)
     except ReportBuilderError as e:
         raise HTTPException(422, str(e)) from e
 
