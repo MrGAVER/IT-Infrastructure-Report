@@ -56,24 +56,62 @@ def _csv_env(name: str, default: str = "", *, env: Environ | None = None) -> lis
     return [item.strip() for item in _environ(env).get(name, default).split(",") if item.strip()]
 
 
+_TRUE = frozenset({"1", "true", "yes", "on"})
+_FALSE = frozenset({"0", "false", "no", "off"})
+
+
 def _flag_env(name: str, *, env: Environ | None = None) -> bool:
     """Булев переключатель из переменной окружения: «1», «true», «yes», «on» (регистр и пробелы не важны) — включено, всё
-    остальное и пусто — выключено."""
-    return _environ(env).get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+    остальное и пусто — выключено. Для настроек, где «выключено» — безопасное значение; для переключателей безопасности с включённым
+    умолчанием — ``_bool_env``."""
+    return _environ(env).get(name, "").strip().lower() in _TRUE
+
+
+def _bool_env(name: str, default: bool, *, env: Environ | None = None) -> bool:
+    """Строгий булев переключатель: не задан или пуст — ``default``; «1/true/yes/on» — True; «0/false/no/off» — False (регистр и
+    пробелы не важны). Любое другое значение — ошибка запуска: опечатка в настройке безопасности не должна молча оставлять умолчание."""
+    raw = _environ(env).get(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in _TRUE:
+        return True
+    if raw in _FALSE:
+        return False
+    raise ValueError(f"{name}: допустимы 1/0, true/false, yes/no, on/off, получено {raw!r}")
 
 
 def _tristate_env(name: str, *, env: Environ | None = None) -> bool | None:
-    """Переключатель «авто / да / нет»: не задано, пусто или «auto» — None (решает программа), «1», «true», «yes», «on» — True,
-    «0», «false», «no», «off» — False (регистр и пробелы не важны). Любое другое значение — ошибка запуска: опечатка в настройке
-    безопасности не должна молча означать «авто»."""
+    """Переключатель «авто / да / нет»: не задано, пусто или «auto» — None (решает программа), остальное — как у ``_bool_env``."""
     raw = _environ(env).get(name, "").strip().lower()
     if raw in {"", "auto"}:
         return None
-    if raw in {"1", "true", "yes", "on"}:
-        return True
-    if raw in {"0", "false", "no", "off"}:
-        return False
+    if raw in _TRUE | _FALSE:
+        return raw in _TRUE
     raise ValueError(f"{name}: допустимы auto, 1 или 0, получено {raw!r}")
+
+
+def _int_env(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None, env: Environ | None = None) -> int:
+    """Целое из переменной окружения (правила — у ``_number_env``), но с типом ``int`` для проверки типов настроек."""
+    return int(_number_env(name, default, int, minimum=minimum, maximum=maximum, env=env))
+
+
+def _float_env(
+    name: str, default: float, *, minimum: float | None = None, maximum: float | None = None, env: Environ | None = None
+) -> float:
+    """Дробное из переменной окружения (правила — у ``_number_env``), но с типом ``float``."""
+    return float(_number_env(name, default, float, minimum=minimum, maximum=maximum, env=env))
+
+
+def _optional_int_env(name: str, *, env: Environ | None = None) -> int | None:
+    """Необязательное неотрицательное целое: не задано или пусто — None (см. ``_optional_number_env``)."""
+    value = _optional_number_env(name, int, env=env)
+    return None if value is None else int(value)
+
+
+def _optional_float_env(name: str, *, env: Environ | None = None) -> float | None:
+    """Необязательное неотрицательное дробное: не задано или пусто — None (см. ``_optional_number_env``)."""
+    value = _optional_number_env(name, float, env=env)
+    return None if value is None else float(value)
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -125,7 +163,7 @@ def _database_url(data_dir: Path, *, env: Environ | None = None) -> str:
             username=variables.get("POSTGRES_USER", "infra") or "infra",
             password=variables.get("POSTGRES_PASSWORD") or None,
             host=host,
-            port=_number_env("INFRA_REGISTRY_DB_PORT", 5432, int, minimum=1, maximum=65535, env=variables),
+            port=_int_env("INFRA_REGISTRY_DB_PORT", 5432, minimum=1, maximum=65535, env=variables),
             database=variables.get("POSTGRES_DB", "infra_registry") or "infra_registry",
         ).render_as_string(hide_password=False)
     return f"sqlite:///{data_dir / 'infra_registry.db'}"
@@ -251,13 +289,13 @@ class Settings:
         """Собирает настройки из ``env`` (по умолчанию ``os.environ``). Неверное значение — ``ValueError`` с именем переменной."""
         variables = _environ(env)
         data_dir = Path(variables.get("INFRA_REGISTRY_DATA_DIR", str(BASE_DIR))).expanduser().resolve()
-        report_max_files = _optional_number_env("INFRA_REGISTRY_REPORT_MAX_FILES", int, env=variables)
+        report_max_files = _optional_int_env("INFRA_REGISTRY_REPORT_MAX_FILES", env=variables)
         pool_options = {
             key: value
             for key, value in {
-                "pool_size": _optional_number_env("INFRA_REGISTRY_DB_POOL_SIZE", int, env=variables),
-                "max_overflow": _optional_number_env("INFRA_REGISTRY_DB_MAX_OVERFLOW", int, env=variables),
-                "pool_timeout": _optional_number_env("INFRA_REGISTRY_DB_POOL_TIMEOUT", float, env=variables),
+                "pool_size": _optional_int_env("INFRA_REGISTRY_DB_POOL_SIZE", env=variables),
+                "max_overflow": _optional_int_env("INFRA_REGISTRY_DB_MAX_OVERFLOW", env=variables),
+                "pool_timeout": _optional_float_env("INFRA_REGISTRY_DB_POOL_TIMEOUT", env=variables),
             }.items()
             if value is not None
         }
@@ -265,15 +303,15 @@ class Settings:
             data_dir=data_dir,
             report_dir=data_dir / "reports",
             # minimum намеренно не задан: 0 и меньше — не удалять (report_cleanup.py)
-            report_retention_days=_number_env("INFRA_REGISTRY_REPORT_RETENTION_DAYS", 30, int, env=variables),
-            audit_retention_days=_number_env(
-                "INFRA_REGISTRY_AUDIT_RETENTION_DAYS", 0, int, minimum=0, maximum=AUDIT_RETENTION_MAX_DAYS, env=variables
+            report_retention_days=_int_env("INFRA_REGISTRY_REPORT_RETENTION_DAYS", 30, env=variables),
+            audit_retention_days=_int_env(
+                "INFRA_REGISTRY_AUDIT_RETENTION_DAYS", 0, minimum=0, maximum=AUDIT_RETENTION_MAX_DAYS, env=variables
             ),
             # Плановые копии SQLite (services/backup_scheduler.py): интервал 0 — выключено, допустимы дробные значения (для тестов).
-            backup_interval_hours=_number_env(
-                "INFRA_REGISTRY_BACKUP_INTERVAL_HOURS", BACKUP_DEFAULT_INTERVAL_HOURS, float, minimum=0, env=variables
+            backup_interval_hours=_float_env(
+                "INFRA_REGISTRY_BACKUP_INTERVAL_HOURS", BACKUP_DEFAULT_INTERVAL_HOURS, minimum=0, env=variables
             ),
-            backup_keep=_number_env("INFRA_REGISTRY_BACKUP_KEEP", BACKUP_DEFAULT_KEEP, int, minimum=1, env=variables),
+            backup_keep=_int_env("INFRA_REGISTRY_BACKUP_KEEP", BACKUP_DEFAULT_KEEP, minimum=1, env=variables),
             backup_dir=_backup_dir(data_dir, env=variables),
             database_url=_database_url(data_dir, env=variables),
             report_max_files=200 if report_max_files is None else report_max_files,
@@ -284,18 +322,17 @@ class Settings:
             allowed_hosts=tuple(_csv_env("INFRA_REGISTRY_ALLOWED_HOSTS", "localhost,127.0.0.1", env=variables)),
             accept_ip_hosts=_flag_env("INFRA_REGISTRY_ACCEPT_IP_HOSTS", env=variables),
             allowed_clients=tuple(_csv_env("INFRA_REGISTRY_ALLOWED_CLIENTS", env=variables)),
-            max_request_body_bytes=_number_env("INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES", 2 * 1024 * 1024, int, minimum=0, env=variables),
+            max_request_body_bytes=_int_env("INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES", 2 * 1024 * 1024, minimum=0, env=variables),
             setup_token=variables.get("INFRA_REGISTRY_SETUP_TOKEN", ""),
             csp_policy=variables.get("INFRA_REGISTRY_CSP", _DEFAULT_CSP_POLICY),
             cookie_secure=_tristate_env("INFRA_REGISTRY_COOKIE_SECURE", env=variables),
             # минимум — одна минута: меньшее значение (в т. ч. 0) делает сессию непригодной: вход проходит, а следующий запрос — 401
-            auth_session_ttl_hours=_number_env("INFRA_REGISTRY_SESSION_TTL_HOURS", 12.0, float, minimum=1 / 60, env=variables),
-            auth_max_failed_attempts=_number_env("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", 10, int, minimum=1, env=variables),
-            auth_lockout_minutes=_number_env("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", 15.0, float, minimum=0, env=variables),
-            auth_min_password_length=_number_env("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", 8, int, minimum=1, env=variables),
-            auth_lockout_known_client_bypass=variables.get("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", "1").strip().lower()
-            not in {"0", "false", "no", "off"},
-            auth_known_client_days=_number_env("INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS", 30, int, minimum=0, env=variables),
+            auth_session_ttl_hours=_float_env("INFRA_REGISTRY_SESSION_TTL_HOURS", 12.0, minimum=1 / 60, env=variables),
+            auth_max_failed_attempts=_int_env("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", 10, minimum=1, env=variables),
+            auth_lockout_minutes=_float_env("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", 15.0, minimum=0, env=variables),
+            auth_min_password_length=_int_env("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", 8, minimum=1, env=variables),
+            auth_lockout_known_client_bypass=_bool_env("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", True, env=variables),
+            auth_known_client_days=_int_env("INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS", 30, minimum=0, env=variables),
             enable_docs=_flag_env("INFRA_REGISTRY_ENABLE_DOCS", env=variables),
             backup_from_env=frozenset(name for name, variable in BACKUP_PARAMETER_VARIABLES.items() if variables.get(variable, "").strip()),
         )
