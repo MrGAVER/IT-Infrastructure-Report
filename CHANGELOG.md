@@ -48,6 +48,8 @@ git, а не в комментариях кода: комментарий отв
   увидеть не может.
 - **Целостность иконок (п. 12).** `GET /api/v1/integrity` перепроверяет сохранённые SVG-иконки и возвращает `invalid_icons` (`reason:
   invalid_svg_markup`); `ok` и `total` учитывают и иконки. Только чтение.
+- **Зависимости frontend.** Группа `frontend-minor-and-patch` (PR #121, 7 пакетов): vite 8.4.4, eslint 10.17.0, jsdom 31.3.0, vue-router 5.7.1,
+  prettier 3.10.3, typescript-eslint 8.76.0, @fontsource-variable/inter 5.3.2. Только `package.json` и `package-lock.json`.
 - **Зависимости backend.** `fastapi` ≥ 0.168.1 (в lock 0.168.3), `uvicorn` ≥ 0.57.0 (в lock 0.58.0), `pyyaml` ≥ 6.0.5 (закрывает CVE-2026-142207;
   нужна только тестам). `filelock` в dev- и build-lock поднят до 4.7.0: версии 4.0.12 и 4.2.12 содержали четыре CVE (исправлены в 4.3.0); в runtime-lock
   его нет. `certifi` в dev-lock поднят до 2026.11.20 (2026.7.22 содержал PYSEC-2026-4320). Изменения только в `requirements*.txt` и
