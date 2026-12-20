@@ -31,7 +31,7 @@ from app.api.port_config_schemas import MAX_PLAN_HASH_LENGTH
 from app.api.report_schemas import MAX_IS_NAME_LENGTH, MAX_TEMPLATE_NAME_LENGTH, ReportTemplateWrite, StructuralAppendixRequest
 from app.api.schema_base import RequestBody
 from app.main import app
-from app.services.connection_query import MAX_SEARCH_LENGTH
+from app.constants import MAX_SEARCH_LENGTH
 from app.services.connection_review import MAX_APPROVE_BATCH
 from app.services.port_edit import MAX_VLAN_IDS
 

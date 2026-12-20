@@ -9,6 +9,7 @@ import logging
 import re
 from urllib.parse import quote
 
+from ..diagram_icons import has_use_amplification
 from ._common import (
     CUSTOM_ICON_BACKGROUND_COLOR,
     CUSTOM_ICON_PNG_SCALE,
@@ -73,10 +74,27 @@ def _has_svg_attr(tag: str, name: str) -> bool:
     return re.search(rf"\s{name}\s*=", tag, re.IGNORECASE) is not None
 
 
+def _drawable_custom_markup(icon: dict) -> str | None:
+    """svg_markup custom-иконки, которую можно рисовать; None — рисовать нечего или нельзя: не custom-иконка, пустая, слишком длинная
+    либо размножающаяся при отрисовке (число и цепочки <use>: иконка сохранена до проверки при записи, растеризатору её не отдают)."""
+    if icon.get("mode") != "custom":
+        return None
+    markup = (icon.get("svg_markup") or "").strip()
+    if not markup:
+        return None
+    if len(markup) > MAX_CUSTOM_ICON_SVG_LENGTH:
+        logger.warning("svg_markup custom-иконки слишком велик (%d символов) — иконка пропущена", len(markup))
+        return None
+    if has_use_amplification(markup):
+        logger.warning("svg_markup custom-иконки размножается через <use> — иконка пропущена")
+        return None
+    return markup
+
+
 def _standalone_custom_svg(icon: dict) -> str | None:
     """Приводит svg_markup custom-иконки (icon[\"mode\"] == \"custom\") к самодостаточному SVG-
     документу, который можно положить в data URI или отдать растеризатору; None — если рисовать
-    нечего (не custom-иконка, пустая или слишком длинная разметка).
+    нечего (см. _drawable_custom_markup).
 
     В БД лежит как полный <svg>...</svg> (типичная иконка из внешнего редактора), так и голый
     фрагмент (<circle .../>): .svg-экспорт вставляет разметку дословно со сдвигом на левый верхний
@@ -86,13 +104,8 @@ def _standalone_custom_svg(icon: dict) -> str | None:
     вложенное изображение не отрисуется вовсе (нечего масштабировать). Недостающие xmlns/
     xmlns:xlink добавляем — без них документ не разбирается вне HTML.
     """
-    if icon.get("mode") != "custom":
-        return None
-    markup = (icon.get("svg_markup") or "").strip()
-    if not markup:
-        return None
-    if len(markup) > MAX_CUSTOM_ICON_SVG_LENGTH:
-        logger.warning("svg_markup custom-иконки слишком велик (%d символов) — иконка пропущена", len(markup))
+    markup = _drawable_custom_markup(icon)
+    if markup is None:
         return None
 
     match = _SVG_ROOT_TAG.search(markup)

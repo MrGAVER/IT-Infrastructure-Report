@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 from defusedxml import ElementTree as SafeET
 from fastapi import HTTPException
 
-from ..constants import MAX_CUSTOM_ICON_SVG_LENGTH, MAX_SVG_DEPTH, MAX_SVG_NODES
+from ..constants import MAX_CUSTOM_ICON_SVG_LENGTH, MAX_SVG_DEPTH, MAX_SVG_NODES, MAX_SVG_USE_ELEMENTS
 from ..models import DeviceCategory, DeviceModel, DeviceType, DiagramIcon, Manufacturer, PhysicalDevice
 
 MAX_PORT_TICKS = 32
@@ -215,6 +215,15 @@ def _check_attribute(tag: str, qualified_name: str, value: str) -> None:
             raise _reject(f"url() в атрибуте «{name}» тега «{tag}» может указывать только на #id")
 
 
+def _parse_svg_fragment(svg_markup: str) -> Any:
+    """Разбирает полный <svg> или голый фрагмент, обёрнутый в корень с пространствами имён SVG и xlink; ошибка разбора — 422."""
+    body = _XML_DECLARATION.sub("", svg_markup, count=1)
+    try:
+        return SafeET.fromstring(f'<root xmlns="{_SVG_NS}" xmlns:xlink="{_XLINK_NS}">{body}</root>')
+    except Exception as exc:  # defusedxml бросает разные типы (ParseError, EntitiesForbidden, DTDForbidden…)
+        raise HTTPException(422, "Недопустимое содержимое SVG: разметка не является корректным XML без DTD и сущностей") from exc
+
+
 def validate_svg_markup(svg_markup: str | None) -> None:
     """Бросает HTTPException(422), если svg_markup не является корректным XML или содержит что-либо
     кроме разрешённых графических тегов и безопасных атрибутов (см. комментарий выше). Вызывается при
@@ -225,8 +234,9 @@ def validate_svg_markup(svg_markup: str | None) -> None:
     в корневой элемент с пространствами имён SVG и xlink).
 
     Размер ограничен до разбора и после него: длина не больше MAX_CUSTOM_ICON_SVG_LENGTH, вложенность не больше
-    MAX_SVG_DEPTH уровней (<svg> — первый), элементов не больше MAX_SVG_NODES. Раньше принималась разметка в 1 МБ из 150 000
-    вложенных <g>: данные сохранялись и отдавались в каждом списке иконок, а экспорт диаграммы такую иконку всё равно пропускал.
+    MAX_SVG_DEPTH уровней (<svg> — первый), элементов не больше MAX_SVG_NODES. Стоимость отрисовки ограничивают две проверки
+    ссылок (_check_use_references): <use> не больше MAX_SVG_USE_ELEMENTS и цель <use> не содержит других <use> — иначе короткая
+    цепочка <use> → <g> с <use> разворачивается в миллионы отрисованных элементов.
 
     Пример вызова:
         validate_svg_markup('<svg><rect width="10" height="10"/></svg>')  # OK, не бросает
@@ -236,11 +246,7 @@ def validate_svg_markup(svg_markup: str | None) -> None:
         return
     if len(svg_markup) > MAX_CUSTOM_ICON_SVG_LENGTH:  # до разбора: слишком длинную разметку не тратим время парсить
         raise _reject(f"размер превышает допустимый предел ({MAX_CUSTOM_ICON_SVG_LENGTH // 1024} К символов)")
-    body = _XML_DECLARATION.sub("", svg_markup, count=1)
-    try:
-        root = SafeET.fromstring(f'<root xmlns="{_SVG_NS}" xmlns:xlink="{_XLINK_NS}">{body}</root>')
-    except Exception as exc:  # defusedxml бросает разные типы (ParseError, EntitiesForbidden, DTDForbidden…)
-        raise HTTPException(422, "Недопустимое содержимое SVG: разметка не является корректным XML без DTD и сущностей") from exc
+    root = _parse_svg_fragment(svg_markup)
 
     # Обход без рекурсии — глубину считаем сами: у корня-обёртки глубина 0, у элементов пользователя — с 1. Дети кладутся в стек в обратном
     # порядке, чтобы элементы шли в порядке документа и сообщение называло первое нарушение, как и раньше (root.iter()).
@@ -262,6 +268,49 @@ def validate_svg_markup(svg_markup: str | None) -> None:
                 for attribute, value in element.attrib.items():
                     _check_attribute(tag, attribute, value)
         stack.extend((child, depth + 1) for child in reversed(element))
+    _check_use_references(root)
+
+
+def _is_use(element: Any) -> bool:
+    return isinstance(element.tag, str) and _local_name(element.tag) == "use"
+
+
+def _check_use_references(root: Any) -> None:
+    """`<use>` не размножает иконку по цепочке: их не больше MAX_SVG_USE_ELEMENTS, и ни один не ссылается на элемент, внутри которого
+    (или которым и является) есть другой `<use>`. Тогда каждый `<use>` рисует поддерево без ссылок, и стоимость отрисовки не больше
+    MAX_SVG_USE_ELEMENTS × MAX_SVG_NODES элементов, а не степень. Элементы с одним id проверяются все: браузер берёт первый из них, а
+    какой именно — решает порядок в документе, а не проверка."""
+    uses = [element for element in root.iter() if _is_use(element)]
+    if len(uses) > MAX_SVG_USE_ELEMENTS:
+        raise _reject(f"элементов <use> больше {MAX_SVG_USE_ELEMENTS}")
+    if not uses:
+        return
+    targets_by_id: dict[str, list[Any]] = {}
+    for element in root.iter():
+        if isinstance(element.tag, str) and element.get("id"):
+            targets_by_id.setdefault(element.get("id"), []).append(element)
+    for use in uses:
+        reference = (use.get("href") or use.get(f"{{{_XLINK_NS}}}href") or "").strip()
+        if not reference.startswith("#"):
+            continue
+        for target in targets_by_id.get(reference[1:], []):
+            if any(_is_use(descendant) for descendant in target.iter()):
+                raise _reject("<use> не может ссылаться на элемент, содержащий другой <use>")
+
+
+def has_use_amplification(svg_markup: str) -> bool:
+    """Иконка нарушает правила `<use>` (число, цепочки), то есть размножается при отрисовке. Для кода, который читает уже сохранённые
+    иконки (экспорт диаграммы): запись такую иконку отвергает, но она могла быть сохранена раньше. Разметку, которую не удалось разобрать,
+    эта проверка не трогает — для неё остаётся прежнее поведение читателя."""
+    try:
+        root = _parse_svg_fragment(svg_markup)
+    except HTTPException:
+        return False
+    try:
+        _check_use_references(root)
+    except HTTPException:
+        return True
+    return False
 
 
 @dataclass(frozen=True)

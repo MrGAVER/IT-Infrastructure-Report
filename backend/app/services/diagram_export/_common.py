@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+# Реэкспорт: имя читают _icons и пакет diagram_export; значение объявлено один раз — в constants.py.
+from ...constants import MAX_CUSTOM_ICON_SVG_LENGTH  # noqa: F401
 from ..diagram_icons import safe_color
 
 NODE_WIDTH = 160
@@ -55,8 +57,8 @@ CUSTOM_ICON_BACKGROUND_COLOR = "#1e2c3b"  # --surface-2 канваса (DiagramD
 CUSTOM_ICON_PNG_SCALE = 4  # растр для .vsdx в 4x от размера в пикселях графа — иначе мыльно
 # svg_markup — пользовательский ввод без ограничения длины на уровне БД; в .drawio он попадает в
 # data URI стиля, в .vsdx — в растеризатор. Слишком большую разметку пропускаем (иконка узла
-# откатывается на серую заливку), а не раздуваем файл и не тратим на неё время.
-MAX_CUSTOM_ICON_SVG_LENGTH = 256 * 1024
+# откатывается на серую заливку), а не раздуваем файл и не тратим на неё время. Предел один с валидатором записи (constants.py):
+# иконку, которую валидатор принял бы, а экспорт молча отбросил, нельзя получить расхождением двух чисел.
 
 _SVG_NS_URI = "http://www.w3.org/2000/svg"
 _XLINK_NS_URI = "http://www.w3.org/1999/xlink"
