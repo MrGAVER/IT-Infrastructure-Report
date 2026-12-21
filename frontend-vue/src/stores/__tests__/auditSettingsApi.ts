@@ -9,6 +9,8 @@ export const BASE_AUDIT_SETTINGS: AuditSettings = {
   default_retention_days: 0,
   max_retention_days: 3650,
   last_cleanup_at: null,
+  known_client_days: 30,
+  shortens_known_client_window: false,
 }
 
 export interface AuditSettingsApiOptions {
@@ -43,6 +45,9 @@ export function stubAuditSettingsApi(initial: Partial<AuditSettings> = {}, optio
         body.retention_days === null
           ? { ...settings, retention_days: settings.default_retention_days, is_default: true }
           : { ...settings, retention_days: body.retention_days, is_default: false }
+      // Как сервер: срок короче окна «знакомого адреса» сжимает его (0 — журнал не очищается, окно не выключено — null).
+      const shortens = settings.retention_days > 0 && settings.known_client_days !== null && settings.retention_days < settings.known_client_days
+      settings = { ...settings, shortens_known_client_window: shortens }
       return new Response(JSON.stringify({ ...settings, removed_now: options.removedNow ?? 0, cleanup_failed: options.cleanupFailed ?? false }))
     }),
   )

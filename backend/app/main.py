@@ -47,7 +47,7 @@ from .services.network_access import (
     has_remote_clients,
     parse_client_networks,
 )
-from .services.audit_retention import run_scheduled_cleanup_in_own_session
+from .services.audit_retention import run_scheduled_cleanup_in_own_session, warn_if_retention_shortens_known_client_window
 from .services.consistency.approvals import rekey_legacy_approvals
 from .services.port_sync_store import ensure_default_rules
 from .services.runtime import AppRuntime
@@ -191,8 +191,10 @@ def _raise_if_schema_not_migrated(session) -> None:
 
 def cleanup_audit_log_on_startup() -> None:
     """Ленивая очистка журнала аудита по сроку хранения при старте: срок задан и прошли сутки с прошлой очистки.
-    Ошибки БД не бросает — запуск сервера из-за неё не должен падать (см. services/audit_retention.run_scheduled_cleanup)."""
+    Ошибки БД не бросает — запуск сервера из-за неё не должен падать (см. services/audit_retention.run_scheduled_cleanup).
+    Заодно предупреждает, если срок хранения короче окна «знакомого адреса»."""
     run_scheduled_cleanup_in_own_session()
+    warn_if_retention_shortens_known_client_window()
 
 
 def rekey_approvals_on_startup() -> None:

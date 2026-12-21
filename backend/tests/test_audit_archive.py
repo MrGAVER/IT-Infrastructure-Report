@@ -287,6 +287,8 @@ class TestHttpContract:
             "default_retention_days",
             "max_retention_days",
             "last_cleanup_at",
+            "known_client_days",
+            "shortens_known_client_window",
             "removed_now",
             "cleanup_failed",
         }

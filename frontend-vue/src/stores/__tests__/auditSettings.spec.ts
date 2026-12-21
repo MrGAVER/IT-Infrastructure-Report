@@ -35,7 +35,15 @@ describe('stores/auditSettings', () => {
 
     expect(api.puts).toEqual([{ retention_days: 30 }])
     expect(result.removed_now).toBe(12)
-    expect(store.settings).toEqual({ retention_days: 30, is_default: false, default_retention_days: 0, max_retention_days: 3650, last_cleanup_at: null })
+    expect(store.settings).toEqual({
+      retention_days: 30,
+      is_default: false,
+      default_retention_days: 0,
+      max_retention_days: 3650,
+      last_cleanup_at: null,
+      known_client_days: 30,
+      shortens_known_client_window: false,
+    })
     expect(store.saving).toBe(false)
   })
 

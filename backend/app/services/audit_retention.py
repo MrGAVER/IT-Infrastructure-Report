@@ -120,6 +120,42 @@ def retention_state(row: Optional[AuditSettings]) -> RetentionState:
     )
 
 
+def known_client_window_days() -> Optional[int]:
+    """Окно «знакомого адреса» в днях (services/auth/lockout.is_known_client); None — исключение из блокировки выключено."""
+    settings = config.settings
+    return settings.auth_known_client_days if settings.auth_lockout_known_client_bypass else None
+
+
+def retention_shorter_than_known_client_window(retention_days: int) -> bool:
+    """Срок хранения короче окна «знакомого адреса». Знакомым считается адрес, с которого входили за окно, и берётся это из записей LOGIN
+    журнала: очистка по более короткому сроку молча сжимает окно до срока хранения. 0 — журнал не очищается, сжимать нечего."""
+    window = known_client_window_days()
+    return bool(retention_days) and window is not None and retention_days < window
+
+
+def _log_known_client_window_warning(retention_days: int) -> None:
+    logger.warning(
+        "Срок хранения журнала аудита (%d дн.) короче окна «знакомого адреса» (%s дн.): записи входов удаляются раньше, и реальное "
+        "окно — %d дн. Увеличьте срок хранения или отключите исключение (INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS=0).",
+        retention_days,
+        known_client_window_days(),
+        retention_days,
+    )
+
+
+def warn_if_retention_shortens_known_client_window() -> None:
+    """Предупреждение при старте сервера (свою сессию открывает сама): действующий срок хранения короче окна «знакомого адреса».
+    Ошибки БД запуск не роняют — это подсказка, а не проверка."""
+    try:
+        with app_db.SessionLocal() as session:
+            retention_days = effective_retention_days(get_audit_settings(session))
+    except SQLAlchemyError:
+        logger.warning("Не удалось проверить срок хранения журнала аудита при старте", exc_info=True)
+        return
+    if retention_shorter_than_known_client_window(retention_days):
+        _log_known_client_window_warning(retention_days)
+
+
 def cleanup_is_due(row: Optional[AuditSettings], now: datetime) -> bool:
     return row is None or row.last_cleanup_at is None or now - row.last_cleanup_at >= CLEANUP_INTERVAL
 
@@ -300,6 +336,8 @@ def update_retention(session: Session, retention_days: Optional[int], *, now: Op
     change = _describe_change(before, effective_retention_days(row), reset=retention_days is None)
     audit(session, AUDIT_ENTITY, SETTINGS_ID, AuditAction.UPDATE, change)
     session.commit()
+    if retention_shorter_than_known_client_window(effective_retention_days(row)):
+        _log_known_client_window_warning(effective_retention_days(row))
     try:
         result = run_cleanup(session, now=now, actor=None)
     except (SQLAlchemyError, AuditArchiveError):
