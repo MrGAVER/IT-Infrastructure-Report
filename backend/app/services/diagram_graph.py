@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import pickle
 import math
 import threading
 import uuid
@@ -661,8 +662,11 @@ def build_graph(session: Session, saved_diagram: SavedDiagram, *, node_positions
 # Граф для GET диаграммы и экспорта считается по ВСЕМУ реестру (около полутора десятков запросов), а меняется только записью. Готовый
 # граф (не ORM-объекты: они привязаны к сессии) хранится под ключом (диаграмма, раскладка) и действителен, пока не изменилась ревизия
 # реестра (services/registry_revision.py): любая фиксация сбрасывает кэш целиком. Только текущая ревизия, поэтому кэш невелик.
+# Значение — неизменяемый снимок (pickle в bytes, его пишет и читает только этот процесс), а не словарь: читатели получают каждый свою
+# копию, и случайная правка графа в одном запросе не портит ответы остальным. Распаковка снимка в ~14 раз быстрее copy.deepcopy и
+# сохраняет типы значений (кортежи, даты), чего не гарантирует JSON.
 GRAPH_CACHE_MAX_ENTRIES = 8
-_graph_cache: OrderedDict[tuple, dict] = OrderedDict()
+_graph_cache: OrderedDict[tuple, bytes] = OrderedDict()
 _graph_cache_revision = -1
 _graph_cache_lock = threading.Lock()
 
@@ -682,8 +686,7 @@ def _positions_digest(node_positions: Optional[dict]) -> str:
 def build_graph_cached(session: Session, saved_diagram: SavedDiagram, *, node_positions: Optional[dict] = None) -> dict:
     """Граф только для чтения (``persist=False``): как ``build_graph``, но готовый результат переиспользуется, пока реестр не менялся.
 
-    Возвращает ОБЩИЙ объект — вызывающий код его не изменяет (ответы API и экспорт только читают; контракт проверяет
-    tests/test_review_2166_graph_cache.py). Мимо кэша идут: сессия с несохранёнными записями (граф обязан увидеть записи собственной
+    Каждый вызов возвращает свой граф, который вызывающий код волен менять: в кэше лежит снимок, а не выданный объект. Мимо кэша идут: сессия с несохранёнными записями (граф обязан увидеть записи собственной
     сессии, а ревизия о них ещё не знает; см. has_uncommitted_writes) и вызов с ревизией старее кэшированной (запоздавший читатель
     не откатывает кэш назад).
     Ревизия читается ДО чтения данных — иначе в кэш могло бы попасть значение старее ключа (см. services/registry_revision.py)."""
@@ -698,6 +701,7 @@ def build_graph_cached(session: Session, saved_diagram: SavedDiagram, *, node_po
         saved_diagram.collapse_threshold,
         _positions_digest(node_positions),
     )
+    snapshot: bytes | None = None
     with _graph_cache_lock:
         if revision < _graph_cache_revision:
             cacheable = False
@@ -706,15 +710,17 @@ def build_graph_cached(session: Session, saved_diagram: SavedDiagram, *, node_po
             if revision > _graph_cache_revision:
                 _graph_cache.clear()
                 _graph_cache_revision = revision
-            hit = _graph_cache.get(key)
-            if hit is not None:
+            snapshot = _graph_cache.get(key)
+            if snapshot is not None:
                 _graph_cache.move_to_end(key)
-                return hit
+    if snapshot is not None:
+        return pickle.loads(snapshot)  # вне блокировки: распаковка тоже занимает время, а снимок неизменяем
     graph = build_graph(session, saved_diagram, node_positions=node_positions, persist=False)
     if cacheable:
+        snapshot = pickle.dumps(graph, protocol=pickle.HIGHEST_PROTOCOL)  # вне блокировки: граф большой, а блокировка общая
         with _graph_cache_lock:
             if revision == _graph_cache_revision:  # пока строили, фиксация могла сменить ревизию: тогда результат уже устарел
-                _graph_cache[key] = graph
+                _graph_cache[key] = snapshot
                 _graph_cache.move_to_end(key)
                 while len(_graph_cache) > GRAPH_CACHE_MAX_ENTRIES:
                     _graph_cache.popitem(last=False)

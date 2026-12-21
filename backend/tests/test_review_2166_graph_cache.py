@@ -101,7 +101,8 @@ def test_a_repeated_read_is_served_from_the_cache_without_touching_the_registry(
 
     second = build_graph_cached(db_session, diagram)
 
-    assert second is first
+    assert second == first
+    assert second is not first  # кэш отдаёт копию, а не общий изменяемый объект
     assert _table_reads(sql_log, start, "physical_devices") == 0
     assert _table_reads(sql_log, start, "device_interfaces") == 0
 
@@ -178,6 +179,35 @@ def test_consumers_do_not_mutate_the_shared_graph(db_session, diagram):
     export_drawio(graph)
 
     assert graph == snapshot
+
+
+def test_a_caller_that_mutates_the_graph_does_not_affect_the_next_reader(db_session, diagram):
+    """Кэш хранит неизменяемый снимок, а не объект, который читатели делят между собой: случайный `sort()` или новое поле в одном
+    из вызывающих мест не портит ответы остальным запросам до следующей фиксации."""
+    _device(db_session, "mutate-b")
+    _device(db_session, "mutate-a")
+    pristine = build_graph(db_session, diagram, persist=False)
+
+    first = build_graph_cached(db_session, diagram)  # промах: граф строится и кладётся в кэш
+    first["nodes"].sort(key=lambda node: node["id"], reverse=True)
+    first["nodes"][0]["label"] = "испорчено"
+    first["extra"] = True
+    first["edges"].clear()
+
+    second = build_graph_cached(db_session, diagram)  # попадание
+    assert second == pristine
+    second["nodes"].clear()
+    second["nodes"].append({"id": "x"})
+
+    assert build_graph_cached(db_session, diagram) == pristine
+
+
+def test_the_cache_holds_immutable_snapshots(db_session, diagram):
+    _device(db_session, "snapshot-1")
+    build_graph_cached(db_session, diagram)
+    with diagram_graph._graph_cache_lock:
+        values = list(diagram_graph._graph_cache.values())
+    assert values and all(isinstance(value, bytes) for value in values)
 
 
 def test_the_cache_is_bounded(db_session, diagram):
