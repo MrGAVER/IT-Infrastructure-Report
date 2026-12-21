@@ -67,9 +67,12 @@ def resolve_ip_owners(session: Session, owners: Collection[tuple[str, str]]) -> 
         elif owner_type == OwnerType.DEVICE_INTERFACE and owner_id in port_rows:
             name, device_id = port_rows[owner_id]
             holder = device_holder(device_id, name)
-        elif owner_type == OwnerType.DEVICE_SUBINTERFACE and owner_id in sub_rows and _parent_port(sub_rows[owner_id][1]) is not None:
-            name, parent_id = sub_rows[owner_id]
-            holder = device_holder(_parent_port(parent_id)[1], name)
+        elif (
+            owner_type == OwnerType.DEVICE_SUBINTERFACE
+            and owner_id in sub_rows
+            and (parent_port := _parent_port(sub_rows[owner_id][1])) is not None
+        ):
+            holder = device_holder(parent_port[1], sub_rows[owner_id][0])
         elif owner_type == OwnerType.VIRTUAL_MACHINE:
             holder = Holder(owner_id, "virtual_machine", owner_id, vm_names.get(owner_id, owner_id))
         elif owner_type == OwnerType.INFORMATION_SYSTEM_SOURCE and owner_id in source_names:

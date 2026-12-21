@@ -64,28 +64,25 @@ exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 # с ignore_errors — список только сокращается.
 [tool.mypy]
 python_version = "3.12"
-files = ["backend/app/services/auth", "backend/app/config.py", "backend/app/services/crud"]
+files = ["backend/app/services/auth", "backend/app/config.py", "backend/app/services/crud", "backend/app/services/consistency"]
 mypy_path = "backend"
 explicit_package_bases = true
 ignore_missing_imports = true
 follow_imports = "silent"
 
 [[tool.mypy.overrides]]
-module = ["app.services.auth.*", "app.config", "app.services.crud.*"]
+module = ["app.services.auth.*", "app.config", "app.services.crud.*", "app.services.consistency.*"]
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
 module = [
     "app.services.crud.columns",
     "app.services.crud.deletion",
-    "app.services.crud.device_vlans",
     "app.services.crud.generic",
     "app.services.crud.information_system",
     "app.services.crud.interface_group_subinterfaces",
     "app.services.crud.interfaces",
     "app.services.crud.owned_rows",
-    "app.services.crud.payload",
-    "app.services.crud.stack_vlan_settings",
     "app.services.crud.validators",
 ]
 ignore_errors = true

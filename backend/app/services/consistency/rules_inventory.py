@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from typing import Any
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -34,7 +36,7 @@ def _devices(session: Session) -> list:
     )
 
 
-def _name(row) -> str:
+def _name(row: Any) -> str:
     return device_label(row, fallback=row.id)
 
 

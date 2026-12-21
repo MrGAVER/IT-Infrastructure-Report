@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
@@ -237,7 +238,7 @@ def _allowed_vlans_for_device(device: PhysicalDevice, session: Session) -> set[s
     return allowed_type | allowed_device
 
 
-def _remove_stale_interfaces(existing: list[DeviceInterface], incoming_ids: set[str], session: Session) -> None:
+def _remove_stale_interfaces(existing: Sequence[DeviceInterface], incoming_ids: set[str], session: Session) -> None:
     """Удаляет порты, которых нет в payload, вместе с их подинтерфейсами, IP и открытыми портами (если порт не подключён)."""
     stale = [obj for obj in existing if obj.id not in incoming_ids]
     assert_interfaces_not_connected(stale, session)

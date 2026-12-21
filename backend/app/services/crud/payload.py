@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import BigInteger, Boolean, Date, DateTime, Integer, SmallInteger, String
 from sqlalchemy.inspection import inspect
+from sqlalchemy.orm import DeclarativeBase
 from ...registry import READONLY_RESOURCES
 from ...schemas import RESOURCE_SCHEMAS
 from .columns import allowed_columns, model_for
@@ -112,7 +113,7 @@ _DEFAULT_INT_RANGE = (-(2**31), 2**31 - 1)  # Integer: INTEGER в PostgreSQL; в
 
 
 @lru_cache(maxsize=None)
-def _column_rules(model) -> dict[str, tuple[str, Any]]:
+def _column_rules(model: type[DeclarativeBase]) -> dict[str, tuple[str, Any]]:
     """Правила проверки по колонкам модели: {имя: (вид, параметр)}. Колонки других типов (их сейчас нет) не проверяются.
     Text — это подкласс String без длины; Boolean не подкласс Integer, bool — подкласс int (проверяется отдельно)."""
     rules: dict[str, tuple[str, Any]] = {}
@@ -164,7 +165,7 @@ def _column_value_error(kind: str, parameter: Any, value: Any) -> str | None:
     return None
 
 
-def validate_column_types(model, data: dict[str, Any]) -> None:
+def validate_column_types(model: type[DeclarativeBase], data: dict[str, Any]) -> None:
     """422 «Ошибка валидации: …» для значений, не подходящих колонке модели по типу или длине.
 
     Строки — str не длиннее `String(n)`, без символа NUL и одиночных суррогатов; Boolean — true/false; Integer — int (не bool)

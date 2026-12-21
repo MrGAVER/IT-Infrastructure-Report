@@ -40,7 +40,7 @@ def _incoming_values(items: list[Any]) -> dict[str, Values]:
     for item in items:
         if isinstance(item, dict) and item.get("vlan_id"):
             values = _normalize_device_vlan_item(item)
-            result[item["vlan_id"]] = (values["ip_address"], values["prefix_length"], values["is_management"])
+            result[item["vlan_id"]] = Values(values["ip_address"], values["prefix_length"], values["is_management"])
     return result
 
 
@@ -73,7 +73,7 @@ def _apply_device_vlan_item(
     return None
 
 
-def sync_device_vlans(device_id: str, payload: dict[str, Any], session: Session):
+def sync_device_vlans(device_id: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:
     """Атомарная синхронизация блока «VLAN устройства» (PhysicalDeviceVLAN) с переданным списком
     payload['vlans'] — по образцу sync_interfaces(). Заменяет схему «удалить все записи, затем создать
     заново» на стороне клиента (несколько десятков отдельных запросов без транзакции): при ошибке на
