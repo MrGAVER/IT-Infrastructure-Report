@@ -247,9 +247,15 @@ def validate_svg_markup(svg_markup: str | None) -> None:
     if len(svg_markup) > MAX_CUSTOM_ICON_SVG_LENGTH:  # до разбора: слишком длинную разметку не тратим время парсить
         raise _reject(f"размер превышает допустимый предел ({MAX_CUSTOM_ICON_SVG_LENGTH // 1024} К символов)")
     root = _parse_svg_fragment(svg_markup)
+    _check_tree(root)
+    _check_use_references(root)
 
-    # Обход без рекурсии — глубину считаем сами: у корня-обёртки глубина 0, у элементов пользователя — с 1. Дети кладутся в стек в обратном
-    # порядке, чтобы элементы шли в порядке документа и сообщение называло первое нарушение, как и раньше (root.iter()).
+
+def _check_tree(root: Any) -> None:
+    """Размер и состав дерева: вложенность, число элементов, разрешённые теги и атрибуты каждого элемента.
+
+    Обход без рекурсии — глубину считаем сами: у корня-обёртки глубина 0, у элементов пользователя — с 1. Дети кладутся в стек в обратном
+    порядке, чтобы элементы шли в порядке документа и сообщение называло первое нарушение, как и при root.iter()."""
     nodes = 0
     stack = [(root, 0)]
     while stack:
@@ -260,15 +266,21 @@ def validate_svg_markup(svg_markup: str | None) -> None:
                 raise _reject(f"вложенность элементов превышает {MAX_SVG_DEPTH} уровней")
             if nodes > MAX_SVG_NODES:
                 raise _reject(f"элементов больше {MAX_SVG_NODES}")
-            if isinstance(element.tag, str):  # комментарии и инструкции обработки не проверяются
-                namespace = element.tag[1:].split("}", 1)[0] if element.tag.startswith("{") else ""
-                tag = _local_name(element.tag)
-                if namespace != _SVG_NS or tag not in _ALLOWED_SVG_TAGS:
-                    raise _reject(f"тег «{tag}» не разрешён")
-                for attribute, value in element.attrib.items():
-                    _check_attribute(tag, attribute, value)
+            _check_element(element)
         stack.extend((child, depth + 1) for child in reversed(element))
-    _check_use_references(root)
+
+
+def _check_element(element: Any) -> None:
+    """Один элемент: тег из пространства имён SVG и белого списка, атрибуты по правилам _check_attribute. Комментарии и инструкции
+    обработки не проверяются."""
+    if not isinstance(element.tag, str):
+        return
+    namespace = element.tag[1:].split("}", 1)[0] if element.tag.startswith("{") else ""
+    tag = _local_name(element.tag)
+    if namespace != _SVG_NS or tag not in _ALLOWED_SVG_TAGS:
+        raise _reject(f"тег «{tag}» не разрешён")
+    for attribute, value in element.attrib.items():
+        _check_attribute(tag, attribute, value)
 
 
 def _is_use(element: Any) -> bool:
@@ -285,17 +297,31 @@ def _check_use_references(root: Any) -> None:
         raise _reject(f"элементов <use> больше {MAX_SVG_USE_ELEMENTS}")
     if not uses:
         return
-    targets_by_id: dict[str, list[Any]] = {}
+    targets_by_id = _elements_by_id(root)
+    for use in uses:
+        target_id = _use_target_id(use)
+        if target_id is not None and any(_contains_use(target) for target in targets_by_id.get(target_id, [])):
+            raise _reject("<use> не может ссылаться на элемент, содержащий другой <use>")
+
+
+def _use_target_id(use: Any) -> str | None:
+    """id элемента, на который ссылается `<use>` (href или xlink:href вида «#id»); None — ссылка не на элемент этой иконки."""
+    reference = (use.get("href") or use.get(f"{{{_XLINK_NS}}}href") or "").strip()
+    return reference[1:] if reference.startswith("#") else None
+
+
+def _elements_by_id(root: Any) -> dict[str, list[Any]]:
+    """Элементы по значению id; с одинаковым id их может быть несколько — в документе порядка, как их видит браузер."""
+    by_id: dict[str, list[Any]] = {}
     for element in root.iter():
         if isinstance(element.tag, str) and element.get("id"):
-            targets_by_id.setdefault(element.get("id"), []).append(element)
-    for use in uses:
-        reference = (use.get("href") or use.get(f"{{{_XLINK_NS}}}href") or "").strip()
-        if not reference.startswith("#"):
-            continue
-        for target in targets_by_id.get(reference[1:], []):
-            if any(_is_use(descendant) for descendant in target.iter()):
-                raise _reject("<use> не может ссылаться на элемент, содержащий другой <use>")
+            by_id.setdefault(element.get("id"), []).append(element)
+    return by_id
+
+
+def _contains_use(element: Any) -> bool:
+    """Сам элемент или кто-то из его потомков — `<use>`."""
+    return any(_is_use(descendant) for descendant in element.iter())
 
 
 def has_use_amplification(svg_markup: str) -> bool:
