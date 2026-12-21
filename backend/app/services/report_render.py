@@ -48,6 +48,49 @@ def _sheet_rows(ctx: ReportContext, sheet: dict[str, Any], params: dict[str, Any
     return out
 
 
+def _add_heading(doc: Any, ctx: ReportContext, block: dict[str, Any], params: dict[str, Any]) -> None:
+    level = max(0, min(int(block.get("level", 1)), 9))
+    doc.add_heading(substitute_params(block.get("text", ""), params), level=level)
+
+
+def _add_paragraph(doc: Any, ctx: ReportContext, block: dict[str, Any], params: dict[str, Any]) -> None:
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    paragraph = doc.add_paragraph(substitute_params(block.get("text", ""), params))
+    if block.get("align") == "center":
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+
+def _add_page_break(doc: Any, ctx: ReportContext, block: dict[str, Any], params: dict[str, Any]) -> None:
+    doc.add_page_break()
+
+
+def _add_table(doc: Any, ctx: ReportContext, block: dict[str, Any], params: dict[str, Any]) -> None:
+    columns = block.get("columns") or []
+    if not block.get("root_entity") or not columns:
+        raise ReportBuilderError("Блок-таблица должен содержать исходную сущность и хотя бы одну колонку")
+    rows = _sheet_rows(ctx, block, params)
+    table = doc.add_table(rows=1, cols=len(columns))
+    table.style = "Light Grid Accent 1"
+    header_cells = table.rows[0].cells
+    for i, column in enumerate(columns):
+        header_cells[i].text = substitute_params(column.get("header", ""), params)
+    for data_row in rows:
+        cells = table.add_row().cells
+        for i, value in enumerate(data_row):
+            cells[i].text = "" if value is None else str(value)
+
+
+# Тип блока docx-шаблона -> функция, дописывающая блок в документ. Новый тип блока — одна строка здесь (и проверка в
+# report_engine.validate_config).
+_BLOCK_WRITERS = {
+    "heading": _add_heading,
+    "paragraph": _add_paragraph,
+    "page_break": _add_page_break,
+    "table": _add_table,
+}
+
+
 def build_docx(
     session: Session,
     config: dict[str, Any],
@@ -58,7 +101,6 @@ def build_docx(
     structural_unit_ids: list[str] | None = None,
 ) -> Path:
     from docx import Document
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
 
     params = params or {}
     blocks = config.get("blocks") or []
@@ -67,35 +109,11 @@ def build_docx(
 
     ctx = ReportContext(session, structural_unit_ids)
     doc = Document()
-
     for block in blocks:
-        btype = block.get("type")
-        if btype == "heading":
-            level = max(0, min(int(block.get("level", 1)), 9))
-            doc.add_heading(substitute_params(block.get("text", ""), params), level=level)
-        elif btype == "paragraph":
-            p = doc.add_paragraph(substitute_params(block.get("text", ""), params))
-            if block.get("align") == "center":
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        elif btype == "page_break":
-            doc.add_page_break()
-        elif btype == "table":
-            root_entity = block.get("root_entity")
-            columns = block.get("columns") or []
-            if not root_entity or not columns:
-                raise ReportBuilderError("Блок-таблица должен содержать исходную сущность и хотя бы одну колонку")
-            rows = _sheet_rows(ctx, block, params)
-            table = doc.add_table(rows=1, cols=len(columns))
-            table.style = "Light Grid Accent 1"
-            hdr = table.rows[0].cells
-            for i, c in enumerate(columns):
-                hdr[i].text = substitute_params(c.get("header", ""), params)
-            for data_row in rows:
-                cells = table.add_row().cells
-                for i, value in enumerate(data_row):
-                    cells[i].text = "" if value is None else str(value)
-        else:
-            raise ReportBuilderError(f"Неизвестный тип блока: {btype}")
+        writer = _BLOCK_WRITERS.get(block.get("type"))
+        if writer is None:
+            raise ReportBuilderError(f"Неизвестный тип блока: {block.get('type')}")
+        writer(doc, ctx, block, params)
 
     report_dir.mkdir(parents=True, exist_ok=True)
     path = report_dir / f"{safe_report_filename(template_name)}_{local_timestamp_suffix()}.docx"
