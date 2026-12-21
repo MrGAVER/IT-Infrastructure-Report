@@ -52,6 +52,18 @@ def _management_ip_labels(devices: list, d: ReportData) -> list:
     return labels
 
 
+def _text(value: str | None) -> str:
+    """Текстовое поле строки отчёта: не заполнено — пустая строка, а не None."""
+    return value or ""
+
+
+def _support_names(obj, d: ReportData) -> tuple[str, str]:
+    """Организация технической поддержки и способ её оказания; пустые строки, если справочная запись не выбрана."""
+    support = d.support_map.get(obj.support_organization_id)
+    method = d.support_methods.get(obj.support_method_id)
+    return (support.name if support else ""), (method.name if method else "")
+
+
 def _is_departments_text(obj, d: ReportData) -> str:
     return join_values([d.dep_map[x.department_id].name for x in d.dep_by_is[obj.id] if x.department_id in d.dep_map])
 
@@ -75,22 +87,21 @@ def is_row_values(obj, d: ReportData) -> list:
     vm_ips = [ip_label(ip) for v in linked_vms for ip in d.vmips_by_vm.get(v.id, [])]
     source_ips = [x.ip_address for src in source_rows for x in d.ips_by_source.get(src.id, [])]
     equipment = _is_equipment_labels(linked_devices, linked_vms, linked_containers, d.placement_by_is[obj.id], d)
-    support = d.support_map.get(obj.support_organization_id)
-    support_method = d.support_methods.get(obj.support_method_id)
+    support, support_method = _support_names(obj, d)
     return [
         obj.name,
-        obj.description or "",
-        obj.purpose or "",
+        _text(obj.description),
+        _text(obj.purpose),
         _is_departments_text(obj, d),
-        obj.localization or "",
+        _text(obj.localization),
         join_values(equipment),
         join_values([_is_protocol_label(p, d) for p in d.protocol_by_is[obj.id]]),
         join_values(source_ips + vm_ips),
         _is_crypto_text(obj, d),
         yes_no(obj.siem_enabled),
-        support.name if support else "",
-        support_method.name if support_method else "",
-        obj.process_description or "",
+        support,
+        support_method,
+        _text(obj.process_description),
         join_values([device_label(dev) for dev in physical_devices]),
         join_values(_management_ip_labels(physical_devices, d)),
         join_values([v.name for v in linked_vms] + [c.name for c in linked_containers]),

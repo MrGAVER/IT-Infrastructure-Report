@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from ..services.computed import device_management_ports_and_ips
 from ..services.excel_safety import append_safe_row
 
@@ -9,14 +12,18 @@ from .data import ReportData
 from .labels import device_os_label, interface_port_count_label, join_values
 
 
-def device_row_values(dev, d: ReportData) -> list:
-    """Значения одной строки листа 'Инвентаризац. физ. устройств ИС' (без №) — см. is_row_values
-    про переиспользование в конструкторе отчётов."""
-    all_ifaces = d.ifaces_by_device.get(dev.id, [])
+def _name_of(registry: Mapping[Any, Any], key: Any, attribute: str = "name") -> Any:
+    """Атрибут записи справочника по ключу; пустая строка, если ключ не задан или записи в справочнике нет."""
+    record = registry.get(key)
+    return getattr(record, attribute) if record else ""
+
+
+def _management_ports_and_ips(dev, all_ifaces: list, d: ReportData) -> tuple[str, str]:
+    """Порты и IP управления устройства одной строкой каждый: порты с ролью «Управление», VLAN и подинтерфейсы управления."""
     mgmt_ifaces = [i for i in all_ifaces if i.is_management]
     mgmt_vlan = [x for x in d.device_vlan_by_device.get(dev.id, []) if x.is_management]
     mgmt_subs = [x for x in d.subs_by_device.get(dev.id, []) if x.is_management]
-    mgmt_port_names, mgmt_ip_values = device_management_ports_and_ips(
+    port_names, ip_values = device_management_ports_and_ips(
         mgmt_ifaces,
         d.ips_by_iface,
         mgmt_vlan,
@@ -26,29 +33,27 @@ def device_row_values(dev, d: ReportData) -> list:
         ips_by_subinterface=d.ips_by_sub,
         port_name_by_id={i.id: i.name for i in all_ifaces},
     )
-    mgmt_ports = join_values(mgmt_port_names)
-    mgmt_ips = join_values(mgmt_ip_values)
-    serial = dev.serial_number or ""
-    sysname = dev.system_name or ""
-    os_names = device_os_label(dev, d)
-    manufacturer_names = d.manufacturers.get(dev.manufacturer_id).name if d.manufacturers.get(dev.manufacturer_id) else ""
-    model_names = d.models.get(dev.model_id).model if d.models.get(dev.model_id) else ""
-    addresses = d.buildings.get(dev.building_id).address if d.buildings.get(dev.building_id) else ""
-    building_names = d.buildings.get(dev.building_id).name if d.buildings.get(dev.building_id) else ""
-    room_names = d.rooms.get(dev.room_id).name if d.rooms.get(dev.room_id) else ""
+    return join_values(port_names), join_values(ip_values)
+
+
+def device_row_values(dev, d: ReportData) -> list:
+    """Значения одной строки листа 'Инвентаризац. физ. устройств ИС' (без №) — см. is_row_values
+    про переиспользование в конструкторе отчётов."""
+    all_ifaces = d.ifaces_by_device.get(dev.id, [])
+    mgmt_ports, mgmt_ips = _management_ports_and_ips(dev, all_ifaces, d)
     return [
-        manufacturer_names,
-        model_names,
-        serial,
-        sysname,
-        os_names,
+        _name_of(d.manufacturers, dev.manufacturer_id),
+        _name_of(d.models, dev.model_id, "model"),
+        dev.serial_number or "",
+        dev.system_name or "",
+        device_os_label(dev, d),
         mgmt_ports,
         mgmt_ips,
         "Да" if dev.siem_enabled else "Нет",
         interface_port_count_label(all_ifaces, d.interface_types),
-        addresses,
-        building_names,
-        room_names,
+        _name_of(d.buildings, dev.building_id, "address"),
+        _name_of(d.buildings, dev.building_id),
+        _name_of(d.rooms, dev.room_id),
     ]
 
 
