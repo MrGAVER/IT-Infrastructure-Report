@@ -43,7 +43,6 @@ max-returns = 6
 "backend/tests/*" = ["PLR0911", "PLR0912", "PLR0915", "B", "SIM", "PERF"]  # тесты — длинные линейные сценарии; пороги и стиль нужны коду приложения
 # Долг на 2.158.0: функции, превышающие пороги выше. Список только сокращается — новые файлы не добавляйте, разбирайте функцию на шаги.
 "backend/app/services/crud/payload.py" = ["PLR0911"]
-"backend/app/services/report_engine.py" = ["PLR0911"]
 
 [tool.coverage.run]
 # Покрытие тестами backend: `pytest --cov` (CI печатает сводку в итог job и прикладывает coverage.xml). Ветви считаем:

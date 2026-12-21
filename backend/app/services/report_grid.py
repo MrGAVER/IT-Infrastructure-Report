@@ -71,6 +71,7 @@ from .computed import local_timestamp_suffix
 from .excel_layout import text_capacity, wrap_lines
 from .excel_safety import guard_text_cell
 from .report_engine import (
+    _FILTER_OPS,
     ReportBuilderError,
     ReportContext,
     iter_report_rows,
@@ -84,7 +85,6 @@ from .report_formula import substitute_formula_params
 _CELL_KINDS = {"static", "field", "index", "formula"}
 _ALIGN_H = {"left", "center", "right"}
 _ALIGN_V = {"top", "middle", "bottom"}
-_FILTER_OPS = {"eq", "ne", "contains", "not_contains", "not_empty", "is_true", "is_false"}
 
 
 # --------------------------------------------------------------------------------------------

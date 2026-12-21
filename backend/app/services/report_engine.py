@@ -37,7 +37,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -241,30 +241,29 @@ def substitute_params(text: str | None, params: dict[str, Any]) -> str:
     return _PARAM_TOKEN_RE.sub(lambda match: str(param_value(match.group(1).strip(), params)), text)
 
 
-_FILTER_OPS = {"eq", "ne", "contains", "not_contains", "not_empty", "is_true", "is_false"}
+# Операторы фильтра: имя -> предикат от (текст поля, значение фильтра), оба уже приведены к нижнему регистру без краёв. Добавить оператор —
+# одна строка здесь; набор имён для валидаторов (docx и xlsx) берётся отсюда же.
+FILTER_PREDICATES: dict[str, Callable[[str, str], bool]] = {
+    "eq": lambda text, value: text == value,
+    "ne": lambda text, value: text != value,
+    "contains": lambda text, value: value in text,
+    "not_contains": lambda text, value: value not in text,
+    "not_empty": lambda text, _value: bool(text),
+    "is_true": lambda text, _value: text == "да",
+    "is_false": lambda text, _value: text != "да",
+}
+_FILTER_OPS = frozenset(FILTER_PREDICATES)
 
 
 def _matches_filters(ctx: ReportContext, entity_key: str, obj: Any, filters: list[dict[str, Any]] | None) -> bool:
     for f in filters or []:
         path = f.get("path")
         op = f.get("op", "eq")
-        if not path or op not in _FILTER_OPS:
+        if not path or op not in FILTER_PREDICATES:
             raise ReportBuilderError(f"Некорректный фильтр: {f}")
         text = render_field(ctx, entity_key, obj, path).strip().lower()
         value = str(f.get("value", "")).strip().lower()
-        if op == "eq" and text != value:
-            return False
-        if op == "ne" and text == value:
-            return False
-        if op == "contains" and value not in text:
-            return False
-        if op == "not_contains" and value in text:
-            return False
-        if op == "not_empty" and not text:
-            return False
-        if op == "is_true" and text != "да":
-            return False
-        if op == "is_false" and text == "да":
+        if not FILTER_PREDICATES[op](text, value):
             return False
     return True
 
