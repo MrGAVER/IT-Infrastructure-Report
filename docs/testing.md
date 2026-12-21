@@ -28,7 +28,7 @@
   схема SQLite из моделей копируется из шаблона, а не строится в каждом тесте; результат `alembic upgrade` на пустой файловой SQLite
   запоминается на процесс (отключить: `INFRA_REGISTRY_TEST_NO_UPGRADE_CACHE=1`); PBKDF2 в тестах идёт на 1 000 итераций
   (тест, которому нужно боевое число, помечается `@pytest.mark.real_password_hashing`); стартовое наполнение справочников
-  приложения (`seed_catalogs_on_startup`) и родительские записи для обхода OpenAPI (`openapi_walk.seed_path_values`) берутся
+  приложения (`prepare_data_on_startup`) и родительские записи для обхода OpenAPI (`openapi_walk.seed_path_values`) берутся
   из снимка in-memory SQLite, построенного настоящим кодом один раз на процесс, и только для нетронутой базы (отключить снимок
   стартового наполнения: `INFRA_REGISTRY_TEST_NO_STARTUP_IMAGE=1`); на PostgreSQL после теста `TRUNCATE`-ом очищаются только непустые таблицы
   (построчный `DELETE` не годится: после него запросы без `ORDER BY` возвращают строки не в порядке вставки). Тесты этих приёмов — `test_db_acceleration.py`.

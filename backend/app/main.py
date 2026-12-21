@@ -1,18 +1,14 @@
 from __future__ import annotations
 import logging
-import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import DataError, OperationalError, ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import config
-from .config import APP_VERSION, MIN_DB_PASSWORD_LENGTH, MIN_SETUP_TOKEN_LENGTH, ensure_data_dirs, weak_db_password, weak_setup_token
+from .config import APP_VERSION, ensure_data_dirs
 from .api.audit_log import router as audit_log_router
 from .api.backup_settings import router as backup_settings_router
 from .api.auth import router as auth_router
@@ -32,6 +28,9 @@ from .api.system import router as system_router
 from .api.vlan import router as vlan_router
 from .api.vms import router as vms_router
 from .db import SessionLocal
+from .error_handlers import install_error_handlers
+from .spa import install_frontend
+from .startup_checks import run_startup_checks
 from .services.auth import AuthGateMiddleware, get_or_create_auth_settings
 from .services.auth.security_headers import SecurityHeadersMiddleware
 from .services.backup_scheduler import BackupScheduler
@@ -39,7 +38,6 @@ from .services.body_limit import BodySizeLimitMiddleware
 from .services.catalogs import seed_defaults
 from .services.csrf_guard import SameOriginGuardMiddleware, forwarded_host_trusted
 from .services.gzip_responses import SelectiveGZipMiddleware
-from .services.integrity import ReferencedRecordError
 from .services.network_access import (
     ClientAccessMiddleware,
     IpLiteralTrustedHostMiddleware,
@@ -64,7 +62,7 @@ ALLOWED_CLIENT_NETWORKS: list[IPNetwork] = parse_client_networks(config.settings
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_data_dirs()  # config при импорте ничего не создаёт: каталог данных и отчётов появляются здесь
-    seed_catalogs_on_startup()
+    prepare_data_on_startup()
     rekey_approvals_on_startup()
     cleanup_audit_log_on_startup()
     scheduler = (
@@ -131,45 +129,6 @@ def install_http_security(
         app.add_middleware(ClientAccessMiddleware, networks=allowed_clients)
 
 
-async def referenced_record_handler(request: Request, exc: ReferencedRecordError) -> JSONResponse:
-    """Защита уровня ORM (before_delete, см. services/integrity.py) сработала в обход
-    delete_resource() — отдаём тот же 409 с тем же кодом и текстом, а не 500."""
-    return JSONResponse(status_code=409, content={"detail": {"code": exc.code, "message": str(exc)}})
-
-
-async def data_error_handler(request: Request, exc: DataError) -> JSONResponse:
-    """Значение не подошло колонке по типу или размеру (на PostgreSQL — строка длиннее VARCHAR(n), число вне диапазона и т. п.)
-    и не было поймано раньше: 422 вместо 500, текст драйвера клиенту не показывается (в нём бывают имена таблиц и
-    значения). Подробности — в журнале сервера. Проверка типов и длин по метаданным модели (generic CRUD) срабатывает
-    раньше и называет поле; это обработчик последней линии для остальных путей записи."""
-    logger.warning("DataError при %s %s: %s", request.method, request.url.path, str(exc.orig)[:300] if exc.orig else type(exc).__name__)
-    return JSONResponse(status_code=422, content={"detail": "Ошибка валидации: значение не подходит по типу или размеру."})
-
-
-DATABASE_BUSY_MESSAGE = "База занята, повторите запрос."
-DATABASE_BUSY_RETRY_AFTER_SECONDS = "2"
-
-
-def is_database_locked(exc: OperationalError) -> bool:
-    """SQLite отвечает «database is locked» («database table is locked»), когда другое соединение держит запись дольше
-    busy_timeout (db.SQLITE_BUSY_TIMEOUT_MS)."""
-    return "locked" in str(exc.orig).lower()
-
-
-async def operational_error_handler(request: Request, exc: OperationalError) -> JSONResponse:
-    """Блокировка БД при параллельных записях — временная ситуация: 503 с Retry-After вместо 500, текст драйвера клиенту не
-    показывается. Любая другая операционная ошибка (БД недоступна, обрыв соединения) поднимается как есть: это сбой
-    сервера, а не просьба повторить."""
-    if not is_database_locked(exc):
-        raise exc
-    logger.warning("База данных занята при %s %s: %s", request.method, request.url.path, str(exc.orig)[:200])
-    return JSONResponse(
-        status_code=503,
-        content={"detail": DATABASE_BUSY_MESSAGE},
-        headers={"Retry-After": DATABASE_BUSY_RETRY_AFTER_SECONDS},
-    )
-
-
 # Первая таблица, к которой обращается старт приложения (seed_defaults читает из неё маркер): если её нет, схема БД не создана.
 SCHEMA_PROBE_TABLE = "catalog_seed_markers"
 
@@ -212,7 +171,7 @@ def rekey_approvals_on_startup() -> None:
         session.close()
 
 
-def seed_catalogs_on_startup():
+def prepare_data_on_startup() -> None:
     session = SessionLocal()
     try:
         try:
@@ -224,148 +183,9 @@ def seed_catalogs_on_startup():
         # числе изменённые администратором) не перезаписываются.
         ensure_default_rules(session)
         auth_settings = get_or_create_auth_settings(session)
-        _warn_if_insecure_server_config(auth_settings.enabled)
-        _warn_if_remote_access_without_auth(auth_settings.enabled)
-        _warn_if_host_check_disabled(auth_settings.enabled)
-        _warn_if_weak_secrets()
-        _warn_if_multiple_workers()
+        run_startup_checks(auth_settings.enabled, ALLOWED_CLIENT_NETWORKS)
     finally:
         session.close()
-
-
-def _warn_if_weak_secrets() -> None:
-    """Токен первичной настройки или пароль БД — заглушка из .env.example либо слишком короткое значение.
-
-    docker-compose.yml требует лишь непустое значение, поэтому скопированный и не отредактированный .env запускается. Слабый токен
-    сервер не принимает (services/auth/guards.require_setup_access): он приравнен к незаданному, и первичная
-    настройка остаётся только за прямым localhost. Запуск НЕ блокируется (существующие установки должны продолжать работать) —
-    пишется предупреждение; само значение в журнал не попадает, называется лишь переменная."""
-    if weak_setup_token(config.settings.setup_token):
-        logger.warning(
-            "INFRA_REGISTRY_SETUP_TOKEN совпадает с заглушкой из .env.example или короче %d символов, поэтому сервер его не принимает: "
-            "такое значение известно всем, и с ним первичная настройка аутентификации была бы открыта любому, кто достаёт до порта. "
-            "Пока токен не заменён, она доступна только прямым соединением с localhost (в Docker — недоступна). Замените токен на "
-            "длинную случайную строку, например: openssl rand -hex 24",
-            MIN_SETUP_TOKEN_LENGTH,
-        )
-    if weak_db_password(make_url(config.settings.database_url).password or ""):  # у SQLite пароля нет — пустая строка слабой не считается
-        logger.warning(
-            "Пароль базы данных (POSTGRES_PASSWORD или пароль в DATABASE_URL) совпадает с заглушкой из .env.example или "
-            "короче %d символов. Замените его на свой пароль.",
-            MIN_DB_PASSWORD_LENGTH,
-        )
-
-
-# Переменные окружения, которыми число воркеров задаётся без ключа командной строки: WEB_CONCURRENCY читает gunicorn и uvicorn,
-# UVICORN_WORKERS — только uvicorn. Ключ `--workers N` приложение со своей стороны увидеть не может.
-_WORKER_COUNT_VARIABLES = ("WEB_CONCURRENCY", "UVICORN_WORKERS")
-
-
-def _warn_if_multiple_workers() -> None:
-    """Задано больше одного воркера — а приложение рассчитано на один процесс.
-
-    Троттлинг входа и токена установки, кэш флага аутентификации, кэш графа диаграмм и ревизия реестра живут в памяти процесса
-    (docs/known-limitations.md). При нескольких воркерах лимиты перебора умножаются на их число, а кэш одного воркера не узнаёт об
-    изменениях, сделанных через другой. Запуск не блокируется — пишется предупреждение с именем переменной."""
-    for name in _WORKER_COUNT_VARIABLES:
-        raw = os.environ.get(name, "").strip()
-        if raw.isdecimal() and int(raw) > 1:
-            logger.warning(
-                "%s=%s: приложение рассчитано на один процесс. Троттлинг входа и токена установки и кэши хранятся в памяти процесса, "
-                "поэтому лимиты подбора умножаются на число воркеров, а кэш одного воркера не видит записей другого. Запустите один "
-                "воркер (см. docs/known-limitations.md).",
-                name,
-                raw,
-            )
-            return
-
-
-def _warn_if_remote_access_without_auth(auth_enabled: bool) -> None:
-    """Доступ по сети открыт (в списке клиентов есть адреса не с этого компьютера), а аутентификация
-    выключена — значит любой разрешённый адрес читает и меняет весь реестр без входа. Запуск не блокируется:
-    администратор сам выбрал список адресов, а включить аутентификацию можно только на самом компьютере
-    (services/auth/guards.require_setup_access) — поэтому подсказываем, как это сделать."""
-    if auth_enabled or not has_remote_clients(ALLOWED_CLIENT_NETWORKS):
-        return
-    logger.warning(
-        "Доступ по сети открыт, но аутентификация выключена: любой компьютер из списка разрешённых клиентов может "
-        "читать и менять реестр без входа. Включите её на этом компьютере: «Настройки → Аутентификация» (создайте "
-        "администратора и включите вход)."
-    )
-
-
-def _warn_if_host_check_disabled(auth_enabled: bool) -> None:
-    """Проверка заголовка Host выключена ('*' в INFRA_REGISTRY_ALLOWED_HOSTS), а аутентификация выключена.
-
-    Охранник same-origin сравнивает Origin с Host: при DNS-rebinding браузер жертвы шлёт Host: evil.example и Origin: http://evil.example,
-    оба заголовка совпадают и запрос проходит — страница в браузере пользователя читает и меняет весь реестр. Предупреждение зависит
-    только от самой опасной настройки, а не от типа БД (в отличие от _warn_if_insecure_server_config, которая выходит на SQLite).
-    Запуск НЕ блокируется: администратор мог выбрать '*' осознанно, например за прокси, который сам проверяет Host."""
-    if auth_enabled or "*" not in config.settings.allowed_hosts:
-        return
-    logger.warning(
-        "Проверка заголовка Host отключена (INFRA_REGISTRY_ALLOWED_HOSTS=*) при выключенной аутентификации: "
-        "веб-страница в браузере пользователя может обратиться к реестру через DNS-rebinding. Перечислите реальные "
-        "имена сервера в INFRA_REGISTRY_ALLOWED_HOSTS или включите аутентификацию."
-    )
-
-
-def _warn_if_insecure_server_config(auth_enabled: bool) -> None:
-    """Приложение официально поддерживает серверное развёртывание (Docker + PostgreSQL, см.
-    docker-compose.yml) для нескольких сотрудников, а аутентификация по умолчанию выключена —
-    рассчитано на однопользовательский локальный/EXE-сценарий (см. .env.example). В серверном сценарии
-    выключенная аутентификация означает, что любой, кто достаёт до порта, имеет полный доступ на
-    чтение/запись реестра (первичная настройка при этом защищена, см. services/auth/guards.require_setup_access),
-    а явно заданный CORS '*' разрешает это ещё и чужим веб-страницам. Запуск НЕ блокируется — только
-    предупреждение в лог; сам DATABASE_URL в сообщение не попадает, чтобы не светить пароль БД в логах."""
-    if not config.settings.database_url.lower().startswith("postgresql"):
-        return
-    problems = []
-    if not auth_enabled:
-        problems.append("аутентификация выключена (AuthSettings.enabled=False)")
-    if tuple(config.settings.cors_allowed_origins) == ("*",):  # поле Settings — кортеж
-        problems.append("CORS разрешён для любого origin (INFRA_REGISTRY_CORS_ORIGINS=*)")
-    if problems:
-        logger.warning(
-            "Небезопасная конфигурация серверного развёртывания на PostgreSQL: %s. Эти дефолты рассчитаны на "
-            "локальный однопользовательский "
-            "сценарий — для сервера, доступного нескольким сотрудникам, включите аутентификацию "
-            "(см. docs/features.md, раздел «Аутентификация и авторизация») и "
-            "ограничьте INFRA_REGISTRY_CORS_ORIGINS конкретными адресами.",
-            "; ".join(problems),
-        )
-
-
-# SPA-фоллбэк для клиентского роутинга Vue (vue-router в режиме createWebHistory(), см.
-# frontend-vue/src/router/index.ts) — прямой переход или обновление страницы на, например,
-# '/vms' должны вернуть index.html (а не 404), чтобы роутер сам открыл нужный экран на
-# клиенте, ровно как 'try_files $uri /index.html' в типичном nginx-конфиге для SPA.
-#
-# ВАЖНО: регистрируется САМЫМ ПОСЛЕДНИМ (в create_app() — после всех include_router и mount) —
-# Starlette проверяет маршруты в порядке регистрации и возвращает первое совпадение, поэтому
-# любой более специфичный путь (/api/..., /assets/..., /icons.svg, /favicon.ico — все объявлены
-# раньше) перехватывается им первым, а этот catch-all ловит только то, что не подошло ни одному
-# из них. /api/* исключён явно: иначе опечатка в пути API или обращение к несуществующему
-# эндпоинту молча превращалось бы в 200 с HTML вместо честного 404, маскируя реальную ошибку
-# интеграции.
-_DOCS_PATHS = frozenset({"docs", "redoc", "openapi.json", "docs/oauth2-redirect"})
-
-
-def spa_fallback(full_path: str):
-    if full_path == "api" or full_path.startswith("api/"):
-        raise HTTPException(404, "Not Found")
-    if full_path in _DOCS_PATHS:
-        # Документация выключена (иначе маршрут ответил бы раньше этого фоллбэка): честный 404, а не 200 с HTML оболочки.
-        raise HTTPException(404, "Not Found")
-    index = config.settings.frontend_dir / "index.html"
-    if not index.is_file():
-        # Фоллбэк стоит вне шлюза доступа (он закрывает только /api/*): абсолютный путь раскрыл бы любому посетителю структуру каталогов
-        # сервера, поэтому в ответ он не попадает — только в журнал.
-        logger.error("Файл интерфейса не найден: %s. Соберите frontend-vue (npm run build).", index)
-        raise HTTPException(
-            500, "Интерфейс не собран: отсутствует каталог сборки frontend-vue/dist. Выполните npm run build в каталоге frontend-vue."
-        )
-    return FileResponse(index, media_type="text/html; charset=utf-8")
 
 
 def create_app(settings: config.Settings | None = None) -> FastAPI:
@@ -436,18 +256,9 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     application.add_exception_handler(RequestValidationError, request_validation_handler)
     # Схема OpenAPI описывает те же ответы, что отдают обработчики: 422 — строкой, 413 — для операций с телом.
     install_error_formats(application, max_body_bytes=settings.max_request_body_bytes)
-    application.add_exception_handler(ReferencedRecordError, referenced_record_handler)
-    application.add_exception_handler(DataError, data_error_handler)
-    application.add_exception_handler(OperationalError, operational_error_handler)
+    install_error_handlers(application)
 
-    # Vue-фронтенд (frontend-vue/dist) — единственный UI, см. FRONTEND_DIR в config.py. Vite кладёт
-    # хэшированные JS/CSS-чанки в assets/ и ссылается на них абсолютными путями '/assets/...'
-    # (см. frontend-vue/vite.config.ts и собранный dist/index.html).
-    assets_dir = settings.frontend_dir / "assets"
-    if assets_dir.is_dir():
-        application.mount("/assets", StaticFiles(directory=assets_dir), name="vue-assets")
-    # SPA-фоллбэк регистрируется САМЫМ ПОСЛЕДНИМ (см. комментарий у spa_fallback): иначе он перехватывал бы более специфичные пути.
-    application.add_api_route("/{full_path:path}", spa_fallback, methods=["GET"], include_in_schema=False)
+    install_frontend(application, settings.frontend_dir)  # самым последним: SPA-фоллбэк ловит всё, что не подошло другим маршрутам
     return application
 
 

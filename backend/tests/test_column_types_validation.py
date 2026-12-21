@@ -22,6 +22,7 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.inspection import inspect
 
 import app.main as main_module
+from app import error_handlers
 from app.registry import MODEL_MAP, READONLY_RESOURCES
 from app.schemas import RESOURCE_SCHEMAS
 from app.services.crud.columns import allowed_columns
@@ -284,7 +285,7 @@ class TestValidateColumnTypes:
 class TestDataErrorHandler:
     def test_handler_returns_422_without_driver_text(self):
         app = FastAPI()
-        app.add_exception_handler(DataError, main_module.data_error_handler)
+        app.add_exception_handler(DataError, error_handlers.data_error_handler)
 
         @app.post("/boom")
         def boom():
@@ -300,7 +301,7 @@ class TestDataErrorHandler:
         assert "secret" not in response.text and "INSERT" not in response.text
 
     def test_handler_is_registered_in_the_real_application(self):
-        assert main_module.app.exception_handlers[DataError] is main_module.data_error_handler
+        assert main_module.app.exception_handlers[DataError] is error_handlers.data_error_handler
 
     def test_data_error_inside_create_resource_is_422_on_the_real_application(self, client, monkeypatch):
         import app.services.crud.generic as generic

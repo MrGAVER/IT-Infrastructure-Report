@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 import app.config as app_config
 import app.main as main_module
+from app import startup_checks
 from app.main import install_http_security
 from docs_text import documentation_text
 
@@ -159,27 +160,27 @@ def _warnings(caplog) -> list[str]:
 def test_warning_is_logged_for_wildcard_without_auth(monkeypatch, caplog, override_settings):
     override_settings(allowed_hosts=["*"])
     with caplog.at_level(logging.WARNING):
-        main_module._warn_if_host_check_disabled(auth_enabled=False)
+        startup_checks.warn_if_host_check_disabled(auth_enabled=False)
     messages = _warnings(caplog)
     assert len(messages) == 1
     assert "INFRA_REGISTRY_ALLOWED_HOSTS" in messages[0] and "DNS-rebinding" in messages[0]
 
 
 def test_warning_does_not_depend_on_the_database_type(monkeypatch, caplog, override_settings):
-    # Прежний _warn_if_insecure_server_config выходил сразу, если БД не PostgreSQL; для «*» так быть не должно.
+    # Предупреждение warn_if_insecure_server_config выходил сразу, если БД не PostgreSQL; для «*» так быть не должно.
     override_settings(database_url="sqlite:///infra_registry.db")
     override_settings(allowed_hosts=["reestr.corp.local", "*"])
     with caplog.at_level(logging.WARNING):
-        main_module._warn_if_host_check_disabled(auth_enabled=False)
+        startup_checks.warn_if_host_check_disabled(auth_enabled=False)
     assert len(_warnings(caplog)) == 1
 
 
 def test_no_warning_when_auth_is_enabled_or_hosts_are_listed(monkeypatch, caplog, override_settings):
     with caplog.at_level(logging.WARNING):
         override_settings(allowed_hosts=["*"])
-        main_module._warn_if_host_check_disabled(auth_enabled=True)
+        startup_checks.warn_if_host_check_disabled(auth_enabled=True)
         override_settings(allowed_hosts=["localhost", "127.0.0.1"])
-        main_module._warn_if_host_check_disabled(auth_enabled=False)
+        startup_checks.warn_if_host_check_disabled(auth_enabled=False)
     assert _warnings(caplog) == []
 
 
@@ -187,5 +188,5 @@ def test_startup_runs_the_host_check_warning(client, monkeypatch, caplog, overri
     # Фикстура client подменяет SessionLocal на тестовую БД; аутентификация в ней выключена.
     override_settings(allowed_hosts=["*"])
     with caplog.at_level(logging.WARNING):
-        main_module.seed_catalogs_on_startup()
+        main_module.prepare_data_on_startup()
     assert any("INFRA_REGISTRY_ALLOWED_HOSTS" in message for message in _warnings(caplog))

@@ -1,6 +1,6 @@
 """Статические файлы интерфейса вне /assets: спрайт иконок и favicon.
 
-Сама страница интерфейса (`/` и SPA-фоллбэк) отдаётся из main.spa_fallback.
+Сама страница интерфейса (`/` и SPA-фоллбэк) отдаётся из spa.spa_fallback.
 """
 
 from fastapi import APIRouter, HTTPException

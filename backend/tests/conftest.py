@@ -216,7 +216,7 @@ def _startup_image() -> sqlite3.Connection:
     """In-memory SQLite со схемой из моделей и результатом стартового наполнения приложения — один раз на процесс.
 
     Каждый тест с `client` входит в TestClient, а lifespan приложения на пустой базе наполняет её справочниками
-    (`seed_catalogs_on_startup`: сид справочников, правила согласования портов, настройки входа) — ~45 мс на тест, при тысячах
+    (`prepare_data_on_startup`: сид справочников, правила согласования портов, настройки входа) — ~45 мс на тест, при тысячах
     тестов треть всего времени. Результат наполнения на пустой базе всегда один и тот же, поэтому он строится здесь настоящим кодом
     приложения (а не копией его логики — снимок не может разойтись с кодом) и копируется в пустую базу теста через
     sqlite3.Connection.backup() (~1 мс), как и шаблон схемы выше. Вход в lifespan при этом не пропускается: он идёт как обычно и
@@ -243,7 +243,7 @@ def _startup_image() -> sqlite3.Connection:
         # построил снимок, и его проверки зависели бы от порядка тестов.
         logging.disable(logging.CRITICAL)
         try:
-            app_main.seed_catalogs_on_startup()
+            app_main.prepare_data_on_startup()
         finally:
             logging.disable(previously_disabled)
             app_main.SessionLocal = original_session_factory
