@@ -714,7 +714,10 @@ def build_graph_cached(session: Session, saved_diagram: SavedDiagram, *, node_po
             if snapshot is not None:
                 _graph_cache.move_to_end(key)
     if snapshot is not None:
-        return pickle.loads(snapshot)  # вне блокировки: распаковка тоже занимает время, а снимок неизменяем
+        # Вне блокировки: распаковка тоже занимает время, а снимок неизменяем. Не недоверенные данные: bytes записал этот же процесс в
+        # словарь модуля (_graph_cache), снаружи — файла, сети или запроса — их взять неоткуда. Если кэш когда-нибудь вынесут из процесса
+        # (файл, Redis), pickle заменить: тогда эти байты уже не свои.
+        return pickle.loads(snapshot)  # nosec B301
     graph = build_graph(session, saved_diagram, node_positions=node_positions, persist=False)
     if cacheable:
         snapshot = pickle.dumps(graph, protocol=pickle.HIGHEST_PROTOCOL)  # вне блокировки: граф большой, а блокировка общая
