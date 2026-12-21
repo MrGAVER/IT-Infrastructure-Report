@@ -52,8 +52,8 @@ def test_numbers_are_sorted_by_value_not_as_text(vlans):
 
 
 def test_dates_are_sorted_chronologically(db_session):
-    # Раньше (по тексту ДД.ММ.ГГГГ) порядок был бы 01.01.2025, 01.02.2026, 15.01.2026, 31.12.2025. Поле — только из объявленных в метаданных сущности:
-    # служебные created_at/updated_at отчёту недоступны.
+    # Раньше (по тексту ДД.ММ.ГГГГ) порядок был бы 01.01.2025, 01.02.2026, 15.01.2026, 31.12.2025.
+    # Поле — только из объявленных в метаданных сущности: служебные created_at/updated_at отчёту недоступны.
     category = DeviceCategory(name="Серверы и СХД")
     db_session.add(category)
     db_session.flush()
