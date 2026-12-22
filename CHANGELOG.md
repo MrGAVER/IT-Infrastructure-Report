@@ -36,8 +36,9 @@ git, а не в комментариях кода: комментарий отв
 - **mypy (п. 4).** Типизированы три модуля `crud` (`payload`, `device_vlans`, `stack_vlan_settings`), пакеты `services/consistency` и `reporting` (в охвате
   mypy и с `disallow_untyped_defs`; справочники по необязательному внешнему ключу читает `labels.lookup`); `HasDeviceNames` описан свойствами.
   Пакет `api` проверяется по телам функций (`check_untyped_defs`): аннотации возврата у эндпоинтов не требуются, так как без `response_model`
-  FastAPI берёт их как модель ответа и массовая расстановка изменила бы OpenAPI-схему. Тест `test_mypy_scope.py`: список `ignore_errors` только
-  сокращается, охват не сужается.
+  FastAPI берёт их как модель ответа и массовая расстановка изменила бы OpenAPI-схему. Остальные восемь модулей `crud` тоже сняты с `ignore_errors` (40 ошибок: аннотации возврата, переиспользованные имена переменных цикла,
+  кортеж вместо `Values`, пропущенные импорты) — исключений больше нет. Тест `test_mypy_scope.py` запрещает любые `ignore_errors` и не даёт
+  сузить охват.
 - **`main.py` (п. 5).** 454 → 265 строк: `startup_checks.py` (пять предупреждений и `run_startup_checks`; сети клиентов передаются параметром),
   `error_handlers.py` (обработчики 409/422/503), `spa.py` (`/assets` и SPA-фоллбэк). `seed_catalogs_on_startup` переименована в
   `prepare_data_on_startup`. Подготовка БД при старте осталась в `main.py`: тесты подменяют `SessionLocal` и `seed_defaults` в этом модуле.
@@ -55,11 +56,13 @@ git, а не в комментариях кода: комментарий отв
 - **Сложность (п. 11).** `_matches_filters` — таблица предикатов `FILTER_PREDICATES` (набор имён операторов один на docx и xlsx),
   `_resolve` разбита на три функции, `_vlan_groups` — на шаги (сложность 19 → 3); исключение PLR0911 для `report_engine.py` убрано. Остальные
   функции из ревью тоже разобраны: `build_docx` (17 → 6, типы блоков — таблица писателей `_BLOCK_WRITERS`), `parse_connection_spec` (17 → 9),
-  `device_row_values` (16 → 4), `is_row_values` (15 → 9), `validate_svg_markup` (14 → 4) и добавленная этим же выпуском
-  `_check_use_references` (15 → 9). Порядок проверок, тексты ошибок и значения строк отчётов прежние.
+  `device_row_values` (16 → 4), `is_row_values` (15 → 9), `validate_svg_markup` (14 → 4) добавленная этим же выпуском
+  `_check_use_references` (15 → 9) и `crud.payload._column_value_error` (19 → 1, проверки по видам колонок — таблица `_COLUMN_CHECKS`); последнее
+  исключение `PLR0911` в `per-file-ignores` убрано, список исключений линтера пуст. Порядок проверок, тексты ошибок и значения строк отчётов прежние.
 - **Константы (п. 12).** `MAX_CUSTOM_ICON_SVG_LENGTH` и `MAX_SEARCH_LENGTH` объявлены один раз (в `constants.py`); тест
   `test_constants_declared_once.py` не даёт объявить одно имя с одним значением в двух модулях. Устаревший `test_review_p1_constants_sync.py`
-  удалён.
+  удалён. Одинаковое имя `MAX_IS_NAME_LENGTH` у двух разных пределов (255 — сырая строка в запросе, 100 — имя после нормализации) разведено:
+  в `api/report_schemas.py` теперь `MAX_IS_NAME_RAW_LENGTH`; значения не менялись.
 - **Срок хранения аудита (п. 13).** Знакомый адрес определяется по записям `LOGIN`, поэтому срок хранения журнала короче
   `AUTH_KNOWN_CLIENT_DAYS` молча сжимал окно. `GET`/`PUT /api/v1/audit-log/settings` отдают `known_client_days` и
   `shortens_known_client_window`, форма «Настройки аудита» предупреждает при вводе срока и после сохранения, сохранение и старт сервера
