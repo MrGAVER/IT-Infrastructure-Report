@@ -64,7 +64,7 @@ exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 # с ignore_errors — список только сокращается.
 [tool.mypy]
 python_version = "3.12"
-files = ["backend/app/services/auth", "backend/app/config.py", "backend/app/services/crud", "backend/app/services/consistency", "backend/app/reporting"]
+files = ["backend/app/services/auth", "backend/app/config.py", "backend/app/services/crud", "backend/app/services/consistency", "backend/app/reporting", "backend/app/api"]
 mypy_path = "backend"
 explicit_package_bases = true
 ignore_missing_imports = true
@@ -73,6 +73,12 @@ follow_imports = "silent"
 [[tool.mypy.overrides]]
 module = ["app.services.auth.*", "app.config", "app.services.crud.*", "app.services.consistency.*", "app.reporting.*"]
 disallow_untyped_defs = true
+
+# Эндпоинты FastAPI: аннотацию возврата не требуем — без response_model FastAPI берёт её как модель ответа, и массовая расстановка
+# изменила бы OpenAPI-схему. Тела функций при этом проверяются.
+[[tool.mypy.overrides]]
+module = ["app.api.*"]
+check_untyped_defs = true
 
 [[tool.mypy.overrides]]
 module = [

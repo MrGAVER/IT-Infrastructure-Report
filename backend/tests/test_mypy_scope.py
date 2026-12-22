@@ -36,6 +36,10 @@ REQUIRED_PACKAGES: tuple[str, ...] = (
     "backend/app/reporting",
 )
 
+# Пакеты, у которых проверяются тела функций (`check_untyped_defs`), но аннотации возврата не обязательны: эндпоинты FastAPI без
+# response_model получили бы аннотацию возврата как модель ответа и изменили бы OpenAPI-схему. Список только растёт.
+BODY_CHECKED_PACKAGES: tuple[str, ...] = ("backend/app/api",)
+
 
 def _mypy_config() -> dict:
     return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mypy"]
@@ -67,7 +71,8 @@ def test_every_ignored_module_still_exists():
 
 def test_the_checked_scope_does_not_shrink():
     files = set(_mypy_config()["files"])
-    assert set(REQUIRED_PACKAGES) <= files, f"из files убраны пакеты: {sorted(set(REQUIRED_PACKAGES) - files)}"
+    required = set(REQUIRED_PACKAGES) | set(BODY_CHECKED_PACKAGES)
+    assert required <= files, f"из files убраны пакеты: {sorted(required - files)}"
 
 
 def test_untyped_defs_are_forbidden_in_every_required_package():
@@ -78,3 +83,11 @@ def test_untyped_defs_are_forbidden_in_every_required_package():
     for package in REQUIRED_PACKAGES:
         module = package.removeprefix("backend/").removesuffix(".py").replace("/", ".")
         assert module in strict or f"{module}.*" in strict, f"для {module} не включён disallow_untyped_defs"
+
+
+def test_function_bodies_are_checked_in_the_api_package():
+    config = _mypy_config()
+    checked = {module for override in config["overrides"] if override.get("check_untyped_defs") for module in _as_list(override["module"])}
+    for package in BODY_CHECKED_PACKAGES:
+        module = package.removeprefix("backend/").replace("/", ".")
+        assert f"{module}.*" in checked or module in checked, f"для {module} не включён check_untyped_defs"

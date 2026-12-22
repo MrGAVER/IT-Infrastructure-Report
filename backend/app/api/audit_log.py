@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -46,7 +48,7 @@ def audit_log_page(
     return page
 
 
-def _settings_fields(row: AuditSettings | None) -> dict[str, object]:
+def _settings_fields(row: AuditSettings | None) -> dict[str, Any]:
     """Поля ответа настроек (имена и ISO-строки — забота транспорта, поэтому здесь, а не в сервисе)."""
     state = retention_state(row)
     return {
