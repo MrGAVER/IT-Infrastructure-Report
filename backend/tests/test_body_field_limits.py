@@ -28,7 +28,7 @@ from pydantic import ValidationError
 import app.api as api_package
 from app.api.diagram_schemas import MAX_DIAGRAM_NAME_LENGTH, DiagramCreate, DiagramRename
 from app.api.port_config_schemas import MAX_PLAN_HASH_LENGTH
-from app.api.report_schemas import MAX_IS_NAME_LENGTH, MAX_TEMPLATE_NAME_LENGTH, ReportTemplateWrite, StructuralAppendixRequest
+from app.api.report_schemas import MAX_IS_NAME_RAW_LENGTH, MAX_TEMPLATE_NAME_LENGTH, ReportTemplateWrite, StructuralAppendixRequest
 from app.api.schema_base import RequestBody
 from app.main import app
 from app.constants import MAX_SEARCH_LENGTH
@@ -65,7 +65,7 @@ class TestDeclaredInOpenApi:
             ("DiagramCreate", "name", "maxLength", MAX_DIAGRAM_NAME_LENGTH),
             ("DiagramRename", "name", "maxLength", MAX_DIAGRAM_NAME_LENGTH),
             ("ReportTemplateWrite", "name", "maxLength", MAX_TEMPLATE_NAME_LENGTH),
-            ("StructuralAppendixRequest", "is_name", "maxLength", MAX_IS_NAME_LENGTH),
+            ("StructuralAppendixRequest", "is_name", "maxLength", MAX_IS_NAME_RAW_LENGTH),
         ],
     )
     def test_limit_is_in_the_schema(self, schema, field, key, limit):
@@ -87,10 +87,10 @@ class TestNewLengthChecks:
         assert len(body.name) == MAX_TEMPLATE_NAME_LENGTH
 
     def test_short_is_name_limit(self):
-        assert StructuralAppendixRequest.model_validate({"is_name": "а" * MAX_IS_NAME_LENGTH}).is_name
+        assert StructuralAppendixRequest.model_validate({"is_name": "а" * MAX_IS_NAME_RAW_LENGTH}).is_name
         with pytest.raises(ValidationError) as caught:
-            StructuralAppendixRequest.model_validate({"is_name": "а" * (MAX_IS_NAME_LENGTH + 1)})
-        assert f"Короткое имя ИС не должно быть длиннее {MAX_IS_NAME_LENGTH} символов" in str(caught.value)
+            StructuralAppendixRequest.model_validate({"is_name": "а" * (MAX_IS_NAME_RAW_LENGTH + 1)})
+        assert f"Короткое имя ИС не должно быть длиннее {MAX_IS_NAME_RAW_LENGTH} символов" in str(caught.value)
 
     @pytest.mark.parametrize("model", [DiagramCreate, DiagramRename])
     def test_diagram_name_message_is_unchanged(self, model):

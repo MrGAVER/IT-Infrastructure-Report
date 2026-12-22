@@ -38,7 +38,7 @@ from .structural_appendix import AppendixData, collect_structural_appendix
 
 DOCUMENT_TITLE = "Приложение к структурной схеме"
 DEFAULT_IS_NAME = "ЕАИС ТО"
-MAX_IS_NAME_LENGTH = 100
+MAX_IS_NAME_LENGTH = 100  # после нормализации; предел сырой строки в запросе — api/report_schemas.MAX_IS_NAME_RAW_LENGTH (255)
 
 _FONT = "Times New Roman"
 _BODY_PT = 11
