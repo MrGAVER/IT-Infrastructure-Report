@@ -6,7 +6,7 @@ import contextlib
 from typing import Any, Callable
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Session
 from ...models import (
     Connection,
     Container,
@@ -30,7 +30,7 @@ from ...constants import ErrorCode
 from ..diagram_icons import SHAPE_GLYPHS, is_hex_color, validate_svg_markup
 from ..device_label import device_label
 from ..port_config import DEFAULT_VLAN_MODE, VLAN_MODE_ACCESS, VLAN_MODE_TRUNK
-from .stack_vlan_settings import assert_device_vlan_editable, locked_vlan_ids, normalize_ip
+from .stack_vlan_settings import Values, assert_device_vlan_editable, locked_vlan_ids, normalize_ip
 from ..validation import (
     duplicate_system_name,
     validate_connection,
@@ -162,7 +162,7 @@ def _validate_physical_device_vlan_entry(
         with contextlib.suppress(TypeError, ValueError):  # нечисловое значение заведомо не равно настройке — получит понятный 409
             prefix = None if prefix in (None, "") else int(prefix)
         assert_device_vlan_editable(
-            session, device_id, {vlan_id: (normalize_ip(data.get("ip_address")), prefix, bool(data.get("is_management")))}, set()
+            session, device_id, {vlan_id: Values(normalize_ip(data.get("ip_address")), prefix, bool(data.get("is_management")))}, set()
         )
 
 
@@ -319,7 +319,7 @@ _RESOURCE_VALIDATORS: dict[type, Callable[[dict[str, Any], Session, str | None, 
 
 
 def validate_resource(
-    model,
+    model: type[DeclarativeBase],
     data: dict[str, Any],
     session: Session,
     item_id: str | None = None,

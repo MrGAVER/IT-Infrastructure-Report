@@ -43,7 +43,7 @@ _OPEN_PORT_OWNER_LABELS = {
 
 
 def _ensure_port_number_is_free(
-    model: type, owner_filters: list[Any], catalog_id: Any, label: str, session: Session, current_id: str | None
+    model: Any, owner_filters: list[Any], catalog_id: Any, label: str, session: Session, current_id: str | None
 ) -> None:
     """Общая проверка «номер порта записи справочника ещё не занят другой записью model с теми же
     owner_filters» — для открытых портов (OpenPort, владелец — ВМ/порт) и протоколов ИС (ISProtocol).
@@ -107,7 +107,7 @@ def _validate_open_port_catalog(data: dict[str, Any], session: Session) -> None:
 
 
 def _sync_owned_rows(
-    model: type,
+    model: Any,
     owner_type: str,
     owner_id: str,
     items: Any,
@@ -262,7 +262,7 @@ def sync_owner_deployed_software(
 
 
 def _sync_owner_collection(
-    owner_model: type,
+    owner_model: Any,
     entity: str,
     not_found: str,
     owner_id: str,

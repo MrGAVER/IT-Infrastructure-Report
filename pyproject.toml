@@ -58,10 +58,10 @@ show_missing = true
 skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 
-# Статическая проверка типов — постепенная: строгие правила только в критичных пакетах (аутентификация, настройки, generic CRUD), остальной
-# код mypy не проверяет (follow_imports = "silent" не показывает ошибки в подтягиваемых модулях). Запуск: `mypy` без аргументов (то же
-# делает задание lint в CI). Новый модуль в этих пакетах обязан быть аннотирован; модули, где замечания ещё не разобраны, перечислены ниже
-# с ignore_errors — список только сокращается.
+# Статическая проверка типов — постепенная: проверяются перечисленные в `files` пакеты (аутентификация, настройки, generic CRUD, проверка
+# данных, отчёты — со строгими аннотациями; API — по телам функций), остальной код mypy не проверяет (follow_imports = "silent" не
+# показывает ошибки в подтягиваемых модулях). Запуск: `mypy` без аргументов (то же делает задание lint в CI). Исключений ignore_errors нет,
+# и их не добавляют — модуль типизируют (страж: backend/tests/test_mypy_scope.py).
 [tool.mypy]
 python_version = "3.12"
 files = ["backend/app/services/auth", "backend/app/config.py", "backend/app/services/crud", "backend/app/services/consistency", "backend/app/reporting", "backend/app/api"]
@@ -79,16 +79,3 @@ disallow_untyped_defs = true
 [[tool.mypy.overrides]]
 module = ["app.api.*"]
 check_untyped_defs = true
-
-[[tool.mypy.overrides]]
-module = [
-    "app.services.crud.columns",
-    "app.services.crud.deletion",
-    "app.services.crud.generic",
-    "app.services.crud.information_system",
-    "app.services.crud.interface_group_subinterfaces",
-    "app.services.crud.interfaces",
-    "app.services.crud.owned_rows",
-    "app.services.crud.validators",
-]
-ignore_errors = true

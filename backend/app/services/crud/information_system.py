@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import delete, select
@@ -71,7 +72,7 @@ def get_information_system_details(system_id: str, session: Session) -> dict[str
 _LINKED_TABLE_SPECS = [("departments", ISDepartment), ("protocols", ISProtocol), ("placement_assets", ISPlacementAsset)]
 
 
-def _sync_linked_table(key: str, model, items: Any, system_id: str, session: Session) -> None:
+def _sync_linked_table(key: str, model: Any, items: Any, system_id: str, session: Session) -> None:
     """Синхронизирует одну из простых связанных таблиц ИС (ISDepartment/ISProtocol/
     ISPlacementAsset — все три остаются актуальными наравне с information_system_sources, просто
     описывают другой аспект ИС). Вынесено из sync_information_system_details(), чтобы снизить
@@ -168,7 +169,10 @@ def _sync_source_ip_addresses(source_id: str, ip_items: Any, session: Session) -
 # в двух строках ничего не добавляет к отчёту (форма ИС такие повторы уже не предлагает — см.
 # ISSourcesListEditor.vue). Физические серверы/оборудование и ручные строки намеренно не ограничены: решение
 # для них не принято. значение — (подпись для сообщения об ошибке, модель с полем name).
-_UNIQUE_SOURCE_OWNERS = {SourceType.VM: ("ВМ", VirtualMachine), SourceType.CONTAINER: ("Контейнер", Container)}
+_UNIQUE_SOURCE_OWNERS: dict[str, tuple[str, Any]] = {
+    SourceType.VM: ("ВМ", VirtualMachine),
+    SourceType.CONTAINER: ("Контейнер", Container),
+}
 
 
 def _unique_source_key(item: Any) -> tuple[str, str] | None:
@@ -185,7 +189,9 @@ def _unique_source_key(item: Any) -> tuple[str, str] | None:
     return source_type, owner_id
 
 
-def _assert_no_new_duplicate_sources(source_items: list[Any], existing_sources: list[InformationSystemSource], session: Session) -> None:
+def _assert_no_new_duplicate_sources(
+    source_items: list[Any], existing_sources: Sequence[InformationSystemSource], session: Session
+) -> None:
     """422, если запрос ДОБАВЛЯЕТ повтор ВМ/контейнера в той же ИС. Уже сохранённые дубли (данные до появления
     проверки, БД их допускает) не блокируют сохранение ИС: ключ нарушает правило только когда в запросе его строк
     больше, чем и одной, и уже сохранённых. Так дубль можно оставить как есть или убрать, но нельзя нарастить —
@@ -222,7 +228,8 @@ def _sync_information_system_sources(system_id: str, source_items: Any, session:
         source_type = item.get("source_type") or SourceType.MANUAL
         if source_type not in SourceType.ALL:
             raise HTTPException(422, "Недопустимый тип источника")
-        obj = source_map.get(item.get("id")) if item.get("id") else InformationSystemSource(information_system_id=system_id)
+        item_id = item.get("id")
+        obj = source_map.get(item_id) if item_id else InformationSystemSource(information_system_id=system_id)
         if obj is None:
             raise HTTPException(422, "Источник не принадлежит выбранной ИС")
         is_new = not getattr(obj, "id", None)

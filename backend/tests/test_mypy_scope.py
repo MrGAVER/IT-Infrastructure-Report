@@ -1,8 +1,8 @@
-"""Охват статической проверки типов (`[tool.mypy]` в pyproject.toml) только растёт, а список исключений `ignore_errors` только сокращается.
+"""Охват статической проверки типов (`[tool.mypy]` в pyproject.toml) только растёт, а исключений `ignore_errors` нет.
 
-mypy проверяет не весь backend, а перечисленные в `files` пакеты, и часть модулей generic CRUD исключена из проверки целиком. Без стража
-такой список только копится: исключение — самый дешёвый способ заставить проверку пройти. Модуль убрали из исключений — удалите его
-и из `ALLOWED_IGNORED` здесь; пакет добавили в `files` — допишите его в `REQUIRED_PACKAGES`.
+mypy проверяет не весь backend, а перечисленные в `files` пакеты. Исключение модуля из проверки целиком — самый дешёвый способ заставить
+проверку пройти, поэтому такие исключения не допускаются, а список проверяемых пакетов не сужается: пакет добавили в `files` — допишите его
+в `REQUIRED_PACKAGES` (или `BODY_CHECKED_PACKAGES`).
 Запуск: pytest backend/tests/test_mypy_scope.py -v
 """
 
@@ -13,19 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Модули, у которых ошибки типов пока скрыты. Список только сокращается: новый модуль сюда не добавляют — его типизируют.
-ALLOWED_IGNORED: frozenset[str] = frozenset(
-    {
-        "app.services.crud.columns",
-        "app.services.crud.deletion",
-        "app.services.crud.generic",
-        "app.services.crud.information_system",
-        "app.services.crud.interface_group_subinterfaces",
-        "app.services.crud.interfaces",
-        "app.services.crud.owned_rows",
-        "app.services.crud.validators",
-    }
-)
+# Модули, у которых ошибки типов скрыты (`ignore_errors`). Сейчас таких нет: список пуст и остаётся пустым — новый модуль сюда не добавляют,
+# его типизируют.
+ALLOWED_IGNORED: frozenset[str] = frozenset()
 
 # Пакеты, которые mypy обязан проверять (и с `disallow_untyped_defs`). Список только растёт.
 REQUIRED_PACKAGES: tuple[str, ...] = (
@@ -58,10 +48,8 @@ def test_the_ignore_errors_list_only_shrinks():
     assert not extra, f"в ignore_errors добавлены модули (их нужно типизировать, а не исключать): {sorted(extra)}"
 
 
-def test_the_allowed_list_has_no_stale_entries():
-    """Модуль, убранный из исключений, нужно убрать и из ALLOWED_IGNORED — иначе список «разрешённых» не отражает действительность."""
-    stale = ALLOWED_IGNORED - _ignored_modules(_mypy_config())
-    assert not stale, f"модуль больше не исключён из проверки — удалите его из ALLOWED_IGNORED: {sorted(stale)}"
+def test_no_module_is_excluded_from_type_checking():
+    assert not _ignored_modules(_mypy_config()), "в [tool.mypy] появились исключения ignore_errors — модуль нужно типизировать"
 
 
 def test_every_ignored_module_still_exists():

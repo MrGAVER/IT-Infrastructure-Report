@@ -131,7 +131,7 @@ def normalize_group_subinterfaces(
     return result
 
 
-def _sync_children(model: type, parent_id: str, items: list[dict[str, Any]], fields: Sequence[str], session: Session) -> None:
+def _sync_children(model: Any, parent_id: str, items: list[dict[str, Any]], fields: Sequence[str], session: Session) -> None:
     """Diff по id вложенных строк шаблона (IP, открытые порты): с id — обновляет, без — создаёт, отсутствующие удаляет."""
     old = {row.id: row for row in session.scalars(select(model).where(model.subinterface_id == parent_id)).all()}
     seen: set[str] = set()
@@ -268,8 +268,8 @@ def apply_group_subinterfaces(iface: DeviceInterface, templates: list[dict[str, 
         .order_by(DeviceSubinterface.created_at, DeviceSubinterface.id)
     ).all()
     by_vlan: dict[str, DeviceSubinterface] = {}
-    for sub in existing:
-        by_vlan.setdefault(sub.vlan_id, sub)
+    for existing_sub in existing:
+        by_vlan.setdefault(existing_sub.vlan_id, existing_sub)
     numbers = (
         dict(session.execute(select(VLAN.id, VLAN.vlan_id).where(VLAN.id.in_({t["vlan_id"] for t in templates}))).all())
         if templates

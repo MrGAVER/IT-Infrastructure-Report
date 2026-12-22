@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import HTTPException
 from sqlalchemy.inspection import inspect
+from sqlalchemy.orm import DeclarativeBase
 from ...models import Connection, InformationSystem
 from ...registry import MODEL_MAP
 
 
-def model_for(resource: str):
+def model_for(resource: str) -> Any:
+    """Модель по ключу ресурса. Any: generic CRUD обращается к колонкам по имени (id, name, owner_type…), а не через общий базовый класс."""
     try:
         return MODEL_MAP[resource]
     except KeyError as exc:
         raise HTTPException(404, f"Ресурс '{resource}' не найден") from exc
 
 
-def _static_default(column) -> str | None:
+def _static_default(column: Any) -> str | None:
     """Значение по умолчанию как строка — только для постоянных значений. У вычисляемых умолчаний (`default=lambda: ...`,
     `utcnow_naive`) у `default.arg` нет осмысленного текста: `str()` давал `<function ... at 0x7f…>` — имя внутренней
     функции и адрес в памяти процесса. Для них отдаём `null` (ключ `default` в ответе остаётся)."""
@@ -25,7 +29,7 @@ def _static_default(column) -> str | None:
     return str(default.arg)
 
 
-def columns_for(model):
+def columns_for(model: type[DeclarativeBase]) -> list[dict[str, Any]]:
     return [
         {
             "name": c.key,
@@ -39,7 +43,7 @@ def columns_for(model):
     ]
 
 
-def allowed_columns(model) -> set[str]:
+def allowed_columns(model: type[DeclarativeBase]) -> set[str]:
     allowed = {c.key for c in inspect(model).columns if c.key not in {"id", "created_at", "updated_at"}}
     if model is InformationSystem:
         allowed.discard("number")
