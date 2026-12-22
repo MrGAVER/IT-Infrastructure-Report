@@ -33,6 +33,7 @@ REQUIRED_PACKAGES: tuple[str, ...] = (
     "backend/app/config.py",
     "backend/app/services/crud",
     "backend/app/services/consistency",
+    "backend/app/reporting",
 )
 
 
