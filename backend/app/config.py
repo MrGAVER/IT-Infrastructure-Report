@@ -7,7 +7,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable
 
-from .constants import AUDIT_RETENTION_MAX_DAYS, BACKUP_DEFAULT_INTERVAL_HOURS, BACKUP_DEFAULT_KEEP
+from .constants import AUDIT_RETENTION_MAX_DAYS, BACKUP_DEFAULT_INTERVAL_HOURS, BACKUP_DEFAULT_KEEP, REPORT_MAX_CONCURRENT_LIMIT
 
 # Переменные окружения как отображение: настройки читаются из os.environ, а тесты и вызывающий код могут передать свой словарь, не
 # меняя процесс.
@@ -206,6 +206,10 @@ class Settings:
     # цикл запросов заполнил бы диск; срок хранения (report_retention_days) этому не мешает. Лишние удаляются, самые старые первыми,
     # независимо от возраста. 0 — без ограничения по количеству; нечисловое значение — ошибка запуска.
     report_max_files: int
+    # Сколько отчётов формируется одновременно (services/report_limits.report_slot): отчёт строится из реестра в памяти и занимает секунды
+    # процессора, а лишний запрос сразу получает 503 с Retry-After, а не занимает общий пул потоков. От 1 до REPORT_MAX_CONCURRENT_LIMIT:
+    # верхняя граница не даёт опечатке снять защиту; нечисловое значение или выход за границы — ошибка запуска.
+    report_max_concurrent: int
     # Размер пула соединений для серверных СУБД (PostgreSQL): по умолчанию SQLAlchemy берёт 5 + 10 переполнения и ждёт соединение 30
     # с. Каждый API-запрос держит соединение обработчика; при нескольких одновременных пользователях значения можно поднять (не больше
     # max_connections сервера БД). Для SQLite не применяется.
@@ -315,6 +319,9 @@ class Settings:
             backup_dir=_backup_dir(data_dir, env=variables),
             database_url=_database_url(data_dir, env=variables),
             report_max_files=200 if report_max_files is None else report_max_files,
+            report_max_concurrent=_int_env(
+                "INFRA_REGISTRY_REPORT_MAX_CONCURRENT", 2, minimum=1, maximum=REPORT_MAX_CONCURRENT_LIMIT, env=variables
+            ),
             db_pool_options=MappingProxyType(pool_options),
             frontend_dir=Path(variables.get("INFRA_REGISTRY_FRONTEND_DIR", str(BASE_DIR / "frontend-vue" / "dist"))).expanduser().resolve(),
             cors_allowed_origins=tuple(_csv_env("INFRA_REGISTRY_CORS_ORIGINS", env=variables)),

@@ -30,10 +30,14 @@ git, а не в комментариях кода: комментарий отв
   `id`). Клиентский `sanitizeSvg` снимает такие `<use>` у уже сохранённых иконок, экспорт диаграммы не отдаёт их растеризатору.
 - **Слоты отчётов (п. 3).** Слот `report_slot` уже стоял на формировании отчётов; не защищённым оставался предпросмотр шаблона
   (`POST /report-builder/preview`), доступный роли viewer: теперь он занимает тот же слот (при занятых — 503 с `Retry-After`). Тест-контракт
-  проверяет, что `preview_grid` и `preview_rows` вызываются только внутри слота. Число слотов осталось константой.
-- **mypy (п. 4).** Типизированы три модуля `crud` (`payload`, `device_vlans`, `stack_vlan_settings`) и пакет `services/consistency` (в охвате
-  mypy и с `disallow_untyped_defs`); `HasDeviceNames` описан свойствами. Тест `test_mypy_scope.py`: список `ignore_errors` только
-  сокращается, охват не сужается. Не вошли пакеты `reporting` (42 ошибки) и `api` (116) — отдельным шагом.
+  проверяет, что `preview_grid` и `preview_rows` вызываются только внутри слота. Число слотов задаётся переменной
+  `INFRA_REGISTRY_REPORT_MAX_CONCURRENT` (по умолчанию 2, от 1 до 16; вне границ — ошибка запуска), строка в `docs/docker.md`, `.env.example`
+  и `docker-compose.yml`.
+- **mypy (п. 4).** Типизированы три модуля `crud` (`payload`, `device_vlans`, `stack_vlan_settings`), пакеты `services/consistency` и `reporting` (в охвате
+  mypy и с `disallow_untyped_defs`; справочники по необязательному внешнему ключу читает `labels.lookup`); `HasDeviceNames` описан свойствами.
+  Пакет `api` проверяется по телам функций (`check_untyped_defs`): аннотации возврата у эндпоинтов не требуются, так как без `response_model`
+  FastAPI берёт их как модель ответа и массовая расстановка изменила бы OpenAPI-схему. Тест `test_mypy_scope.py`: список `ignore_errors` только
+  сокращается, охват не сужается.
 - **`main.py` (п. 5).** 454 → 265 строк: `startup_checks.py` (пять предупреждений и `run_startup_checks`; сети клиентов передаются параметром),
   `error_handlers.py` (обработчики 409/422/503), `spa.py` (`/assets` и SPA-фоллбэк). `seed_catalogs_on_startup` переименована в
   `prepare_data_on_startup`. Подготовка БД при старте осталась в `main.py`: тесты подменяют `SessionLocal` и `seed_defaults` в этом модуле.
@@ -49,8 +53,10 @@ git, а не в комментариях кода: комментарий отв
   вызывающим больше не портит ответы остальным. Распаковка — 2,9 мс против 41,6 мс у `copy.deepcopy` на графе в 3000 узлов.
 - **SPA-фоллбэк (п. 10).** Абсолютный путь к каталогу сборки не попадает в ответ 500 (он стоит вне шлюза доступа), только в журнал сервера.
 - **Сложность (п. 11).** `_matches_filters` — таблица предикатов `FILTER_PREDICATES` (набор имён операторов один на docx и xlsx),
-  `_resolve` разбита на три функции, `_vlan_groups` — на шаги (сложность 19 → 3); исключение PLR0911 для `report_engine.py` убрано. Остальные функции из ревью
-  (`build_docx`, `parse_connection_spec`, `device_row_values`, `is_row_values`, `validate_svg_markup`) не трогались.
+  `_resolve` разбита на три функции, `_vlan_groups` — на шаги (сложность 19 → 3); исключение PLR0911 для `report_engine.py` убрано. Остальные
+  функции из ревью тоже разобраны: `build_docx` (17 → 6, типы блоков — таблица писателей `_BLOCK_WRITERS`), `parse_connection_spec` (17 → 9),
+  `device_row_values` (16 → 4), `is_row_values` (15 → 9), `validate_svg_markup` (14 → 4) и добавленная этим же выпуском
+  `_check_use_references` (15 → 9). Порядок проверок, тексты ошибок и значения строк отчётов прежние.
 - **Константы (п. 12).** `MAX_CUSTOM_ICON_SVG_LENGTH` и `MAX_SEARCH_LENGTH` объявлены один раз (в `constants.py`); тест
   `test_constants_declared_once.py` не даёт объявить одно имя с одним значением в двух модулях. Устаревший `test_review_p1_constants_sync.py`
   удалён.
