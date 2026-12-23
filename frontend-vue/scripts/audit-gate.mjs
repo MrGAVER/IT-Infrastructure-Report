@@ -101,9 +101,13 @@ export const AUDIT_UNAVAILABLE_HINT = [
   '  3) если registry — зеркало (Nexus, Artifactory и т. п.), оно должно поддерживать `npm audit` (/-/npm/v1/security/…).',
 ].join('\n')
 
+const AUDIT_COMMAND = 'npm audit --omit=dev --json'
+
 /** Запуск `npm audit --omit=dev --json`; код возврата npm при найденных уязвимостях ненулевой — это не ошибка запуска. */
-function runNpmAudit() {
-  const result = spawnSync('npm', ['audit', '--omit=dev', '--json'], { encoding: 'utf8', shell: process.platform === 'win32' })
+export function runNpmAudit(spawn = spawnSync) {
+  // Команда — одна постоянная строка: npm в Windows это npm.cmd и без оболочки не запускается, а массив аргументов
+  // вместе с shell: true Node не экранирует и предупреждает об этом (DEP0190).
+  const result = spawn(AUDIT_COMMAND, { encoding: 'utf8', shell: true })
   if (result.error) throw result.error
   let report
   try {

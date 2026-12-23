@@ -37,3 +37,6 @@ export function collectAdvisories(report: AuditReport): Advisory[]
 export function evaluateAudit(report: AuditReport, options?: { allowlist?: readonly AllowRule[]; level?: Severity; now?: Date }): AuditOutcome
 export function describeAuditError(report: AuditReport, stderr?: string): string
 export const AUDIT_UNAVAILABLE_HINT: string
+export function runNpmAudit(
+  spawn?: (command: string, options: { encoding: 'utf8'; shell: boolean }) => { stdout: string; stderr?: string; status: number | null; error?: Error },
+): AuditReport
