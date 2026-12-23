@@ -178,8 +178,9 @@ ALLOWED_DELETIONS = {
     ("app/services/crud/vlan_domains.py", "_unassign_moved_vlan_from_former_domain_devices", "InterfaceGroupVLAN"),
     ("app/services/crud/information_system.py", "_sync_linked_table", "obj"),
     ("app/services/crud/information_system.py", "_sync_source_ip_addresses", "old_ip"),
-    ("app/services/crud/information_system.py", "_sync_information_system_sources", "IPAddress"),
-    ("app/services/crud/information_system.py", "_sync_information_system_sources", "obj"),
+    # источник ИС, снятый в форме, уходит вместе с IP-адресами, которыми он владеет (вызывает _sync_information_system_sources)
+    ("app/services/crud/information_system.py", "_delete_source", "IPAddress"),
+    ("app/services/crud/information_system.py", "_delete_source", "obj"),
     # подключение порта, снятое в форме устройства («Отключить», services/interface_connections.py):
     # Connection — листовая запись, на неё не ссылается ни FK, ни полиморфная связь (это держит тест
     # test_interface_connections.py::test_connection_has_no_incoming_references), поэтому assert_deletable()
