@@ -108,7 +108,7 @@ def _group_vlan_fields(item: dict[str, Any]) -> tuple[list[Any], bool]:
 
 
 def _checked_vlan_ids(mode: str | None, vlan_ids: list[Any], allowed_vlans: set[str]) -> list[Any]:
-    """VLAN группы без повторов: задаются только вместе с режимом порта, только разрешённые для типа устройства, в access — не более одного."""
+    """VLAN группы без повторов: только вместе с режимом порта, только разрешённые для типа устройства, в access — не более одного."""
     if vlan_ids and mode is None:
         raise HTTPException(422, "VLAN группы портов можно задать только вместе с режимом порта")
     if any(v not in allowed_vlans for v in vlan_ids):
