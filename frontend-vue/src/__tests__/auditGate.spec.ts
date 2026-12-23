@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { ALLOWLIST, AUDIT_UNAVAILABLE_HINT, advisoryId, collectAdvisories, describeAuditError, evaluateAudit } from '../../scripts/audit-gate.mjs'
+import { ALLOWLIST, AUDIT_UNAVAILABLE_HINT, advisoryId, collectAdvisories, describeAuditError, evaluateAudit, runNpmAudit } from '../../scripts/audit-gate.mjs'
 import type { AllowRule, AuditReport } from '../../scripts/audit-gate.mjs'
 
 const PICOMATCH_URL = 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf'
@@ -166,4 +166,33 @@ describe('audit-gate: причина ошибки самого npm audit', () =>
     expect(result.stderr).toMatch(/npm audit не выполнился: .*ECONNREFUSED/)
     expect(result.stderr).toContain('npm config get registry')
   }, 70_000)
+})
+
+describe('audit-gate: запуск npm audit', () => {
+  const spawned = (stdout: string, extra: { status?: number; error?: Error } = {}) => () => ({ stdout, stderr: '', status: 0, ...extra })
+
+  it('передаёт оболочке одну строку без массива аргументов (иначе DEP0190)', () => {
+    const calls: unknown[][] = []
+    runNpmAudit((...args) => {
+      calls.push(args)
+      return spawned('{}')()
+    })
+    expect(calls).toEqual([['npm audit --omit=dev --json', { encoding: 'utf8', shell: true }]])
+  })
+
+  it('ненулевой код при найденных уязвимостях не считается ошибкой запуска', () => {
+    expect(runNpmAudit(spawned('{"vulnerabilities":{}}', { status: 1 }))).toEqual({ vulnerabilities: {} })
+  })
+
+  it('ошибка запуска процесса пробрасывается', () => {
+    expect(() => runNpmAudit(spawned('', { error: new Error('ENOENT') }))).toThrow('ENOENT')
+  })
+
+  it('не-JSON в ответе — ошибка, а не «чисто»', () => {
+    expect(() => runNpmAudit(spawned('<html>', { status: 1 }))).toThrow('вернул не JSON')
+  })
+
+  it('отчёт с полем error — ошибка с причиной', () => {
+    expect(() => runNpmAudit(spawned('{"error":{},"message":"ENOTFOUND"}'))).toThrow('ENOTFOUND')
+  })
 })
