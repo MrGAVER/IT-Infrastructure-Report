@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -9,7 +11,14 @@ from ..models import AuditSettings
 from ..schemas import AuditSettingsOut, AuditSettingsSaveOut, AuditSettingsUpdate
 from ..services.auth import require_admin_if_auth_enabled
 from ..services.audit_query import AuditQuery, list_audit_log
-from ..services.audit_retention import get_audit_settings, retention_state, run_scheduled_cleanup_in_own_session, update_retention
+from ..services.audit_retention import (
+    get_audit_settings,
+    known_client_window_days,
+    retention_shorter_than_known_client_window,
+    retention_state,
+    run_scheduled_cleanup_in_own_session,
+    update_retention,
+)
 from ..services.timeutil import iso_utc
 
 # Записи журнала приложение пишет само (crud.audit()), через API их не изменить. Доступ — только администратору (при включённой
@@ -39,7 +48,7 @@ def audit_log_page(
     return page
 
 
-def _settings_fields(row: AuditSettings | None) -> dict[str, object]:
+def _settings_fields(row: AuditSettings | None) -> dict[str, Any]:
     """Поля ответа настроек (имена и ISO-строки — забота транспорта, поэтому здесь, а не в сервисе)."""
     state = retention_state(row)
     return {
@@ -48,6 +57,8 @@ def _settings_fields(row: AuditSettings | None) -> dict[str, object]:
         "default_retention_days": state.default_retention_days,
         "max_retention_days": state.max_retention_days,
         "last_cleanup_at": iso_utc(state.last_cleanup_at),
+        "known_client_days": known_client_window_days(),
+        "shortens_known_client_window": retention_shorter_than_known_client_window(state.retention_days),
     }
 
 

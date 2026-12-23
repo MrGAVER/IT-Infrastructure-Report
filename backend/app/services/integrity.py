@@ -154,7 +154,7 @@ SOURCE_TYPE_BY_MODEL: dict[type, str] = {
 
 class ReferencedRecordError(Exception):
     """Запись нельзя удалить: на неё ссылаются другие данные. Поднимается защитой уровня ORM
-    (before_delete) — в HTTP-слое превращается в 409 (см. обработчик в main.py), в тех же
+    (before_delete) — в HTTP-слое превращается в 409 (см. обработчик в error_handlers.py), в тех же
     коде и формулировке, что и HTTPException из delete_resource()."""
 
     code = ErrorCode.REFERENCED_BY_OTHER_RECORDS

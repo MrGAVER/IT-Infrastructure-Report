@@ -16,7 +16,7 @@ from sqlalchemy.exc import OperationalError
 
 from app import main as app_main
 from app.db import SQLITE_BUSY_TIMEOUT_MS, configure_sqlite_connection, get_db
-from app.main import DATABASE_BUSY_MESSAGE, is_database_locked
+from app.error_handlers import DATABASE_BUSY_MESSAGE, is_database_locked
 
 LIST_URL = "/api/v1/resources/manufacturers"
 

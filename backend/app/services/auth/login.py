@@ -117,10 +117,10 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     user.last_login_at = now
     if upgraded_hash is not None:
         user.password_hash = upgraded_hash
-    session.commit()
-
-    login_throttle.reset(throttle_key)
-    token = create_session(session, user, request=request)
+    token = create_session(session, user, request=request, commit=False)
     audit(session, "auth", user.id, AuditAction.LOGIN, f"Вход «{user.username}»", actor=Actor(user.id, user.username, client_ip))
+    # Счётчики, сессия и запись LOGIN — вместе или никак: «знакомый адрес» строится на записях LOGIN, и сессия без записи тихо лишила бы
+    # адрес этого статуса.
     session.commit()
+    login_throttle.reset(throttle_key)  # состояние в памяти — только после успешной фиксации
     return user, token

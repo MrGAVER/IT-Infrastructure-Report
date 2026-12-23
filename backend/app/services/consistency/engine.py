@@ -69,7 +69,9 @@ class RuleSpec:
 RULES: dict[str, RuleSpec] = {}
 
 
-def rule(code: str, title: str, severity: Severity, category: Category, sheet: int | None = None):
+def rule(
+    code: str, title: str, severity: Severity, category: Category, sheet: int | None = None
+) -> Callable[[CheckFunction], CheckFunction]:
     """Регистрирует функцию как правило. Повторный код — ошибка программиста, поэтому падаем при импорте."""
 
     def register(check: CheckFunction) -> CheckFunction:

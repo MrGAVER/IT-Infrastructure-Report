@@ -56,7 +56,10 @@ class TestResponseContract:
     def test_get_response_is_byte_for_byte_the_documented_shape(self, client):
         response = client.get(URL)
 
-        expected = '{"retention_days":0,"is_default":true,"default_retention_days":0,"max_retention_days":3650,"last_cleanup_at":null}'
+        expected = (
+            '{"retention_days":0,"is_default":true,"default_retention_days":0,"max_retention_days":3650,"last_cleanup_at":null,'
+            '"known_client_days":30,"shortens_known_client_window":false}'
+        )
         assert response.text == expected
 
     def test_put_response_keeps_the_field_order_and_adds_the_cleanup_result_last(self, client):
@@ -68,6 +71,8 @@ class TestResponseContract:
             "default_retention_days",
             "max_retention_days",
             "last_cleanup_at",
+            "known_client_days",
+            "shortens_known_client_window",
             "removed_now",
             "cleanup_failed",
         ]
@@ -101,6 +106,8 @@ class TestReadAndWrite:
             "default_retention_days": 0,
             "max_retention_days": 3650,
             "last_cleanup_at": None,
+            "known_client_days": 30,
+            "shortens_known_client_window": False,
         }
 
     def test_saved_period_is_returned_and_remembered(self, client):

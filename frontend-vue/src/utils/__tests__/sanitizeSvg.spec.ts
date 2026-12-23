@@ -414,3 +414,61 @@ describe('sanitizeSvgIsolated — один проход и устойчивос�
     expect(host.innerHTML).toBe(result)
   })
 })
+
+describe('sanitizeSvg — защита от размножения иконки через <use>', () => {
+  /** Как на сервере (test_svg_icon_use_amplification.py): `levels` уровней по `fanOut` ссылок <use> на предыдущий уровень. */
+  function bomb(levels = 6, fanOut = 10): string {
+    const parts = ['<defs><g id="l0"><rect width="1" height="1"/></g>']
+    for (let level = 1; level < levels; level++) {
+      parts.push(`<g id="l${level}">${`<use href="#l${level - 1}"/>`.repeat(fanOut)}</g>`)
+    }
+    parts.push(`</defs><use href="#l${levels - 1}"/>`)
+    return `<svg>${parts.join('')}</svg>`
+  }
+
+  /** Сколько раз отрисовщик нарисует <rect>, если развернуть все <use> (с защитой от зацикливания глубиной). */
+  function renderedRects(markup: string): number {
+    const host = document.createElement('div')
+    host.innerHTML = markup
+    const byId = new Map<string, Element>()
+    host.querySelectorAll('[id]').forEach((el) => byId.set(el.getAttribute('id') ?? '', el))
+    const count = (el: Element, depth: number): number => {
+      if (depth > 12) return Number.POSITIVE_INFINITY
+      if (el.localName === 'use') {
+        const target = byId.get((el.getAttribute('href') ?? '').slice(1))
+        return target ? count(target, depth + 1) : 0
+      }
+      const own = el.localName === 'rect' ? 1 : 0
+      return own + Array.from(el.children).reduce((sum, child) => sum + count(child, depth), 0)
+    }
+    return Array.from(host.children).reduce((sum, el) => sum + count(el, 0), 0)
+  }
+
+  it('«бомба» из <use> не доходит до страницы ни в строковом режиме, ни в режиме с изоляцией id', () => {
+    expect(renderedRects(bomb())).toBeGreaterThan(100_000) // проверка самого теста: до очистки — порядка 10^5…10^6 экземпляров
+    expect(renderedRects(sanitizeSvg(bomb()))).toBeLessThanOrEqual(32 * 5000)
+    expect(renderedRects(sanitizeSvg(bomb()))).toBeLessThan(100)
+    expect(renderedRects(sanitizeSvgIsolated(bomb(), 'ic1'))).toBeLessThan(100)
+  })
+
+  it('<use> на элемент с другим <use> снимается, остальная иконка остаётся', () => {
+    const result = sanitizeSvg('<svg><defs><g id="a"><use href="#b"/></g><rect id="b" width="1" height="1"/></defs><use href="#a"/><circle r="4"/></svg>')
+    expect(result).toContain('<circle')
+    expect(result).toContain('<rect')
+    expect((result.match(/<use/g) ?? []).length).toBe(1) // остался внутренний <use href="#b"> — он ссылается на элемент без <use>
+    expect(result).not.toContain('href="#a"')
+  })
+
+  it('<use> сверх предела снимаются, первые 32 остаются', () => {
+    const uses = '<use href="#r"/>'.repeat(40)
+    const result = sanitizeSvg(`<svg><defs><rect id="r" width="1" height="1"/></defs>${uses}</svg>`)
+    expect((result.match(/<use/g) ?? []).length).toBe(32)
+  })
+
+  it('обычная иконка с повторами символа не меняется', () => {
+    const markup = '<svg viewBox="0 0 24 24"><defs><symbol id="dot"><circle r="2"/></symbol></defs><use href="#dot" x="4"/><use href="#dot" x="12"/></svg>'
+    const result = sanitizeSvg(markup)
+    expect((result.match(/<use/g) ?? []).length).toBe(2)
+    expect(sanitizeSvgIsolated(markup, 'ic1')).toContain('href="#ic1-dot"')
+  })
+})

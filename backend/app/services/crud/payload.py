@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+from collections.abc import Callable
 from datetime import date, datetime
 from functools import lru_cache
 from typing import Any
@@ -10,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import BigInteger, Boolean, Date, DateTime, Integer, SmallInteger, String
 from sqlalchemy.inspection import inspect
+from sqlalchemy.orm import DeclarativeBase
 from ...registry import READONLY_RESOURCES
 from ...schemas import RESOURCE_SCHEMAS
 from .columns import allowed_columns, model_for
@@ -112,7 +114,7 @@ _DEFAULT_INT_RANGE = (-(2**31), 2**31 - 1)  # Integer: INTEGER в PostgreSQL; в
 
 
 @lru_cache(maxsize=None)
-def _column_rules(model) -> dict[str, tuple[str, Any]]:
+def _column_rules(model: type[DeclarativeBase]) -> dict[str, tuple[str, Any]]:
     """Правила проверки по колонкам модели: {имя: (вид, параметр)}. Колонки других типов (их сейчас нет) не проверяются.
     Text — это подкласс String без длины; Boolean не подкласс Integer, bool — подкласс int (проверяется отдельно)."""
     rules: dict[str, tuple[str, Any]] = {}
@@ -131,28 +133,35 @@ def _column_rules(model) -> dict[str, tuple[str, Any]]:
     return rules
 
 
-def _column_value_error(kind: str, parameter: Any, value: Any) -> str | None:
-    """Текст ошибки для значения колонки или None, если значение допустимо."""
-    if kind == "str":
-        if not isinstance(value, str):
-            return "ожидается строка"
-        if parameter and len(value) > parameter:
-            return f"не более {parameter} символов"
-        if "\x00" in value:
-            return "не должно содержать нулевой символ"
-        try:
-            value.encode("utf-8")
-        except UnicodeEncodeError:  # одиночный суррогат из JSON ("\ud800"): драйвер не сможет его записать
-            return "содержит недопустимые символы"
-        return None
-    if kind == "bool":
-        return None if isinstance(value, bool) else "ожидается true/false"
-    if kind == "int":
-        if isinstance(value, bool) or not isinstance(value, int):
-            return "ожидается целое число"
-        low, high = parameter
-        return None if low <= value <= high else f"число должно быть от {low} до {high}"
-    # date / datetime: ISO-строка либо уже разобранное Pydantic значение (devices.oac_certificate_registry_date)
+def _string_error(kind: str, parameter: Any, value: Any) -> str | None:
+    """Строка: тип str, длина не больше `String(n)` (parameter; None — без ограничения), без NUL и одиночных суррогатов."""
+    if not isinstance(value, str):
+        return "ожидается строка"
+    if parameter and len(value) > parameter:
+        return f"не более {parameter} символов"
+    if "\x00" in value:
+        return "не должно содержать нулевой символ"
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:  # одиночный суррогат из JSON ("\ud800"): драйвер не сможет его записать
+        return "содержит недопустимые символы"
+    return None
+
+
+def _bool_error(kind: str, parameter: Any, value: Any) -> str | None:
+    return None if isinstance(value, bool) else "ожидается true/false"
+
+
+def _int_error(kind: str, parameter: Any, value: Any) -> str | None:
+    """Целое: int, но не bool, в диапазоне колонки (parameter — пара «наименьшее, наибольшее»)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return "ожидается целое число"
+    low, high = parameter
+    return None if low <= value <= high else f"число должно быть от {low} до {high}"
+
+
+def _date_error(kind: str, parameter: Any, value: Any) -> str | None:
+    """date / datetime: ISO-строка либо уже разобранное Pydantic значение (devices.oac_certificate_registry_date)."""
     if isinstance(value, date):  # datetime — подкласс date
         return None
     if not isinstance(value, str):
@@ -164,7 +173,22 @@ def _column_value_error(kind: str, parameter: Any, value: Any) -> str | None:
     return None
 
 
-def validate_column_types(model, data: dict[str, Any]) -> None:
+# Вид колонки (см. _column_rules) -> проверка значения: (вид, параметр правила, значение) -> текст ошибки или None.
+_COLUMN_CHECKS: dict[str, Callable[[str, Any, Any], str | None]] = {
+    "str": _string_error,
+    "bool": _bool_error,
+    "int": _int_error,
+    "date": _date_error,
+    "datetime": _date_error,
+}
+
+
+def _column_value_error(kind: str, parameter: Any, value: Any) -> str | None:
+    """Текст ошибки для значения колонки или None, если значение допустимо."""
+    return _COLUMN_CHECKS[kind](kind, parameter, value)
+
+
+def validate_column_types(model: type[DeclarativeBase], data: dict[str, Any]) -> None:
     """422 «Ошибка валидации: …» для значений, не подходящих колонке модели по типу или длине.
 
     Строки — str не длиннее `String(n)`, без символа NUL и одиночных суррогатов; Boolean — true/false; Integer — int (не bool)

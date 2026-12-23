@@ -43,6 +43,8 @@ export const useAuditSettingsStore = defineStore('auditSettings', {
           default_retention_days: result.default_retention_days,
           max_retention_days: result.max_retention_days,
           last_cleanup_at: result.last_cleanup_at,
+          known_client_days: result.known_client_days,
+          shortens_known_client_window: result.shortens_known_client_window,
         }
         if (wasLoading) void this.load()
         return result

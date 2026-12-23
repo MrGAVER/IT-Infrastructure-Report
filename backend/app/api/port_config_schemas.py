@@ -20,7 +20,7 @@ from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, ModelWrapValidatorHandler, PrivateAttr, StrictBool, field_validator, model_validator
 
-from ..services.connection_query import MAX_SEARCH_LENGTH
+from ..constants import MAX_SEARCH_LENGTH
 from ..services.connection_review import MAX_APPROVE_BATCH, parse_approve_request
 from ..services.port_edit import MAX_VLAN_IDS, PortConfigRequest, parse_port_config_request
 from ..services.vlan_mode_cascade import parse_cascade_edited, parse_cascade_mode

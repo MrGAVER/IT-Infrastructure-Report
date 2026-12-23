@@ -37,7 +37,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -133,37 +133,51 @@ def _resolve(ctx: ReportContext, entity_key: str, obj: Any, segments: list[str],
     seg = segments[0]
     is_many = seg.endswith("[]")
     name = seg[:-2] if is_many else seg
+    info = ctx.entity(entity_key)
 
     if len(segments) == 1:
-        return getattr(obj, name, None)
-
-    info = ctx.entity(entity_key)
+        # Только объявленные поля: шаблон, правленный в БД вручную или оставшийся после переименования поля, не должен отдать служебный
+        # атрибут ORM-объекта (metadata, registry) или скрытую колонку — validate_path проверяет это лишь при сохранении шаблона.
+        return getattr(obj, name, None) if name in info["field_names"] else None
     if is_many:
-        if expand_relation and name == expand_relation and expand_obj is not None:
-            targets = [expand_obj]
-            target_entity = info["to_many"].get(name, {}).get("source")
-            if target_entity is None:
-                return None
-        else:
-            rel = info["to_many"].get(name)
-            if not rel:
-                return None
-            targets = ctx.to_many(entity_key, obj.id, name)
-            target_entity = rel["source"]
-        values = [_resolve(ctx, target_entity, t, segments[1:], expand_relation, expand_obj) for t in targets]
-        flat: list[Any] = []
-        for v in values:
-            if isinstance(v, list):
-                flat.extend(v)
-            else:
-                flat.append(v)
-        return flat
+        return _resolve_many(ctx, entity_key, obj, name, segments[1:], expand_relation, expand_obj)
+    return _resolve_one(ctx, info, obj, name, segments[1:], expand_relation, expand_obj)
+
+
+def _resolve_many(
+    ctx: ReportContext, entity_key: str, obj: Any, name: str, rest: list[str], expand_relation: str | None, expand_obj: Any
+) -> Any:
+    """Связь «многие» (`name[]`) в середине пути: значение по оставшемуся пути для каждой связанной строки, одним плоским списком.
+    Развёрнутая связь (`expand_relation`) даёт одну строку — ту, по которой развёрнута текущая строка отчёта."""
+    info = ctx.entity(entity_key)
+    if expand_relation and name == expand_relation and expand_obj is not None:
+        targets = [expand_obj]
+        target_entity = info["to_many"].get(name, {}).get("source")
     else:
-        rel = info["to_one"].get(name)
-        if not rel:
-            return None
-        target_obj = ctx.get_by_id(rel["target"], getattr(obj, rel["fk_column"], None))
-        return _resolve(ctx, rel["target"], target_obj, segments[1:], expand_relation, expand_obj)
+        rel = info["to_many"].get(name)
+        targets = ctx.to_many(entity_key, obj.id, name) if rel else []
+        target_entity = rel["source"] if rel else None
+    if target_entity is None:
+        return None
+    flat: list[Any] = []
+    for target in targets:
+        value = _resolve(ctx, target_entity, target, rest, expand_relation, expand_obj)
+        if isinstance(value, list):
+            flat.extend(value)
+        else:
+            flat.append(value)
+    return flat
+
+
+def _resolve_one(
+    ctx: ReportContext, info: dict[str, Any], obj: Any, name: str, rest: list[str], expand_relation: str | None, expand_obj: Any
+) -> Any:
+    """Связь «один» в середине пути: переходит к связанной строке по внешнему ключу и продолжает путь."""
+    rel = info["to_one"].get(name)
+    if not rel:
+        return None
+    target_obj = ctx.get_by_id(rel["target"], getattr(obj, rel["fk_column"], None))
+    return _resolve(ctx, rel["target"], target_obj, rest, expand_relation, expand_obj)
 
 
 def _to_text(raw: Any, separator: str = "; ") -> str:
@@ -206,50 +220,50 @@ def resolve_value(
     return _resolve(ctx, entity_key, obj, segments, expand_relation, expand_obj)
 
 
+def param_value(key: str, params: dict[str, Any]) -> Any:
+    """Значение подстановки `{{key}}`: служебная дата, параметр запроса или пустая строка (параметр не задан либо пуст)."""
+    # datetime.now() здесь намеренно без timezone: это плейсхолдер даты для человека,
+    # читающего готовый отчёт ({{report_date}}/{{now}}), а не хранимая метка времени — должен
+    # показывать локальное время сервера, а не UTC.
+    if key == "report_date":
+        return datetime.now().strftime("%d.%m.%Y")
+    if key in ("now", "datetime"):
+        return datetime.now().strftime("%d.%m.%Y %H:%M")
+    if key in params and params[key] not in (None, ""):
+        return params[key]
+    return ""
+
+
 def substitute_params(text: str | None, params: dict[str, Any]) -> str:
+    """Текст с подставленными `{{ключ}}`. Для формул Excel — не эта функция, а `report_formula.substitute_formula_params`."""
     if not text:
         return ""
-
-    def repl(match: re.Match) -> str:
-        key = match.group(1).strip()
-        # datetime.now() здесь намеренно без timezone: это плейсхолдер даты для человека,
-        # читающего готовый отчёт ({{report_date}}/{{now}}), а не хранимая метка времени — должен
-        # показывать локальное время сервера, а не UTC.
-        if key == "report_date":
-            return datetime.now().strftime("%d.%m.%Y")
-        if key in ("now", "datetime"):
-            return datetime.now().strftime("%d.%m.%Y %H:%M")
-        if key in params and params[key] not in (None, ""):
-            return str(params[key])
-        return ""
-
-    return _PARAM_TOKEN_RE.sub(repl, text)
+    return _PARAM_TOKEN_RE.sub(lambda match: str(param_value(match.group(1).strip(), params)), text)
 
 
-_FILTER_OPS = {"eq", "ne", "contains", "not_contains", "not_empty", "is_true", "is_false"}
+# Операторы фильтра: имя -> предикат от (текст поля, значение фильтра), оба уже приведены к нижнему регистру без краёв. Добавить оператор —
+# одна строка здесь; набор имён для валидаторов (docx и xlsx) берётся отсюда же.
+FILTER_PREDICATES: dict[str, Callable[[str, str], bool]] = {
+    "eq": lambda text, value: text == value,
+    "ne": lambda text, value: text != value,
+    "contains": lambda text, value: value in text,
+    "not_contains": lambda text, value: value not in text,
+    "not_empty": lambda text, _value: bool(text),
+    "is_true": lambda text, _value: text == "да",
+    "is_false": lambda text, _value: text != "да",
+}
+_FILTER_OPS = frozenset(FILTER_PREDICATES)
 
 
 def _matches_filters(ctx: ReportContext, entity_key: str, obj: Any, filters: list[dict[str, Any]] | None) -> bool:
     for f in filters or []:
         path = f.get("path")
         op = f.get("op", "eq")
-        if not path or op not in _FILTER_OPS:
+        if not path or op not in FILTER_PREDICATES:
             raise ReportBuilderError(f"Некорректный фильтр: {f}")
         text = render_field(ctx, entity_key, obj, path).strip().lower()
         value = str(f.get("value", "")).strip().lower()
-        if op == "eq" and text != value:
-            return False
-        if op == "ne" and text == value:
-            return False
-        if op == "contains" and value not in text:
-            return False
-        if op == "not_contains" and value in text:
-            return False
-        if op == "not_empty" and not text:
-            return False
-        if op == "is_true" and text != "да":
-            return False
-        if op == "is_false" and text == "да":
+        if not FILTER_PREDICATES[op](text, value):
             return False
     return True
 

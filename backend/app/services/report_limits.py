@@ -20,7 +20,10 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException
 
-REPORT_MAX_CONCURRENT = 2
+from .. import config
+
+# Сколько отчётов формируется одновременно: INFRA_REGISTRY_REPORT_MAX_CONCURRENT (config.Settings.report_max_concurrent), по умолчанию 2.
+REPORT_MAX_CONCURRENT = config.settings.report_max_concurrent
 REPORT_RETRY_AFTER_SECONDS = 5  # отчёт на реестре в сотни устройств строится секунды: повторить через несколько секунд
 _REPORT_SLOTS = threading.BoundedSemaphore(REPORT_MAX_CONCURRENT)
 

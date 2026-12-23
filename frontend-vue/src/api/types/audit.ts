@@ -38,13 +38,18 @@ export interface AuditLogPage {
  * администратору (при выключенной аутентификации — всем, как и сам журнал).
  * retention_days — действующий срок хранения записей в днях, 0 — не удалять; is_default — срок не задан в форме и
  * действует значение по умолчанию сервера (default_retention_days); max_retention_days — верхняя граница, которую
- * принимает сервер; last_cleanup_at — когда очистка по сроку последний раз дошла до конца (UTC, ISO) или null. */
+ * принимает сервер; last_cleanup_at — когда очистка по сроку последний раз дошла до конца (UTC, ISO) или null;
+ * known_client_days и shortens_known_client_window — окно «знакомого адреса» и признак, что срок хранения его сжимает. */
 export interface AuditSettings {
   retention_days: number
   is_default: boolean
   default_retention_days: number
   max_retention_days: number
   last_cleanup_at: string | null
+  /** Окно «знакомого адреса» в днях (по записям входа в этом же журнале); null — исключение из блокировки выключено. */
+  known_client_days: number | null
+  /** Срок хранения короче окна: записи входов удаляются раньше, и окно «знакомого адреса» сжимается до срока хранения. */
+  shortens_known_client_window: boolean
 }
 
 /** Ответ PUT /api/v1/audit-log/settings: настройки после сохранения + итог немедленной очистки по новому сроку.

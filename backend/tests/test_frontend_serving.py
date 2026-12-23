@@ -3,7 +3,7 @@
 frontend-vue/README.md; vanilla-фронтенд и '/legacy' удалены в 2.59.0, см. запись в changelog).
 
 Каталог фронтенда подменяется на временный через monkeypatch модульных констант
-(app.api.frontend_assets.FRONTEND_DIR, app.main.FRONTEND_DIR), а не читается из реально собранного
+(app.api.frontend_assets.FRONTEND_DIR, app.spa), а не читается из реально собранного
 frontend-vue/dist — иначе тест зависел бы от того, был ли уже выполнен `npm run build` в
 frontend-vue, а в CI pytest сейчас запускается раньше этого шага (см. .github/workflows/ci.yml).
 StaticFiles-маунт '/assets' не тестируется отдельно — он создаётся один раз при импорте
@@ -26,7 +26,7 @@ def _write_index(directory: Path, marker: str) -> None:
 def test_root_serves_vue_frontend_as_primary(client, tmp_path, monkeypatch, override_settings):
     vue_dir = tmp_path / "vue-dist"
     _write_index(vue_dir, "VUE-PRIMARY")
-    override_settings(frontend_dir=vue_dir)  # `/` обслуживает main.spa_fallback — отдельного маршрута в api больше нет
+    override_settings(frontend_dir=vue_dir)  # `/` обслуживает spa.spa_fallback — отдельного маршрута в api больше нет
 
     r = client.get("/")
 
@@ -43,9 +43,24 @@ def test_root_without_built_dist_gives_actionable_error_not_a_crash(client, tmp_
     assert "npm run build" in r.text
 
 
+def test_missing_dist_error_does_not_reveal_the_server_path(client, tmp_path, override_settings, caplog):
+    """SPA-фоллбэк стоит вне шлюза доступа (он закрывает только /api/*), и ответ видит любой посетитель: абсолютный путь к каталогу
+    сборки (структура каталогов, имя пользователя ОС) в ответ не попадает — только в журнал сервера."""
+    missing = tmp_path / "secret-user-dir" / "not-built-yet"
+    override_settings(frontend_dir=missing)
+
+    with caplog.at_level("ERROR"):
+        r = client.get("/")
+
+    assert r.status_code == 500
+    assert str(tmp_path) not in r.text and "secret-user-dir" not in r.text
+    assert "npm run build" in r.text
+    assert str(missing / "index.html") in caplog.text
+
+
 def test_legacy_path_no_longer_exists(client, tmp_path, monkeypatch, override_settings):
     """Vanilla-фронтенд и путь '/legacy' удалены в 2.59.0 (см. changelog) — теперь по этому пути
-    срабатывает тот же SPA-фоллбэк, что и для любого другого неизвестного пути (app.main:
+    срабатывает тот же SPA-фоллбэк, что и для любого другого неизвестного пути (app.spa:
     spa_fallback), а не выделенный роут: отдаёт index.html Vue-приложения (200), внутри которого
     сам vue-router покажет клиентский 'страница не найдена', а не HTTP 500/404 на уровне сервера."""
     vue_dir = tmp_path / "vue-dist"
@@ -62,7 +77,7 @@ def test_client_side_route_falls_back_to_vue_index_html(client, tmp_path, monkey
     """vue-router работает в режиме createWebHistory() (см. frontend-vue/src/router/index.ts) —
     прямой переход или обновление страницы на /vms должны вернуть index.html, а не 404,
     чтобы роутер сам открыл нужный экран на клиенте (как try_files в типичном nginx-конфиге
-    для SPA). Fallback-роут объявлен в app.main, не в api/frontend_assets.py — см. комментарий там."""
+    для SPA). Fallback-роут объявлен в app.spa, не в api/frontend_assets.py — см. комментарий там."""
     vue_dir = tmp_path / "vue-dist"
     _write_index(vue_dir, "VUE-PRIMARY")
     override_settings(frontend_dir=vue_dir)

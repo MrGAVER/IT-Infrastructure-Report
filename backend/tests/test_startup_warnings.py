@@ -1,6 +1,6 @@
 import logging
 
-from app.main import _warn_if_insecure_server_config
+from app.startup_checks import warn_if_insecure_server_config
 
 
 def test_no_warning_on_sqlite_regardless_of_auth_and_cors(monkeypatch, caplog, override_settings):
@@ -9,7 +9,7 @@ def test_no_warning_on_sqlite_regardless_of_auth_and_cors(monkeypatch, caplog, o
     override_settings(database_url="sqlite:///infra_registry.db")
     override_settings(cors_allowed_origins=["*"])
     with caplog.at_level(logging.WARNING):
-        _warn_if_insecure_server_config(auth_enabled=False)
+        warn_if_insecure_server_config(auth_enabled=False)
     assert caplog.records == []
 
 
@@ -19,7 +19,7 @@ def test_no_warning_on_postgres_when_secured(monkeypatch, caplog, override_setti
     override_settings(database_url="postgresql://infra:secret@db/infra_registry")
     override_settings(cors_allowed_origins=["https://reestr.example.local"])
     with caplog.at_level(logging.WARNING):
-        _warn_if_insecure_server_config(auth_enabled=True)
+        warn_if_insecure_server_config(auth_enabled=True)
     assert caplog.records == []
 
 
@@ -27,7 +27,7 @@ def test_warns_on_postgres_with_auth_disabled(monkeypatch, caplog, override_sett
     override_settings(database_url="postgresql://infra:secret@db/infra_registry")
     override_settings(cors_allowed_origins=["https://reestr.example.local"])
     with caplog.at_level(logging.WARNING):
-        _warn_if_insecure_server_config(auth_enabled=False)
+        warn_if_insecure_server_config(auth_enabled=False)
     assert len(caplog.records) == 1
     assert "аутентификация выключена" in caplog.records[0].message
     assert "secret" not in caplog.records[0].message  # пароль БД не должен попасть в лог
@@ -37,7 +37,7 @@ def test_warns_on_postgres_with_open_cors(monkeypatch, caplog, override_settings
     override_settings(database_url="postgresql+psycopg2://infra:secret@db/infra_registry")
     override_settings(cors_allowed_origins=["*"])
     with caplog.at_level(logging.WARNING):
-        _warn_if_insecure_server_config(auth_enabled=True)
+        warn_if_insecure_server_config(auth_enabled=True)
     assert len(caplog.records) == 1
     assert "CORS" in caplog.records[0].message
 
@@ -46,7 +46,7 @@ def test_warns_once_listing_both_problems(monkeypatch, caplog, override_settings
     override_settings(database_url="postgresql://infra:secret@db/infra_registry")
     override_settings(cors_allowed_origins=["*"])
     with caplog.at_level(logging.WARNING):
-        _warn_if_insecure_server_config(auth_enabled=False)
+        warn_if_insecure_server_config(auth_enabled=False)
     assert len(caplog.records) == 1  # одно предупреждение, а не по одному на каждую проблему
     message = caplog.records[0].message
     assert "аутентификация выключена" in message

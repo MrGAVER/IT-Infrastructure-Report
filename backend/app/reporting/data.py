@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
@@ -173,15 +174,15 @@ def _allowed_device_ids_for_structural_units(d: ReportData, structural_unit_ids:
     return {dev.id for dev in d.devices if dev.building_id in allowed_building_ids}
 
 
-def is_source_links(obj, d: ReportData) -> tuple:
+def is_source_links(obj: InformationSystem, d: ReportData) -> tuple[list[PhysicalDevice], list[VirtualMachine], list[Container]]:
     """Возвращает (linked_devices, linked_vms, linked_containers) для одной ИС из унифицированных
     source-записей (InformationSystemSource — единственный механизм этой связи с миграции
     b7f2c1e5a904, см. models/). Вынесено из is_row_values(), чтобы эту же логику мог
     переиспользовать _is_related_device_ids() (фильтр листа 'Перечень ИС' по структурной единице)
     без дублирования и риска разойтись."""
-    linked_devices = []
-    linked_vms = []
-    linked_containers = []
+    linked_devices: list[PhysicalDevice] = []
+    linked_vms: list[VirtualMachine] = []
+    linked_containers: list[Container] = []
     for src in d.source_by_is[obj.id]:
         # owner_id хранит id устройства/ВМ/контейнера в зависимости от source_type (миграция
         # 944bd490d967, см. models.InformationSystemSource) — раньше это были три отдельные колонки.
@@ -200,7 +201,7 @@ def is_source_links(obj, d: ReportData) -> tuple:
     return linked_devices, linked_vms, linked_containers
 
 
-def _is_related_device_ids(obj, d: ReportData) -> set:
+def _is_related_device_ids(obj: InformationSystem, d: ReportData) -> set[str]:
     """Physical device ids, связанные с ИС напрямую или как хост её ВМ/контейнера — используется
     для фильтрации листа 'Перечень ИС' по структурной единице: ИС попадает в отчёт, только если
     хотя бы один из этих id входит в allowed_device_ids (см. _allowed_device_ids_for_structural_units)."""
@@ -219,13 +220,13 @@ def _is_related_device_ids(obj, d: ReportData) -> set:
     return ids
 
 
-def _by_id(rows) -> dict:
+def _by_id(rows: Iterable[Any]) -> dict[str, Any]:
     return {x.id: x for x in rows}
 
 
-def _group_by(rows, key) -> defaultdict:
+def _group_by(rows: Iterable[Any], key: Callable[[Any], Hashable]) -> defaultdict[Any, list[Any]]:
     """defaultdict(list): листы читают его через [] и не должны падать на отсутствующем ключе."""
-    grouped = defaultdict(list)
+    grouped: defaultdict[Any, list[Any]] = defaultdict(list)
     for row in rows:
         grouped[key(row)].append(row)
     return grouped
@@ -343,14 +344,14 @@ def _load_vlans(session: Session, interfaces: list[DeviceInterface]) -> dict[str
     # (services/port_vlans.py). Связи такого порта (их быть не должно) игнорируются, у остальных — выбранные.
     all_vlans_ports = [x for x in interfaces if carries_all_vlans(x)]
     all_vlans_ids = {x.id for x in all_vlans_ports}
-    for x in iface_vlans:
-        if x.interface_id not in all_vlans_ids:
-            vlan_by_iface[x.interface_id].append(vlan_map.get(x.vlan_id))
+    for iface_vlan in iface_vlans:
+        if iface_vlan.interface_id not in all_vlans_ids:
+            vlan_by_iface[iface_vlan.interface_id].append(vlan_map.get(iface_vlan.vlan_id))
     if all_vlans_ports:
         derived = effective_vlan_ids(session, [x.id for x in all_vlans_ports])
-        for x in all_vlans_ports:
-            numbered = sorted((v for v in derived.get(x.id, ()) if v in vlan_map), key=lambda v: (vlan_map[v].vlan_id, v))
-            vlan_by_iface[x.id] = [vlan_map[v] for v in numbered]
+        for port in all_vlans_ports:
+            numbered = sorted((v for v in derived.get(port.id, ()) if v in vlan_map), key=lambda v: (vlan_map[v].vlan_id, v))
+            vlan_by_iface[port.id] = [vlan_map[v] for v in numbered]
     return {
         "vlans": vlans,
         "vlan_map": vlan_map,
@@ -366,7 +367,7 @@ def _arrange_subinterfaces(
 ) -> dict[str, Any]:
     """Подинтерфейсы по портам (порядок: по номеру VLAN, затем по имени) и по устройствам (в порядке портов)."""
 
-    def order(sub):
+    def order(sub: DeviceSubinterface) -> tuple[int, str]:
         vlan = vlan_map.get(sub.vlan_id)
         return (vlan.vlan_id if vlan else 0, (sub.name or "").casefold())
 

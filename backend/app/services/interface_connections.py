@@ -79,18 +79,7 @@ def parse_connection_spec(raw: Any) -> ConnectionSpec | None:
         return None
     if not isinstance(raw, dict):
         raise HTTPException(422, "Поле connection интерфейса должно быть объектом или null")
-    peer_id, peer_row = raw.get("peer_interface_id"), raw.get("peer_row")
-    if peer_id not in (None, "") and peer_row is not None:
-        raise HTTPException(422, "Соседний порт задаётся одним из полей: peer_interface_id или peer_row")
-    if peer_row is not None:
-        # bool — подкласс int: True/False как номер строки — ошибка клиента, а не «строка 1/0».
-        if not isinstance(peer_row, int) or isinstance(peer_row, bool) or peer_row < 0:
-            raise HTTPException(422, "Поле peer_row должно быть неотрицательным целым числом — номером порта в списке interfaces")
-        peer_id = None
-    elif not isinstance(peer_id, str) or not peer_id.strip():
-        raise HTTPException(422, "Для подключения порта выберите соседнее устройство и его порт")
-    else:
-        peer_id = peer_id.strip()
+    peer_id, peer_row = _parse_peer(raw)
     type_id = raw.get("connection_type_id")
     if not isinstance(type_id, str) or not type_id.strip():
         raise HTTPException(422, "Для подключения порта выберите тип физической линии связи")
@@ -98,6 +87,21 @@ def parse_connection_spec(raw: Any) -> ConnectionSpec | None:
     if description is not None and not isinstance(description, str):
         raise HTTPException(422, "Описание подключения должно быть строкой")
     return ConnectionSpec(peer_id, peer_row, type_id.strip(), (description or "").strip() or None)
+
+
+def _parse_peer(raw: dict[str, Any]) -> tuple[str | None, int | None]:
+    """Соседний порт подключения: ``(peer_interface_id, None)`` либо ``(None, peer_row)`` — задан ровно один из двух способов."""
+    peer_id, peer_row = raw.get("peer_interface_id"), raw.get("peer_row")
+    if peer_id not in (None, "") and peer_row is not None:
+        raise HTTPException(422, "Соседний порт задаётся одним из полей: peer_interface_id или peer_row")
+    if peer_row is not None:
+        # bool — подкласс int: True/False как номер строки — ошибка клиента, а не «строка 1/0».
+        if not isinstance(peer_row, int) or isinstance(peer_row, bool) or peer_row < 0:
+            raise HTTPException(422, "Поле peer_row должно быть неотрицательным целым числом — номером порта в списке interfaces")
+        return None, peer_row
+    if not isinstance(peer_id, str) or not peer_id.strip():
+        raise HTTPException(422, "Для подключения порта выберите соседнее устройство и его порт")
+    return peer_id.strip(), None
 
 
 def connections_of(interface_ids: Sequence[str], session: Session, *, active_only: bool = True) -> list[Connection]:

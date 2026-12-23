@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
+from typing import Any
 
+from openpyxl.worksheet.worksheet import Worksheet
+
+from ..models import ConnectionType, DeviceInterface, PhysicalDevice
 from ..services.computed import device_management_ports_and_ips, ip_label, port_label_with_subinterfaces, subinterface_ip_values
 from ..services.excel_safety import append_safe_row
 
@@ -31,7 +36,7 @@ class _ConnectionRows:
 
     # --- сведения о порте --------------------------------------------------------------------------------------
 
-    def open_info(self, iface_ids) -> tuple:
+    def open_info(self, iface_ids: Iterable[str]) -> tuple[str, str]:
         # п.1.4 (батч4): открытые порты теперь свойство КОНКРЕТНОГО интерфейса (порта), а не
         # всего устройства — раньше один и тот же список открытых портов устройства подставлялся
         # в КАЖДУЮ строку Листа 3 (на каждый порт), что было некорректно уже при более чем одном
@@ -65,7 +70,7 @@ class _ConnectionRows:
         self._open_info_cache[key] = (open_text, proto_text)
         return open_text, proto_text
 
-    def management_ips(self, device):
+    def management_ips(self, device: PhysicalDevice) -> list[str]:
         """IP управления устройства: физические порты управления плюс управление через VLAN (в том числе подинтерфейсы)."""
         d = self.d
         mgmt_ifaces = [i for i in d.ifaces_by_device.get(device.id, []) if i.is_management]
@@ -76,16 +81,16 @@ class _ConnectionRows:
         )
         return ip_values
 
-    def port_label(self, iface):
+    def port_label(self, iface: DeviceInterface) -> str:
         return port_label_with_subinterfaces(iface.name, self.d.subs_by_iface.get(iface.id, []), self.d.vlan_map)
 
-    def port_ip_values(self, iface):
+    def port_ip_values(self, iface: DeviceInterface) -> list[str]:
         d = self.d
         return [ip_label(x) for x in d.ips_by_iface.get(iface.id, [])] + subinterface_ip_values(
             d.subs_by_iface.get(iface.id, []), d.ips_by_sub
         )
 
-    def port_vlans(self, iface):
+    def port_vlans(self, iface: DeviceInterface) -> list[Any]:
         """VLAN порта плюс VLAN его подинтерфейсов (без повторов): подинтерфейс на VLAN 10 — это VLAN 10 на линии."""
         d = self.d
         vlans = [v for v in d.vlan_by_iface.get(iface.id, []) if v]
@@ -98,7 +103,7 @@ class _ConnectionRows:
         return vlans
 
     @staticmethod
-    def link_purpose_label(iface):
+    def link_purpose_label(iface: Any) -> str:  # порт или подинтерфейс: у обоих есть is_management и is_data_transfer
         mgmt = bool(iface.is_management)
         data = bool(iface.is_data_transfer)
         if mgmt and data:
@@ -109,7 +114,7 @@ class _ConnectionRows:
             return "Передача данных"
         return "-"
 
-    def purpose_text(self, iface):
+    def purpose_text(self, iface: DeviceInterface) -> str:
         """Назначение порта; роли его подинтерфейсов — с именем подинтерфейса («Gi0/0.99: Управление активами»)."""
         parts = [self.link_purpose_label(iface)] + [
             f"{sub.name}: {self.link_purpose_label(sub)}"
@@ -120,7 +125,7 @@ class _ConnectionRows:
 
     # --- ячейки строки -----------------------------------------------------------------------------------------
 
-    def device_cells(self, device) -> list:
+    def device_cells(self, device: PhysicalDevice) -> list[Any]:
         """Вид, серийный номер, системное имя и ОС устройства — одинаково для владельца строки и для соседа."""
         device_type = self.d.device_types.get(device.device_type_id)
         return [
@@ -130,7 +135,14 @@ class _ConnectionRows:
             device_os_label(device, self.d),
         ]
 
-    def connected_row(self, own_iface, own_device, neighbor_iface, neighbor_device, connection_type) -> list:
+    def connected_row(
+        self,
+        own_iface: DeviceInterface,
+        own_device: PhysicalDevice,
+        neighbor_iface: DeviceInterface,
+        neighbor_device: PhysicalDevice,
+        connection_type: ConnectionType | None,
+    ) -> list[Any]:
         own_ips = join_values(self.port_ip_values(own_iface))
         neighbor_mgmt_ips = self.management_ips(neighbor_device)
         neighbor_ips = join_values(neighbor_mgmt_ips if neighbor_mgmt_ips else self.port_ip_values(neighbor_iface))
@@ -152,7 +164,7 @@ class _ConnectionRows:
             neighbor_ips or self.NO_ADDRESS,
         ]
 
-    def disconnected_row(self, own_device, iface_group) -> list:
+    def disconnected_row(self, own_device: PhysicalDevice, iface_group: list[DeviceInterface]) -> list[Any]:
         own_ips = join_values([x for i in iface_group for x in self.port_ip_values(i)])
         open_text, proto_text = self.open_info(tuple(i.id for i in iface_group))
         own_vlans = [v for i in iface_group for v in self.port_vlans(i)]
@@ -257,11 +269,11 @@ def connection_row_values_list(d: ReportData) -> list:
 SHEET3_DEVICE_COLUMNS = (2, 3, 4, 5)
 
 
-def populate_sheet3(ws3, d: ReportData) -> list:
+def populate_sheet3(ws3: Worksheet, d: ReportData) -> list[Any]:
     """Лист 'Организация подключений': по строке на порт. Возвращает блоки строк листа — по одному
     на устройство, в виде (первая строка, последняя строка): по ним build_report объединяет данные
     устройства и обводит блок рамкой."""
-    spans = []
+    spans: list[Any] = []
     previous = object()
     for device_id, row in connection_rows_by_device(d):
         append_safe_row(ws3, row)

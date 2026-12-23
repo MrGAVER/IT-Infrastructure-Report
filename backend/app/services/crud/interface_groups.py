@@ -89,23 +89,26 @@ def _group_name(item: dict[str, Any]) -> str:
     return name
 
 
-def _group_vlans(item: dict[str, Any], allowed_vlans: set[str]) -> _GroupVlans:
-    """Режим порта, «Все VLAN» и список VLAN группы. Порядок проверок — часть поведения: при нескольких
-    нарушениях клиент получает первое из них (закреплено tests/test_normalize_group_item_behaviour.py)."""
+def _group_vlan_mode(item: dict[str, Any]) -> str | None:
     mode = item.get("vlan_mode") or None
     if mode is not None and mode not in _VLAN_MODES:
         raise HTTPException(422, "Поле vlan_mode группы портов должно быть 'access', 'trunk' или пустым")
+    return mode
+
+
+def _group_vlan_fields(item: dict[str, Any]) -> tuple[list[Any], bool]:
+    """Присланные vlan_ids и all_vlans с проверкой типов (массив и true/false)."""
     vlan_ids = item.get("vlan_ids") or []
     if not isinstance(vlan_ids, list):
         raise HTTPException(422, "Поле vlan_ids группы портов должно быть массивом")
     all_vlans = item.get("all_vlans", False)
     if not isinstance(all_vlans, bool):
         raise HTTPException(422, "Поле all_vlans группы портов должно быть true или false")
-    # «Все VLAN» группы: как у порта, хранится только признак (а vlan_ids игнорируется), набор VLAN — все VLAN устройства.
-    if all_vlans and mode != "trunk":
-        raise HTTPException(422, "«Все VLAN» у группы портов возможно только в режиме trunk")
-    if all_vlans:
-        vlan_ids = []
+    return vlan_ids, all_vlans
+
+
+def _checked_vlan_ids(mode: str | None, vlan_ids: list[Any], allowed_vlans: set[str]) -> list[Any]:
+    """VLAN группы без повторов: только вместе с режимом порта, только разрешённые для типа устройства, в access — не более одного."""
     if vlan_ids and mode is None:
         raise HTTPException(422, "VLAN группы портов можно задать только вместе с режимом порта")
     if any(v not in allowed_vlans for v in vlan_ids):
@@ -113,7 +116,20 @@ def _group_vlans(item: dict[str, Any], allowed_vlans: set[str]) -> _GroupVlans:
     unique_vlan_ids = list(dict.fromkeys(vlan_ids))
     if mode == "access" and len(unique_vlan_ids) > 1:
         raise HTTPException(422, "В режиме access у группы портов может быть не более одного VLAN")
-    return _GroupVlans(mode, all_vlans, unique_vlan_ids)
+    return unique_vlan_ids
+
+
+def _group_vlans(item: dict[str, Any], allowed_vlans: set[str]) -> _GroupVlans:
+    """Режим порта, «Все VLAN» и список VLAN группы. Порядок проверок — часть поведения: при нескольких
+    нарушениях клиент получает первое из них (закреплено tests/test_normalize_group_item_behaviour.py)."""
+    mode = _group_vlan_mode(item)
+    vlan_ids, all_vlans = _group_vlan_fields(item)
+    # «Все VLAN» группы: как у порта, хранится только признак (а vlan_ids игнорируется), набор VLAN — все VLAN устройства.
+    if all_vlans and mode != "trunk":
+        raise HTTPException(422, "«Все VLAN» у группы портов возможно только в режиме trunk")
+    if all_vlans:
+        vlan_ids = []
+    return _GroupVlans(mode, all_vlans, _checked_vlan_ids(mode, vlan_ids, allowed_vlans))
 
 
 def _group_ips(item: dict[str, Any], group_name: str) -> list[dict[str, Any]]:

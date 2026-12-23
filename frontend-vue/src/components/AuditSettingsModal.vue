@@ -30,6 +30,15 @@ const parsed = computed(() => (settings.value ? parseRetentionDays(draft.value, 
 const draftError = computed(() => (parsed.value && !parsed.value.ok ? parsed.value.error : null))
 const unchanged = computed(() => !!settings.value && !!parsed.value?.ok && parsed.value.days === settings.value.retention_days)
 const canSave = computed(() => !store.saving && !!parsed.value?.ok && !unchanged.value)
+// Срок короче окна «знакомого адреса»: записи входов (по ним определяется знакомый адрес) удаляются раньше, и окно молча сжимается до срока.
+const shortensKnownClientWindow = computed(
+  () =>
+    !!settings.value &&
+    settings.value.known_client_days !== null &&
+    !!parsed.value?.ok &&
+    parsed.value.days > 0 &&
+    parsed.value.days < settings.value.known_client_days,
+)
 const canReset = computed(() => !store.saving && !!settings.value && !settings.value.is_default)
 
 // Поле заполняется значением с сервера — и сразу из кэша стора, и после свежей загрузки, но только пока пользователь ничего не ввёл.
@@ -65,6 +74,12 @@ async function apply(days: number | null) {
     } else {
       const removed = result.removed_now > 0 ? ` Удалено записей: ${result.removed_now}.` : ''
       toast.notify(`Настройки аудита сохранены.${removed}`, 'success')
+    }
+    if (result.shortens_known_client_window && result.known_client_days !== null) {
+      toast.notify(
+        `Срок хранения короче окна «знакомого адреса» (${result.known_client_days} дн.): исключение из блокировки для знакомых адресов будет действовать только ${result.retention_days} дн.`,
+        'warning',
+      )
     }
     emit('saved', result)
     emit('close')
@@ -115,6 +130,11 @@ function submit() {
           0 — хранить без ограничения: записи не удаляются. Записи старше указанного срока удаляются из журнала — сразу после сохранения, а затем не чаще раза в
           сутки (при запуске сервера и при открытии журнала). Перед удалением их копия сохраняется в CSV-файл в папке
           <code>reports/audit</code> на сервере; приложение эти файлы само не удаляет. Об изменении срока и о каждой очистке остаётся запись в самом журнале.
+        </p>
+        <p v-if="shortensKnownClientWindow" class="hint hint-warn" role="status" data-testid="audit-settings-known-client-warning">
+          Срок короче окна «знакомого адреса» ({{ settings.known_client_days }} дн.): записи о входах удаляются раньше, поэтому исключение из блокировки для
+          знакомых адресов будет действовать только {{ parsed?.ok ? parsed.days : '' }} дн. Увеличьте срок или отключите исключение
+          (<code>INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS=0</code>).
         </p>
         <p v-if="draftError" class="field-error" role="alert" data-testid="audit-settings-field-error">{{ draftError }}</p>
         <p v-else-if="unchanged" class="hint" data-testid="audit-settings-unchanged">Значение совпадает с действующим — сохранять нечего.</p>
@@ -215,6 +235,13 @@ function submit() {
   font-size: 12px;
   line-height: 1.55;
   color: var(--ink-muted);
+}
+.hint-warn {
+  padding: 7px 10px;
+  color: var(--ink);
+  background: var(--status-warn-soft);
+  border-left: 3px solid var(--status-warn);
+  border-radius: var(--r-s);
 }
 .field-error {
   margin: -4px 0 12px;

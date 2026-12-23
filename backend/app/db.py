@@ -66,7 +66,7 @@ connect_args = engine_connect_args(config.settings.database_url)
 # Размер пула — только для серверных СУБД: у SQLite (файл или память) свои классы пула, и параметры QueuePool
 # для них недопустимы.
 pool_options = {} if config.settings.database_url.startswith("sqlite") else config.settings.db_pool_options
-engine = create_engine(config.settings.database_url, connect_args=connect_args, future=True, pool_pre_ping=True, **pool_options)
+engine = create_engine(config.settings.database_url, connect_args=connect_args, pool_pre_ping=True, **pool_options)
 
 if config.settings.database_url.startswith("sqlite"):
 

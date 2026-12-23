@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from app.main import _warn_if_multiple_workers
+from app.startup_checks import warn_if_multiple_workers
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,7 +49,7 @@ def test_several_workers_produce_a_warning(monkeypatch, caplog, variable):
     monkeypatch.delenv("UVICORN_WORKERS", raising=False)
     monkeypatch.setenv(variable, "4")
     with caplog.at_level(logging.WARNING):
-        _warn_if_multiple_workers()
+        warn_if_multiple_workers()
     messages = _worker_warnings(caplog)
     assert len(messages) == 1
     assert variable in messages[0] and "4" in messages[0]
@@ -60,7 +60,7 @@ def test_one_worker_or_a_meaningless_value_is_silent(monkeypatch, caplog, value)
     monkeypatch.delenv("UVICORN_WORKERS", raising=False)
     monkeypatch.setenv("WEB_CONCURRENCY", value)
     with caplog.at_level(logging.WARNING):
-        _warn_if_multiple_workers()
+        warn_if_multiple_workers()
     assert _worker_warnings(caplog) == []
 
 
@@ -68,5 +68,5 @@ def test_unset_variables_are_silent(monkeypatch, caplog):
     monkeypatch.delenv("WEB_CONCURRENCY", raising=False)
     monkeypatch.delenv("UVICORN_WORKERS", raising=False)
     with caplog.at_level(logging.WARNING):
-        _warn_if_multiple_workers()
+        warn_if_multiple_workers()
     assert _worker_warnings(caplog) == []

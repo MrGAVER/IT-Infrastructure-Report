@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 
 import app.main as main_module
 from app.constants import ErrorCode
-from app.main import _warn_if_remote_access_without_auth, install_http_security
+from app.main import install_http_security
+from app.startup_checks import warn_if_remote_access_without_auth
 from app.services import network_access
 from app.services.network_access import (
     has_remote_clients,
@@ -207,20 +208,16 @@ class TestRealAppAndWarning:
         # Переменная INFRA_REGISTRY_ALLOWED_CLIENTS в тестах не задана: Docker и разработка не ограничиваются.
         assert main_module.ALLOWED_CLIENT_NETWORKS == []
 
-    def test_warns_when_remote_access_is_open_and_auth_is_off(self, monkeypatch, caplog):
-        monkeypatch.setattr(main_module, "ALLOWED_CLIENT_NETWORKS", _networks(LOOPBACK, "192.168.1.0/24"))
+    def test_warns_when_remote_access_is_open_and_auth_is_off(self, caplog):
         with caplog.at_level(logging.WARNING):
-            _warn_if_remote_access_without_auth(auth_enabled=False)
+            warn_if_remote_access_without_auth(False, _networks(LOOPBACK, "192.168.1.0/24"))
         assert len(caplog.records) == 1
         assert "аутентификация выключена" in caplog.records[0].message
         assert "Настройки → Аутентификация" in caplog.records[0].message
 
-    def test_no_warning_when_auth_is_on_or_access_is_local(self, monkeypatch, caplog):
+    def test_no_warning_when_auth_is_on_or_access_is_local(self, caplog):
         with caplog.at_level(logging.WARNING):
-            monkeypatch.setattr(main_module, "ALLOWED_CLIENT_NETWORKS", _networks(LOOPBACK, "192.168.1.0/24"))
-            _warn_if_remote_access_without_auth(auth_enabled=True)
-            monkeypatch.setattr(main_module, "ALLOWED_CLIENT_NETWORKS", _networks(LOOPBACK))
-            _warn_if_remote_access_without_auth(auth_enabled=False)
-            monkeypatch.setattr(main_module, "ALLOWED_CLIENT_NETWORKS", [])
-            _warn_if_remote_access_without_auth(auth_enabled=False)
+            warn_if_remote_access_without_auth(True, _networks(LOOPBACK, "192.168.1.0/24"))
+            warn_if_remote_access_without_auth(False, _networks(LOOPBACK))
+            warn_if_remote_access_without_auth(False, [])
         assert caplog.records == []

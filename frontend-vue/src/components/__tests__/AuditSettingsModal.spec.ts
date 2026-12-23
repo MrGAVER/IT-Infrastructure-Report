@@ -235,4 +235,57 @@ describe('AuditSettingsModal.vue', () => {
     expect(wrapper.emitted('close')).toHaveLength(2)
     expect(api.puts).toEqual([])
   })
+  describe('срок короче окна «знакомого адреса»', () => {
+    const warning = (w: ReturnType<typeof mount>) => w.find('[data-testid="audit-settings-known-client-warning"]')
+
+    it('предупреждение появляется, когда введённый срок короче окна, и называет оба числа', async () => {
+      stubAuditSettingsApi({ known_client_days: 30 })
+      const wrapper = await open()
+      expect(warning(wrapper).exists()).toBe(false)
+
+      await input(wrapper).setValue('7')
+
+      expect(warning(wrapper).exists()).toBe(true)
+      expect(warning(wrapper).text()).toContain('30 дн.')
+      expect(warning(wrapper).text()).toContain('только 7 дн.')
+    })
+
+    it.each(['30', '90', '0'])('срок %s дн. предупреждения не вызывает (не короче окна или без очистки)', async (days) => {
+      stubAuditSettingsApi({ known_client_days: 30 })
+      const wrapper = await open()
+      await input(wrapper).setValue(days)
+      expect(warning(wrapper).exists()).toBe(false)
+    })
+
+    it('при выключенном исключении (known_client_days = null) предупреждения нет', async () => {
+      stubAuditSettingsApi({ known_client_days: null })
+      const wrapper = await open()
+      await input(wrapper).setValue('7')
+      expect(warning(wrapper).exists()).toBe(false)
+    })
+
+    it('после сохранения короткого срока показывается отдельное предупреждение', async () => {
+      stubAuditSettingsApi({ known_client_days: 30 })
+      const wrapper = await open()
+      await input(wrapper).setValue('7')
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      const messages = useToast().toasts.map((toast) => `${toast.type}: ${toast.message}`)
+      expect(messages.some((message) => message.startsWith('success:'))).toBe(true)
+      expect(messages.some((message) => message.startsWith('warning:') && message.includes('окна «знакомого адреса»'))).toBe(true)
+    })
+
+    it('срок не короче окна сохраняется без предупреждающего уведомления', async () => {
+      stubAuditSettingsApi({ known_client_days: 30 })
+      const wrapper = await open()
+      await input(wrapper).setValue('90')
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(useToast().toasts.some((toast) => toast.type === 'warning')).toBe(false)
+    })
+  })
 })

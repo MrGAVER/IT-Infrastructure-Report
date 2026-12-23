@@ -36,8 +36,6 @@ from .port_config import (
 )
 from .serialization import enrich_connections
 
-MAX_SEARCH_LENGTH = 200
-
 
 @dataclass(frozen=True)
 class ConnectionQuery:

@@ -187,7 +187,8 @@ class AuditSettingsUpdate(BaseModel):
 
 class AuditSettingsOut(BaseModel):
     """GET /api/v1/audit-log/settings. retention_days — действующий срок (0 — не удалять); is_default — срок в форме не задан, действует
-    default_retention_days (из окружения); max_retention_days — верхняя граница; last_cleanup_at — ISO 8601 UTC или null. Форму JSON
+    default_retention_days (из окружения); max_retention_days — верхняя граница; last_cleanup_at — ISO 8601 UTC или null;
+    known_client_days и shortens_known_client_window — окно «знакомого адреса» и признак, что срок хранения его сжимает. Форму JSON
     повторяет вручную написанный тип frontend-vue/src/api/types/audit.ts: менять поля только вместе с ним."""
 
     retention_days: int
@@ -195,6 +196,8 @@ class AuditSettingsOut(BaseModel):
     default_retention_days: int
     max_retention_days: int
     last_cleanup_at: Optional[str]
+    known_client_days: Optional[int] = None  # окно «знакомого адреса», дней; null — исключение из блокировки выключено
+    shortens_known_client_window: bool = False  # срок хранения короче окна: окно «знакомого адреса» сжимается до срока хранения
 
 
 class AuditSettingsSaveOut(AuditSettingsOut):

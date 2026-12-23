@@ -30,15 +30,18 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def create_session(session: Session, user: User, *, request: Optional[Request] = None) -> str:
-    """Заодно подчищает чужие истёкшие сессии (см. cleanup_expired_sessions) — ленивая уборка по
+def create_session(session: Session, user: User, *, request: Optional[Request] = None, commit: bool = True) -> str:
+    """``commit=False`` — не фиксировать: вызывающий кладёт создание сессии в свою транзакцию (вход: счётчики, сессия и запись аудита —
+    одним коммитом) и фиксирует сам.
+
+    Заодно подчищает чужие истёкшие сессии (см. cleanup_expired_sessions) — ленивая уборка по
     месту, а не отдельный планировщик/cron: при нескольких процессах backend за одной БД (см.
     docs/docker.md, серверный вариант) каждый процесс подчищает независимо, DELETE идемпотентен — двум
     процессам, случайно попытавшимся убрать одну и ту же просроченную строку одновременно, ничего
     не грозит, второй просто удалит 0 строк. Без этого auth_sessions только растёт: строка
     сейчас удаляется явно лишь при logout или при попытке использовать именно этот истёкший
     токен (resolve_session) — большинство сессий тихо истекают, и это неизбежно копится."""
-    cleanup_expired_sessions(session)
+    cleanup_expired_sessions(session, commit=False)
     # место под новую сессию: после входа у пользователя не больше MAX_SESSIONS_PER_USER
     _trim_user_sessions(session, user.id, keep=MAX_SESSIONS_PER_USER - 1)
     token = _generate_token()
@@ -50,7 +53,8 @@ def create_session(session: Session, user: User, *, request: Optional[Request] =
         ip_address=(request.client.host if request and request.client else None),
     )
     session.add(row)
-    session.commit()
+    if commit:
+        session.commit()
     return token
 
 
@@ -73,12 +77,13 @@ def _trim_user_sessions(session: Session, user_id: str, *, keep: int) -> int:
     return result.rowcount or 0
 
 
-def cleanup_expired_sessions(session: Session) -> int:
+def cleanup_expired_sessions(session: Session, *, commit: bool = True) -> int:
     """Удаляет ВСЕ просроченные сессии (всех пользователей), не только текущего — вызывается на
     каждый логин (см. create_session). Возвращает количество удалённых строк (пригодится, если
-    когда-нибудь понадобится залогировать/промониторить объём)."""
+    когда-нибудь понадобится залогировать/промониторить объём). ``commit=False`` — зафиксирует вызывающий."""
     result = cast("CursorResult[Any]", session.execute(delete(AuthSession).where(AuthSession.expires_at < naive_utc_now())))
-    session.commit()
+    if commit:
+        session.commit()
     return result.rowcount or 0
 
 

@@ -38,8 +38,13 @@ _BLANK = " "  # какие символы обрезаются по краям �
 class HasDeviceNames(Protocol):
     """Всё, что имеет системное имя и серийный номер: модель PhysicalDevice, строка результата SQL, namespace в тестах."""
 
-    system_name: str | None
-    serial_number: str | None
+    # property, а не атрибуты: протокол только читает значения, и тогда подходит модель со столбцом `serial_number: str`
+    # (изменяемый атрибут протокола требовал бы точного совпадения типов — `str | None` против `str`).
+    @property
+    def system_name(self) -> str | None: ...
+
+    @property
+    def serial_number(self) -> str | None: ...
 
 
 def clean_system_name(system_name: str | None) -> str:

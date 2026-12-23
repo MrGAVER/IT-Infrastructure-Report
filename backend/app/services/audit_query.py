@@ -23,8 +23,6 @@ from sqlalchemy.orm import Session
 from ..models import AuditLog
 from .serialization import serialize
 
-MAX_SEARCH_LENGTH = 200
-
 
 @dataclass(frozen=True)
 class AuditQuery:

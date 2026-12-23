@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import HTTPException
 from sqlalchemy import delete, func, literal, select, union_all
 from sqlalchemy.exc import IntegrityError
@@ -17,7 +19,7 @@ from .payload import ensure_writable
 from .subinterfaces import purge_subinterfaces_of_interfaces, subinterface_references
 
 
-def _find_referencing_counts(model, item_id: str, session: Session) -> list[tuple[str, int]]:
+def _find_referencing_counts(model: Any, item_id: str, session: Session) -> list[tuple[str, int]]:
     """Для каждого другого зарегистрированного ресурса считает, сколько его записей ссылаются
     (через FK) на удаляемую запись. Используется, чтобы дать конкретное предупреждение перед
     удалением, а не полагаться только на то, что БД сама остановит операцию через FK-констрейнт.
@@ -61,7 +63,7 @@ def _find_referencing_counts(model, item_id: str, session: Session) -> list[tupl
 # может быть несколько таких моделей сразу (например, у устройства — и открытые порты, и ПО).
 # Если правки из отчёта по анализу БД добавят owner_type/owner_id ещё куда-то — этот словарь и
 # вызывающий его delete_resource() снова первое, что нужно будет расширить.
-_POLYMORPHIC_OWNER_CLEANUP: dict[str, list[tuple[type, str]]] = {
+_POLYMORPHIC_OWNER_CLEANUP: dict[str, list[tuple[Any, str]]] = {
     "interfaces": [(OpenPort, OwnerType.DEVICE_INTERFACE), (IPAddress, OwnerType.DEVICE_INTERFACE)],
     "vms": [(OpenPort, OwnerType.VIRTUAL_MACHINE), (DeployedSoftware, OwnerType.VIRTUAL_MACHINE), (IPAddress, OwnerType.VIRTUAL_MACHINE)],
     "devices": [(OpenPort, OwnerType.PHYSICAL_DEVICE), (DeployedSoftware, OwnerType.PHYSICAL_DEVICE)],
@@ -86,7 +88,7 @@ def assert_deletable(resource: str, item_id: str, session: Session) -> None:
         raise HTTPException(409, detail={"code": ErrorCode.REFERENCED_BY_OTHER_RECORDS, "message": format_referenced_message(refs)})
 
 
-def delete_resource(resource: str, item_id: str, session: Session):
+def delete_resource(resource: str, item_id: str, session: Session) -> dict[str, str]:
     ensure_writable(resource)
     model = model_for(resource)
     obj = session.get(model, item_id)

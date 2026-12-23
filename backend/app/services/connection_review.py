@@ -16,9 +16,9 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..constants import AuditAction
+from ..constants import MAX_SEARCH_LENGTH, AuditAction
 from ..models import Connection, DeviceInterface
-from .connection_query import ConnectionQuery, MAX_SEARCH_LENGTH, select_connection_ids
+from .connection_query import ConnectionQuery, select_connection_ids
 from .crud import audit
 from .port_config import (
     ConfigFacet,

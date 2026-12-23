@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from openpyxl.worksheet.worksheet import Worksheet
+
+from ..models import InformationSystem
 from ..services.computed import ip_label
 from ..services.device_label import device_label
 from ..services.excel_safety import append_safe_row
 
 from .data import is_source_links, ReportData
-from .labels import join_values, yes_no
+from .labels import join_values, lookup, yes_no
 
 
 def _is_equipment_labels(linked_devices: list, linked_vms: list, linked_containers: list, placements: list, d: ReportData) -> list:
@@ -22,7 +27,7 @@ def _is_equipment_labels(linked_devices: list, linked_vms: list, linked_containe
     return labels
 
 
-def _is_protocol_label(protocol, d: ReportData) -> str:
+def _is_protocol_label(protocol: Any, d: ReportData) -> str:
     cat = d.protocol_catalog.get(protocol.protocol_catalog_id)
     proto = cat.protocol_type if cat else ""
     port = cat.port if cat else None
@@ -52,16 +57,28 @@ def _management_ip_labels(devices: list, d: ReportData) -> list:
     return labels
 
 
-def _is_departments_text(obj, d: ReportData) -> str:
+def _text(value: str | None) -> str:
+    """Текстовое поле строки отчёта: не заполнено — пустая строка, а не None."""
+    return value or ""
+
+
+def _support_names(obj: InformationSystem, d: ReportData) -> tuple[str, str]:
+    """Организация технической поддержки и способ её оказания; пустые строки, если справочная запись не выбрана."""
+    support = lookup(d.support_map, obj.support_organization_id)
+    method = lookup(d.support_methods, obj.support_method_id)
+    return (support.name if support else ""), (method.name if method else "")
+
+
+def _is_departments_text(obj: InformationSystem, d: ReportData) -> str:
     return join_values([d.dep_map[x.department_id].name for x in d.dep_by_is[obj.id] if x.department_id in d.dep_map])
 
 
-def _is_crypto_text(obj, d: ReportData) -> str:
-    means = d.crypto_means.get(obj.crypto_protection_description_id)
+def _is_crypto_text(obj: InformationSystem, d: ReportData) -> str:
+    means = lookup(d.crypto_means, obj.crypto_protection_description_id)
     return join_values([yes_no(obj.crypto_protection_enabled), means.name if means else None])
 
 
-def is_row_values(obj, d: ReportData) -> list:
+def is_row_values(obj: InformationSystem, d: ReportData) -> list[Any]:
     """Значения одной строки листа 'Перечень ИС' (без №) — вынесено из populate_sheet1, чтобы эту
     же логику мог переиспользовать конструктор отчётов (services/report_registry_rows.py) без
     дублирования: расхождение между регламентированным отчётом и его "точной" заготовкой в
@@ -75,22 +92,21 @@ def is_row_values(obj, d: ReportData) -> list:
     vm_ips = [ip_label(ip) for v in linked_vms for ip in d.vmips_by_vm.get(v.id, [])]
     source_ips = [x.ip_address for src in source_rows for x in d.ips_by_source.get(src.id, [])]
     equipment = _is_equipment_labels(linked_devices, linked_vms, linked_containers, d.placement_by_is[obj.id], d)
-    support = d.support_map.get(obj.support_organization_id)
-    support_method = d.support_methods.get(obj.support_method_id)
+    support, support_method = _support_names(obj, d)
     return [
         obj.name,
-        obj.description or "",
-        obj.purpose or "",
+        _text(obj.description),
+        _text(obj.purpose),
         _is_departments_text(obj, d),
-        obj.localization or "",
+        _text(obj.localization),
         join_values(equipment),
         join_values([_is_protocol_label(p, d) for p in d.protocol_by_is[obj.id]]),
         join_values(source_ips + vm_ips),
         _is_crypto_text(obj, d),
         yes_no(obj.siem_enabled),
-        support.name if support else "",
-        support_method.name if support_method else "",
-        obj.process_description or "",
+        support,
+        support_method,
+        _text(obj.process_description),
         join_values([device_label(dev) for dev in physical_devices]),
         join_values(_management_ip_labels(physical_devices, d)),
         join_values([v.name for v in linked_vms] + [c.name for c in linked_containers]),
@@ -98,7 +114,7 @@ def is_row_values(obj, d: ReportData) -> list:
     ]
 
 
-def populate_sheet1(ws1, d: ReportData) -> None:
+def populate_sheet1(ws1: Worksheet, d: ReportData) -> None:
     """Лист 'Перечень ИС': все привязанные источники плюс детали протоколов/IP."""
     for n, obj in enumerate(d.systems, 1):
         append_safe_row(ws1, [n, *is_row_values(obj, d)])

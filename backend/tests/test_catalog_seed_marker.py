@@ -121,14 +121,14 @@ def test_seed_endpoint_restores_defaults_deleted_earlier(client):
 
 def test_application_restart_does_not_restore_deleted_default(client, db_session):
     """Сквозной сценарий из баг-репорта: удалили стандартную запись → перезапуск приложения
-    (lifespan вызывает seed_catalogs_on_startup) → запись не вернулась."""
+    (lifespan вызывает prepare_data_on_startup) → запись не вернулась."""
     from app import main as app_main
 
     items = client.get(f"{API}/resources/protocol-port-catalog", params={"limit": 1000}).json()["items"]
     ssh = next(x for x in items if x["port"] == 22 and x["protocol_type"] == "SSH")
     assert client.delete(f"{API}/resources/protocol-port-catalog/{ssh['id']}").status_code in (200, 204)
 
-    app_main.seed_catalogs_on_startup()
+    app_main.prepare_data_on_startup()
 
     db_session.expire_all()
     assert (

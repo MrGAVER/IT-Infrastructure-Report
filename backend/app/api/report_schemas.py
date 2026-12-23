@@ -36,7 +36,9 @@ DEFAULT_FORMAT = "xlsx"
 # Ограничения длины и числа элементов нужны схеме OpenAPI: сообщение об ошибке даёт валидатор из report_params, он срабатывает раньше.
 StructuralUnitId = Annotated[str, StringConstraints(min_length=1, max_length=MAX_ID_LENGTH)]
 MAX_TEMPLATE_NAME_LENGTH = 255  # длина колонки ReportTemplate.name
-MAX_IS_NAME_LENGTH = 255  # как InformationSystem.name: короткое имя попадает в заголовки docx
+# Предел сырой строки в запросе — до нормализации (services/structural_appendix_docx.normalize_is_name снимает ведущее «ЕАИС»/«ИС» и
+# лишние пробелы). Предел самого имени после нормализации — structural_appendix_docx.MAX_IS_NAME_LENGTH (100): это разные пределы.
+MAX_IS_NAME_RAW_LENGTH = 255
 
 
 def _checked_format(value: object) -> str:
@@ -68,7 +70,7 @@ class StructuralAppendixRequest(_WithStructuralUnits):
 
     is_name: str = Field(
         default=DEFAULT_IS_NAME,
-        max_length=MAX_IS_NAME_LENGTH,
+        max_length=MAX_IS_NAME_RAW_LENGTH,
         description="Короткое имя ИС для заголовков; ведущее «ЕАИС» / «ИС» в заголовках не дублируется.",
     )
 
@@ -77,8 +79,8 @@ class StructuralAppendixRequest(_WithStructuralUnits):
     def _is_name(cls, value: object) -> str:
         if not isinstance(value, str):
             raise ValueError("Короткое имя ИС должно быть строкой")
-        if len(value) > MAX_IS_NAME_LENGTH:
-            raise ValueError(f"Короткое имя ИС не должно быть длиннее {MAX_IS_NAME_LENGTH} символов")
+        if len(value) > MAX_IS_NAME_RAW_LENGTH:
+            raise ValueError(f"Короткое имя ИС не должно быть длиннее {MAX_IS_NAME_RAW_LENGTH} символов")
         return value
 
     include_reverse_links: bool = Field(

@@ -83,8 +83,50 @@ purify.addHook('uponSanitizeAttribute', (_node, data) => {
  *   // -> '<svg><rect width="10" height="10"></rect></svg>' (onload вырезан)
  */
 export function sanitizeSvg(svgMarkup: string | null | undefined): string {
-  if (!svgMarkup) return ''
-  return purify.sanitize(svgMarkup, SANITIZE_CONFIG)
+  const body = sanitizeToBody(svgMarkup)
+  return body === null ? '' : body.innerHTML
+}
+
+/** Наибольшее число <use> в иконке — то же число, что MAX_SVG_USE_ELEMENTS на сервере (backend/app/constants.py). */
+const MAX_USE_ELEMENTS = 32
+
+/**
+ * Снимает <use>, из-за которых иконка разворачивается в миллионы отрисованных элементов: цепочка <use> → <g> с другим <use> порождает
+ * экспоненциальное число экземпляров, и короткая разметка подвешивает вкладку каждого, кто открыл диаграмму. Правила те же, что на
+ * сервере (backend/app/services/diagram_icons.py:_check_use_references): <use> не больше MAX_USE_ELEMENTS, и <use> не ссылается на
+ * элемент, который сам <use> или содержит <use>. Сервер отвергает такую иконку при записи; здесь — рубеж для уже сохранённых иконок.
+ * Снимается только нарушающий <use>, остальная иконка остаётся. Меняет дерево на месте.
+ */
+function dropAmplifyingUse(root: ParentNode): void {
+  const uses = Array.from(root.querySelectorAll('use'))
+  if (uses.length === 0) return
+  // Элементов с одним id может быть несколько: браузер возьмёт первый, поэтому проверяются все.
+  const targetsById = new Map<string, Element[]>()
+  for (const el of Array.from(root.querySelectorAll('[id]'))) {
+    const id = el.getAttribute('id') ?? ''
+    targetsById.set(id, [...(targetsById.get(id) ?? []), el])
+  }
+  const doomed = new Set<Element>(uses.slice(MAX_USE_ELEMENTS))
+  for (const use of uses) {
+    const reference = (use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').trim()
+    if (!reference.startsWith('#')) continue
+    const chained = (targetsById.get(reference.slice(1)) ?? []).some((target) => target.matches('use') || target.querySelector('use') !== null)
+    if (chained) doomed.add(use)
+  }
+  for (const use of doomed) use.remove()
+}
+
+/**
+ * Очистка по общим правилам: DOMPurify отдаёт очищенное дерево (body inert-документа), в нём снимаются размножающие <use>; в строку
+ * оно превращается один раз — вызывающим. `null` — разметку не удалось разобрать или она пуста.
+ */
+function sanitizeToBody(svgMarkup: string | null | undefined): Element | null {
+  if (!svgMarkup) return null
+  // RETURN_DOM: DOMPurify не превращает дерево в строку — дальше оно правится на месте и сериализуется ровно один раз.
+  const body = purify.sanitize(svgMarkup, { ...SANITIZE_CONFIG, RETURN_DOM: true })
+  if (!(body instanceof Element)) return null
+  dropAmplifyingUse(body)
+  return body
 }
 
 /** Ссылка на элемент вида `url(#id)` в значении атрибута (кавычки и пробелы внутри скобок допустимы). */
@@ -179,10 +221,8 @@ function prefixIdsInPlace(root: ParentNode, prefix: string): void {
  *   //   → '<svg><defs><linearGradient id="ic0-g"></linearGradient></defs><rect fill="url(#ic0-g)"></rect></svg>'
  */
 export function sanitizeSvgIsolated(svgMarkup: string | null | undefined, idPrefix: string): string {
-  if (!svgMarkup) return ''
-  // RETURN_DOM: DOMPurify отдаёт очищенное дерево (body inert-документа), не превращая его в строку — переименование идёт по нему.
-  const body = purify.sanitize(svgMarkup, { ...SANITIZE_CONFIG, RETURN_DOM: true })
-  if (!(body instanceof Element)) return '' // DOMPurify вернул null: разметку не удалось разобрать
-  prefixIdsInPlace(body, idPrefix.replace(/[^A-Za-z0-9_-]/g, '_'))
+  const body = sanitizeToBody(svgMarkup)
+  if (body === null) return '' // пусто или DOMPurify не смог разобрать разметку
+  prefixIdsInPlace(body, idPrefix.replace(/[^A-Za-z0-9_-]/g, '_')) // переименование идёт по очищенному дереву
   return body.innerHTML
 }

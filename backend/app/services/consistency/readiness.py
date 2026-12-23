@@ -59,7 +59,7 @@ def affected_objects(finding: Finding) -> set[tuple[str, str]]:
 
 
 def _total(session: Session, spec: SheetSpec) -> int:
-    def count(model: type) -> int:
+    def count(model: Any) -> int:
         query = select(func.count()).select_from(model)
         return session.scalar(query.where(model.is_active.is_(True)) if spec.active_only else query) or 0
 

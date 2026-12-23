@@ -113,7 +113,7 @@ def _content(connection: sqlite3.Connection) -> dict[str, list[tuple]]:
 
 @pytest.mark.sqlite_only
 def test_the_image_equals_what_the_application_seeds_on_an_empty_database(monkeypatch):
-    """Снимок не должен расходиться с настоящим стартом: рядом строится вторая база тем же `seed_catalogs_on_startup` напрямую."""
+    """Снимок не должен расходиться с настоящим стартом: рядом строится вторая база тем же `prepare_data_on_startup` напрямую."""
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool, future=True)
     schema_template = suite._sqlite_schema_template()
 
@@ -125,7 +125,7 @@ def test_the_image_equals_what_the_application_seeds_on_an_empty_database(monkey
         schema_template.backup(dbapi_connection)
 
     monkeypatch.setattr(app_main, "SessionLocal", sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False))
-    app_main.seed_catalogs_on_startup()
+    app_main.prepare_data_on_startup()
 
     seeded_directly = _content(engine.raw_connection().driver_connection)
     from_image = _content(suite._startup_image())

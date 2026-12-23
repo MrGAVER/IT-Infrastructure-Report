@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Sequence
 from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import delete, select
@@ -71,11 +72,38 @@ def get_information_system_details(system_id: str, session: Session) -> dict[str
 _LINKED_TABLE_SPECS = [("departments", ISDepartment), ("protocols", ISProtocol), ("placement_assets", ISPlacementAsset)]
 
 
-def _sync_linked_table(key: str, model, items: Any, system_id: str, session: Session) -> None:
+# Колонки связанных таблиц ИС, которые клиент не задаёт: ключ строки, метки времени и ссылка на саму ИС.
+_AUTOMATIC_COLUMNS = frozenset({"id", "created_at", "updated_at", "information_system_id"})
+
+
+def _row_for_item(existing_map: dict[str, Any], item: dict[str, Any], make_new: Callable[[], Any], not_owned_message: str) -> Any:
+    """Строка ORM для элемента запроса: существующая по `id` либо новая; чужой `id` — 422."""
+    item_id = item.get("id")
+    obj = existing_map.get(item_id) if item_id else make_new()
+    if obj is None:
+        raise HTTPException(422, not_owned_message)
+    return obj
+
+
+def _assign_item_columns(obj: Any, model: Any, item: dict[str, Any]) -> None:
+    """Переносит в строку колонки модели, присланные в элементе запроса (кроме автоматических)."""
+    for col in inspect(model).columns:
+        if col.key in _AUTOMATIC_COLUMNS or col.key not in item:
+            continue
+        value = item[col.key]
+        # Пустая строка из отключённого или не выбранного <select> не должна попасть в колонку внешнего ключа:
+        # это не NULL, и SQLite/PostgreSQL отклонят её нарушением внешнего ключа вместо «значения нет».
+        # Приводим к NULL только для колонок внешних ключей.
+        if value == "" and col.foreign_keys:
+            value = None
+        setattr(obj, col.key, value)
+
+
+def _sync_linked_table(key: str, model: Any, items: Any, system_id: str, session: Session) -> None:
     """Синхронизирует одну из простых связанных таблиц ИС (ISDepartment/ISProtocol/
     ISPlacementAsset — все три остаются актуальными наравне с information_system_sources, просто
     описывают другой аспект ИС). Вынесено из sync_information_system_details(), чтобы снизить
-    цикломатическую сложность внешней функции (была 25) — сама логика не изменена.
+    цикломатическую сложность внешней функции — сама логика не изменена.
 
     Протоколы ИС до записи проходят _prepare_protocol_items (пропуск пустых строк, проверка записи
     справочника и уникальности номеров портов) — остальные таблицы пишутся как есть."""
@@ -87,20 +115,10 @@ def _sync_linked_table(key: str, model, items: Any, system_id: str, session: Ses
     for item in items:
         if not isinstance(item, dict):
             continue
-        obj = existing_map.get(item.get("id")) if item.get("id") else model(information_system_id=system_id)
-        if obj is None:
-            raise HTTPException(422, f"Запись {key} не принадлежит выбранной ИС")
+        obj = _row_for_item(existing_map, item, lambda: model(information_system_id=system_id), f"Запись {key} не принадлежит выбранной ИС")
         if not getattr(obj, "id", None):
             session.add(obj)
-        for col in inspect(model).columns:
-            if col.key not in {"id", "created_at", "updated_at", "information_system_id"} and col.key in item:
-                value = item[col.key]
-                # Пустая строка из отключённого или не выбранного <select> не должна попасть в колонку внешнего ключа:
-                # это не NULL, и SQLite/PostgreSQL отклонят её нарушением внешнего ключа вместо «значения нет».
-                # Приводим к NULL только для колонок внешних ключей.
-                if value == "" and col.foreign_keys:
-                    value = None
-                setattr(obj, col.key, value)
+        _assign_item_columns(obj, model, item)
         # obj.id ниже нужен только затем, чтобы отличить *существующие* строки, на которые ещё есть ссылки: у них он уже
         # известен из запроса выше, поэтому достаточно одного flush() после цикла (а не по одному на запись);
         # идентификатор для новых строк здесь не требуется.
@@ -168,7 +186,10 @@ def _sync_source_ip_addresses(source_id: str, ip_items: Any, session: Session) -
 # в двух строках ничего не добавляет к отчёту (форма ИС такие повторы уже не предлагает — см.
 # ISSourcesListEditor.vue). Физические серверы/оборудование и ручные строки намеренно не ограничены: решение
 # для них не принято. значение — (подпись для сообщения об ошибке, модель с полем name).
-_UNIQUE_SOURCE_OWNERS = {SourceType.VM: ("ВМ", VirtualMachine), SourceType.CONTAINER: ("Контейнер", Container)}
+_UNIQUE_SOURCE_OWNERS: dict[str, tuple[str, Any]] = {
+    SourceType.VM: ("ВМ", VirtualMachine),
+    SourceType.CONTAINER: ("Контейнер", Container),
+}
 
 
 def _unique_source_key(item: Any) -> tuple[str, str] | None:
@@ -185,7 +206,9 @@ def _unique_source_key(item: Any) -> tuple[str, str] | None:
     return source_type, owner_id
 
 
-def _assert_no_new_duplicate_sources(source_items: list[Any], existing_sources: list[InformationSystemSource], session: Session) -> None:
+def _assert_no_new_duplicate_sources(
+    source_items: list[Any], existing_sources: Sequence[InformationSystemSource], session: Session
+) -> None:
     """422, если запрос ДОБАВЛЯЕТ повтор ВМ/контейнера в той же ИС. Уже сохранённые дубли (данные до появления
     проверки, БД их допускает) не блокируют сохранение ИС: ключ нарушает правило только когда в запросе его строк
     больше, чем и одной, и уже сохранённых. Так дубль можно оставить как есть или убрать, но нельзя нарастить —
@@ -201,6 +224,25 @@ def _assert_no_new_duplicate_sources(source_items: list[Any], existing_sources: 
         owner = session.get(model, owner_id)  # запрос — только на пути ошибки, не на каждом сохранении
         names.append(f"{label} «{owner.name if owner else owner_id}»")
     raise HTTPException(422, "Уже добавлено в эту ИС: " + ", ".join(names))
+
+
+_SOURCE_FIELDS = ("source_type", "owner_id", "purpose", "role", "external_interaction")
+
+
+def _assign_source_fields(obj: InformationSystemSource, item: dict[str, Any]) -> None:
+    for field in _SOURCE_FIELDS:
+        value = item.get(field)
+        # Same empty-string-vs-NULL issue as above: a disabled select (когда выбранному
+        # source_type владелец не нужен, например 'manual') по-прежнему присылает '', а не null.
+        if value == "" and field == "owner_id":
+            value = None
+        setattr(obj, field, value)
+
+
+def _delete_source(obj: InformationSystemSource, session: Session) -> None:
+    """Удаляет источник вместе с IP-адресами, которыми он владеет."""
+    session.execute(delete(IPAddress).where(IPAddress.owner_type == OwnerType.INFORMATION_SYSTEM_SOURCE, IPAddress.owner_id == obj.id))
+    session.delete(obj)
 
 
 def _sync_information_system_sources(system_id: str, source_items: Any, session: Session) -> None:
@@ -219,22 +261,15 @@ def _sync_information_system_sources(system_id: str, source_items: Any, session:
     for item in source_items:
         if not isinstance(item, dict):
             continue
-        source_type = item.get("source_type") or SourceType.MANUAL
-        if source_type not in SourceType.ALL:
+        if (item.get("source_type") or SourceType.MANUAL) not in SourceType.ALL:
             raise HTTPException(422, "Недопустимый тип источника")
-        obj = source_map.get(item.get("id")) if item.get("id") else InformationSystemSource(information_system_id=system_id)
-        if obj is None:
-            raise HTTPException(422, "Источник не принадлежит выбранной ИС")
+        obj = _row_for_item(
+            source_map, item, lambda: InformationSystemSource(information_system_id=system_id), "Источник не принадлежит выбранной ИС"
+        )
         is_new = not getattr(obj, "id", None)
         if is_new:
             session.add(obj)
-        for k in ("source_type", "owner_id", "purpose", "role", "external_interaction"):
-            value = item.get(k)
-            # Same empty-string-vs-NULL issue as above: a disabled select (когда выбранному
-            # source_type владелец не нужен, например 'manual') по-прежнему присылает '', а не null.
-            if value == "" and k == "owner_id":
-                value = None
-            setattr(obj, k, value)
+        _assign_source_fields(obj, item)
         if is_new:
             session.flush()  # нужен obj.id ниже — для владения вложенными IP этой строки
         seen.add(obj.id)
@@ -242,10 +277,7 @@ def _sync_information_system_sources(system_id: str, source_items: Any, session:
     session.flush()
     for obj in existing_sources:
         if obj.id not in seen:
-            session.execute(
-                delete(IPAddress).where(IPAddress.owner_type == OwnerType.INFORMATION_SYSTEM_SOURCE, IPAddress.owner_id == obj.id)
-            )
-            session.delete(obj)
+            _delete_source(obj, session)
 
 
 def sync_information_system_details(system_id: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:

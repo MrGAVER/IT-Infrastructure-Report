@@ -35,7 +35,7 @@ def startup_session_factory(tmp_path, monkeypatch):
 
 def test_empty_database_gives_actionable_message(startup_session_factory):
     with pytest.raises(RuntimeError) as caught:
-        app_main.seed_catalogs_on_startup()
+        app_main.prepare_data_on_startup()
 
     message = str(caught.value)
     assert "alembic upgrade head" in message
@@ -53,7 +53,7 @@ def test_message_is_the_module_constant_and_names_both_run_modes():
 def test_failed_start_does_not_create_tables(startup_session_factory):
     _, engine = startup_session_factory
     with pytest.raises(RuntimeError):
-        app_main.seed_catalogs_on_startup()
+        app_main.prepare_data_on_startup()
     assert inspect(engine).get_table_names() == []
 
 
@@ -61,7 +61,7 @@ def test_migrated_database_starts_normally(startup_session_factory):
     factory, engine = startup_session_factory
     Base.metadata.create_all(engine)
 
-    app_main.seed_catalogs_on_startup()  # не должно падать
+    app_main.prepare_data_on_startup()  # не должно падать
 
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(CatalogSeedMarker)) == 1
@@ -78,4 +78,4 @@ def test_other_database_errors_are_not_masked(startup_session_factory, monkeypat
     monkeypatch.setattr(app_main, "seed_defaults", failing_seed)
 
     with pytest.raises(OperationalError, match="database is locked"):
-        app_main.seed_catalogs_on_startup()
+        app_main.prepare_data_on_startup()

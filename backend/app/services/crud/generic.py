@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 from fastapi import HTTPException
-from sqlalchemy import String, func, or_, select
+from sqlalchemy import Select, String, func, or_, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.inspection import inspect
 from sqlalchemy.orm import Session
@@ -44,11 +44,11 @@ def _parse_range_datetime(value: str, *, end_of_day: bool) -> datetime:
         raise HTTPException(422, f"Некорректная дата: {value}") from exc
 
 
-def _apply_ordering(stmt, model):
+def _apply_ordering(stmt: Select[Any], model: Any) -> Select[Any]:
     return stmt.order_by(*hooks_for(model).ordering(model))
 
 
-def _apply_search(stmt, model, q: str | None):
+def _apply_search(stmt: Select[Any], model: Any, q: str | None) -> Select[Any]:
     """Поиск q: подстрока без учёта регистра по всем текстовым колонкам модели."""
     if not q:
         return stmt
@@ -64,7 +64,7 @@ _TRUE_TEXTS = frozenset({"1", "true", "yes"})
 _FALSE_TEXTS = frozenset({"0", "false", "no"})
 
 
-def _coerce_filter_value(col, value: str):
+def _coerce_filter_value(col: Any, value: str) -> Any:
     """Приводит строку из query-параметра к python-типу колонки (bool, int); остальные типы — как есть.
 
     Без приведения значение уходит в запрос строкой: на PostgreSQL сравнение boolean/integer с varchar — ошибка (500),
@@ -88,7 +88,7 @@ def _coerce_filter_value(col, value: str):
     return value
 
 
-def _apply_filters(stmt, model, filters: dict[str, str] | None):
+def _apply_filters(stmt: Select[Any], model: Any, filters: dict[str, str] | None) -> Select[Any]:
     """Фильтры «поле = значение» (значение приводится к типу колонки); пустое значение означает IS NULL; неизвестное поле — 422."""
     if not filters:
         return stmt
@@ -101,7 +101,7 @@ def _apply_filters(stmt, model, filters: dict[str, str] | None):
     return stmt
 
 
-def _apply_date_range(stmt, model, date_from: str | None, date_to: str | None):
+def _apply_date_range(stmt: Select[Any], model: Any, date_from: str | None, date_to: str | None) -> Select[Any]:
     if date_from:
         stmt = stmt.where(model.created_at >= _parse_range_datetime(date_from, end_of_day=False))
     if date_to:
@@ -109,7 +109,7 @@ def _apply_date_range(stmt, model, date_from: str | None, date_to: str | None):
     return stmt
 
 
-def _enrich_rows(model, rows, session: Session):
+def _enrich_rows(model: Any, rows: Any, session: Session) -> Any:
     return hooks_for(model).enrich_rows(rows, session)
 
 
@@ -123,7 +123,7 @@ def list_resource(
     date_from: str | None = None,
     date_to: str | None = None,
     with_total: bool = True,
-):
+) -> dict[str, Any]:
     """Страница записей ресурса. `total` — число всех записей, подходящих под фильтры: нужен интерфейсу для пагинации.
 
     with_total=False пропускает COUNT(*) (`total` — None) для читателя, который идёт по страницам до конца и сам определяет конец по
@@ -157,7 +157,7 @@ def _translated_write_errors(resource: str, session: Session, data: dict | None 
         raise
 
 
-def create_resource(resource: str, payload: dict[str, Any], session: Session):
+def create_resource(resource: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:
     ensure_writable(resource)
     payload = validate_payload_schema(resource, payload, is_update=False)
     model = model_for(resource)
@@ -212,7 +212,7 @@ def _assert_not_stale(obj: Any, expected: Any) -> None:
         raise HTTPException(409, {"code": ErrorCode.STALE_RECORD, "message": _STALE_RECORD_MESSAGE})
 
 
-def update_resource(resource: str, item_id: str, payload: dict[str, Any], session: Session):
+def update_resource(resource: str, item_id: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:
     ensure_writable(resource)
     payload = validate_payload_schema(resource, payload, is_update=True)
     # with_for_update: на PostgreSQL строка блокируется до commit, и два одновременных PUT выстраиваются в очередь — второй увидит

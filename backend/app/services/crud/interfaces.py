@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
@@ -98,11 +99,11 @@ def _diff_port_vlan_links(
         else:
             session.delete(link)
     for vlan_id in wanted_vlan_ids:
-        link = kept.get(vlan_id)
-        if link is None:
+        kept_link = kept.get(vlan_id)
+        if kept_link is None:
             session.add(InterfaceVLAN(interface_id=obj.id, vlan_id=vlan_id, mode=vlan_mode))
-        elif link.mode != vlan_mode:
-            link.mode = vlan_mode  # реальная правка ORM видит как изменение; присвоение того же значения изменением не считается
+        elif kept_link.mode != vlan_mode:
+            kept_link.mode = vlan_mode  # реальная правка ORM видит как изменение; присвоение того же значения изменением не считается
 
 
 def _replace_port_vlans(
@@ -237,7 +238,7 @@ def _allowed_vlans_for_device(device: PhysicalDevice, session: Session) -> set[s
     return allowed_type | allowed_device
 
 
-def _remove_stale_interfaces(existing: list[DeviceInterface], incoming_ids: set[str], session: Session) -> None:
+def _remove_stale_interfaces(existing: Sequence[DeviceInterface], incoming_ids: set[str], session: Session) -> None:
     """Удаляет порты, которых нет в payload, вместе с их подинтерфейсами, IP и открытыми портами (если порт не подключён)."""
     stale = [obj for obj in existing if obj.id not in incoming_ids]
     assert_interfaces_not_connected(stale, session)
@@ -300,14 +301,14 @@ def _resolve_port_object(
         obj = DeviceInterface(physical_device_id=device_id)
         session.add(obj)
         return obj
-    obj = existing_map.get(iid)
-    if not obj:
+    existing = existing_map.get(iid)
+    if not existing:
         raise HTTPException(422, "Интерфейс не принадлежит выбранному физическому устройству")
     incoming_ids.add(iid)
-    return obj
+    return existing
 
 
-def sync_interfaces(device_id: str, payload: dict[str, Any], session: Session):
+def sync_interfaces(device_id: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:
     """Атомарная синхронизация портов устройства с payload (полное желаемое состояние: порты, группы, подинтерфейсы, подключения).
 
     Версия устройства (updated_at) сдвигается, только если реально изменилась хоть одна вложенная строка: форма устройства сохраняется

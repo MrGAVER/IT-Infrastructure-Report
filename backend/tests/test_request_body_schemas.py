@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 
 from app.main import app
-from app.services.connection_query import MAX_SEARCH_LENGTH
+from app.constants import MAX_SEARCH_LENGTH
 
 MISSING = "нет-такого"  # id, которого нет в БД: по нему видно, что отвечает первым — 404 или проверка тела
 
