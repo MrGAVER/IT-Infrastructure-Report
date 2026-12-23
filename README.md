@@ -40,5 +40,5 @@ docker compose up --build
 ## История изменений
 
 Полная хронология версий вынесена в отдельные файлы: текущие версии и блоки «Не выпущено» — [CHANGELOG.md](./CHANGELOG.md), более ранние — архивы по линиям версий в [docs/changelog/](./docs/changelog/) (записи в каждом файле идут от новых к старым).
-Текущая версия: **2.166.2** (источник — `APP_VERSION` в `backend/app/config.py`; публичный `GET /api/v1/health` версию не отдаёт, она видна в `/openapi.json`, если включён `INFRA_REGISTRY_ENABLE_DOCS`).
+Текущая версия: **2.167.0** (источник — `APP_VERSION` в `backend/app/config.py`; публичный `GET /api/v1/health` версию не отдаёт, она видна в `/openapi.json`, если включён `INFRA_REGISTRY_ENABLE_DOCS`).
 
