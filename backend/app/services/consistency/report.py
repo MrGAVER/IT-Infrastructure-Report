@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from fastapi import HTTPException
@@ -45,11 +45,7 @@ def build_consistency_report(
     за пределами возвращённой страницы.
     Неизвестный код правила, номер листа или значение `approval` — 422.
     """
-    bad_sheets = sorted(set(sheets or ()) - set(SHEETS))
-    if bad_sheets:
-        raise HTTPException(status_code=422, detail=f"неизвестные листы отчёта: {bad_sheets}; допустимы {list(SHEETS)}")
-    if approval not in APPROVAL_FILTERS:
-        raise HTTPException(status_code=422, detail=f"неизвестный отбор по одобрению: {approval!r}; допустимы {list(APPROVAL_FILTERS)}")
+    _check_selection(sheets, approval)
     try:
         findings = run_checks(session, rules=rules, categories=categories, severities=severities, sheets=sheets)
     except ValueError as exc:
@@ -60,11 +56,9 @@ def build_consistency_report(
     by_approval = {"active": len(pairs) - approved_count, "approved": approved_count}
     # Устаревшие одобрения видны только по ПОЛНОМУ набору находок: при отборе по правилам, категории, важности или листу их не отличить от
     # одобрений проблем, чьё правило просто не запускали.
-    unfiltered = rules is None and categories is None and severities is None and sheets is None
-    current = {fingerprint for _, fingerprint in pairs}
-    stale = sum(1 for fingerprint in approvals if fingerprint not in current) if unfiltered else None
-    if approval != "all":
-        pairs = [(item, fingerprint) for item, fingerprint in pairs if (fingerprint in approvals) == (approval == "approved")]
+    unfiltered = all(selector is None for selector in (rules, categories, severities, sheets))
+    stale = _stale_approvals(approvals, pairs) if unfiltered else None
+    pairs = _by_approval_filter(pairs, approvals, approval)
     selected = [item for item, _ in pairs]
     page = pairs[offset : offset + limit]
     summary = summarize(selected)
@@ -76,12 +70,33 @@ def build_consistency_report(
         "truncated": offset + len(page) < len(selected),
         "stale_approvals": stale,
         "summary": summary,
-        "findings": [
-            {
-                **item.to_dict(),
-                "approved": fingerprint in approvals,
-                "approval": approval_to_dict(approvals[fingerprint]) if fingerprint in approvals else None,
-            }
-            for item, fingerprint in page
-        ],
+        "findings": [_finding_row(item, fingerprint, approvals) for item, fingerprint in page],
     }
+
+
+def _check_selection(sheets: Collection[int] | None, approval: str) -> None:
+    """422 на неизвестный номер листа или значение отбора по одобрению (до запуска проверок)."""
+    bad_sheets = sorted(set(sheets or ()) - set(SHEETS))
+    if bad_sheets:
+        raise HTTPException(status_code=422, detail=f"неизвестные листы отчёта: {bad_sheets}; допустимы {list(SHEETS)}")
+    if approval not in APPROVAL_FILTERS:
+        raise HTTPException(status_code=422, detail=f"неизвестный отбор по одобрению: {approval!r}; допустимы {list(APPROVAL_FILTERS)}")
+
+
+def _stale_approvals(approvals: Mapping[str, Any], pairs: list[tuple[Any, str]]) -> int:
+    """Сколько одобрений не соответствует ни одной текущей находке."""
+    current = {fingerprint for _, fingerprint in pairs}
+    return sum(1 for fingerprint in approvals if fingerprint not in current)
+
+
+def _by_approval_filter(pairs: list[tuple[Any, str]], approvals: Mapping[str, Any], approval: str) -> list[tuple[Any, str]]:
+    """Находки выбранного отбора: `all` — все, `approved` — одобренные, `active` — требующие внимания."""
+    if approval == "all":
+        return pairs
+    return [(item, fingerprint) for item, fingerprint in pairs if (fingerprint in approvals) == (approval == "approved")]
+
+
+def _finding_row(item: Any, fingerprint: str, approvals: Mapping[str, Any]) -> dict[str, Any]:
+    """Находка для ответа API: её поля плюс признак и описание одобрения."""
+    approved = fingerprint in approvals
+    return {**item.to_dict(), "approved": approved, "approval": approval_to_dict(approvals[fingerprint]) if approved else None}
