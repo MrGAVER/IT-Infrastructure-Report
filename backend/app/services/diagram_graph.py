@@ -51,8 +51,8 @@ import math
 import threading
 import uuid
 from collections import OrderedDict, defaultdict
-from collections.abc import Iterable, Mapping
-from typing import Optional
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -147,6 +147,18 @@ def parse_scope_filter(raw: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _index_by_id(rows: Iterable[Any]) -> dict[str, Any]:
+    return {row.id: row for row in rows}
+
+
+def _group_by(rows: Iterable[Any], key: Callable[[Any], str]) -> dict[str, list[Any]]:
+    """Строки по значению ключа, внутри группы — в порядке входа; обращение к отсутствующему ключу даёт пустой список."""
+    grouped: dict[str, list[Any]] = defaultdict(list)
+    for row in rows:
+        grouped[key(row)].append(row)
+    return grouped
+
+
 class GraphContext:
     """Все справочники реестра в одном контейнере — переиспользуются на всех этапах построения графа: фильтрация охвата, узлы, рёбра,
     группировка.
@@ -180,54 +192,30 @@ class GraphContext:
         all_vlans_effective: Optional[Mapping[str, Iterable[str]]] = None,
         connections: Iterable[Connection] = (),
     ):
-        self.devices = {row.id: row for row in devices}
-        self.device_types = {row.id: row for row in device_types}
-        self.categories = {row.id: row for row in categories}
-        self.manufacturers = {row.id: row for row in manufacturers}
-        self.models = {row.id: row for row in models}
-        self.icons = {row.id: row for row in icons}
-        self.buildings = {row.id: row for row in buildings}
-        self.structural_units = {row.id: row for row in structural_units}
-        self.vlans = {row.id: row for row in vlans}
-        self.connection_types = {row.id: row for row in connection_types}
+        self.devices = _index_by_id(devices)
+        self.device_types = _index_by_id(device_types)
+        self.categories = _index_by_id(categories)
+        self.manufacturers = _index_by_id(manufacturers)
+        self.models = _index_by_id(models)
+        self.icons = _index_by_id(icons)
+        self.buildings = _index_by_id(buildings)
+        self.structural_units = _index_by_id(structural_units)
+        self.vlans = _index_by_id(vlans)
+        self.connection_types = _index_by_id(connection_types)
 
-        self.interfaces_by_device: dict[str, list[DeviceInterface]] = defaultdict(list)
-        for iface in interfaces:
-            self.interfaces_by_device[iface.physical_device_id].append(iface)
+        self.interfaces_by_device: dict[str, list[DeviceInterface]] = _group_by(interfaces, lambda iface: iface.physical_device_id)
         self.interfaces_by_id = {i.id: i for ifaces in self.interfaces_by_device.values() for i in ifaces}
         self._interface_position = {i.id: position for ifaces in self.interfaces_by_device.values() for position, i in enumerate(ifaces)}
-
-        self.interface_ips_by_interface: dict[str, list[IPAddress]] = defaultdict(list)
-        for ip in interface_ips:
-            self.interface_ips_by_interface[ip.owner_id].append(ip)
+        self.interface_ips_by_interface: dict[str, list[IPAddress]] = _group_by(interface_ips, lambda ip: ip.owner_id)
 
         # Подинтерфейсы портов: их IP попадают в IP узла устройства, а VLAN — во VLAN ребра порта-родителя
-        # (подинтерфейс на VLAN 10 — это VLAN 10 на линии). Порядок — по номеру VLAN, затем по имени.
-        self.subinterfaces_by_interface: dict[str, list[DeviceSubinterface]] = defaultdict(list)
-        ordered_subinterfaces = sorted(
-            subinterfaces,
-            key=lambda sub: (self.vlans[sub.vlan_id].vlan_id if sub.vlan_id in self.vlans else 0, sub.name.casefold(), sub.id),
+        # (подинтерфейс на VLAN 10 — это VLAN 10 на линии).
+        self.subinterfaces_by_interface: dict[str, list[DeviceSubinterface]] = _group_by(
+            self._ordered_subinterfaces(subinterfaces), lambda sub: sub.parent_interface_id
         )
-        for sub in ordered_subinterfaces:
-            self.subinterfaces_by_interface[sub.parent_interface_id].append(sub)
-        self.subinterface_ips_by_subinterface: dict[str, list[IPAddress]] = defaultdict(list)
-        for ip in subinterface_ips:
-            self.subinterface_ips_by_subinterface[ip.owner_id].append(ip)
-
-        self.device_vlans_by_device: dict[str, list[PhysicalDeviceVLAN]] = defaultdict(list)
-        for link in device_vlans:
-            self.device_vlans_by_device[link.physical_device_id].append(link)
-
-        # VLAN порта: выбранные (interface_vlans) или, у порта с «Все VLAN», — все VLAN его устройства (services/port_vlans.py).
-        self.interface_vlan_ids_by_interface: dict[str, list[str]] = defaultdict(list)
-        all_vlans_ids = {i.id for i in self.interfaces_by_id.values() if carries_all_vlans(i)}
-        for link in interface_vlans:
-            if link.interface_id not in all_vlans_ids:
-                self.interface_vlan_ids_by_interface[link.interface_id].append(link.vlan_id)
-        for interface_id, vlan_ids in (all_vlans_effective or {}).items():
-            self.interface_vlan_ids_by_interface[interface_id] = sorted(
-                vlan_ids, key=lambda v: (self.vlans[v].vlan_id if v in self.vlans else 0, v)
-            )
+        self.subinterface_ips_by_subinterface: dict[str, list[IPAddress]] = _group_by(subinterface_ips, lambda ip: ip.owner_id)
+        self.device_vlans_by_device: dict[str, list[PhysicalDeviceVLAN]] = _group_by(device_vlans, lambda link: link.physical_device_id)
+        self.interface_vlan_ids_by_interface = self._interface_vlan_ids(interface_vlans, all_vlans_effective)
 
         self.connections = list(connections)
 
@@ -238,6 +226,27 @@ class GraphContext:
             models_by_id=self.models,
             icons_by_id=self.icons,
         )
+
+    def _vlan_number(self, vlan_id: str) -> int:
+        """Номер VLAN по id записи; VLAN, которого нет в справочнике, считается нулевым (сортируется первым)."""
+        return self.vlans[vlan_id].vlan_id if vlan_id in self.vlans else 0
+
+    def _ordered_subinterfaces(self, subinterfaces: Iterable[DeviceSubinterface]) -> list[DeviceSubinterface]:
+        """Подинтерфейсы по номеру VLAN, затем по имени (без учёта регистра), затем по id."""
+        return sorted(subinterfaces, key=lambda sub: (self._vlan_number(sub.vlan_id), sub.name.casefold(), sub.id))
+
+    def _interface_vlan_ids(
+        self, interface_vlans: Iterable[InterfaceVLAN], all_vlans_effective: Optional[Mapping[str, Iterable[str]]]
+    ) -> dict[str, list[str]]:
+        """VLAN порта: выбранные (interface_vlans) или, у порта с «Все VLAN», — все VLAN его устройства (services/port_vlans.py)."""
+        vlan_ids: dict[str, list[str]] = defaultdict(list)
+        all_vlans_ids = {i.id for i in self.interfaces_by_id.values() if carries_all_vlans(i)}
+        for link in interface_vlans:
+            if link.interface_id not in all_vlans_ids:
+                vlan_ids[link.interface_id].append(link.vlan_id)
+        for interface_id, effective in (all_vlans_effective or {}).items():
+            vlan_ids[interface_id] = sorted(effective, key=lambda v: (self._vlan_number(v), v))
+        return vlan_ids
 
     @classmethod
     def load(cls, session: Session) -> GraphContext:
