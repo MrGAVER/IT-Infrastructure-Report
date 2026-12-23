@@ -169,7 +169,9 @@ describe('audit-gate: причина ошибки самого npm audit', () =>
 })
 
 describe('audit-gate: запуск npm audit', () => {
-  const spawned = (stdout: string, extra: { status?: number; error?: Error } = {}) => () => ({ stdout, stderr: '', status: 0, ...extra })
+  const spawned =
+    (stdout: string, extra: { status?: number; error?: Error } = {}) =>
+    () => ({ stdout, stderr: '', status: 0, ...extra })
 
   it('передаёт оболочке одну строку без массива аргументов (иначе DEP0190)', () => {
     const calls: unknown[][] = []
