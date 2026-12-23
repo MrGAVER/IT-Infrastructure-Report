@@ -174,18 +174,51 @@ def _validate_cell_content(
     _validate_style(cell.get("style"), f"{style_where}, колонка {col}")
 
 
-def _validate_row(
-    meta: dict[str, dict[str, Any]], n_cols: int, rows: list[Any], ri: int, pending_spans: list[tuple[int, int, int]], location: str
-) -> None:
-    row = rows[ri]
-    where = f"{location}: строка {ri + 1}"
+def _row_cells(row: Any, where: str) -> list[Any]:
+    """Ячейки строки шаблона; строка не объект или без единой ячейки — ошибка."""
     if not isinstance(row, dict):
         raise ReportBuilderError(f"{where} задана некорректно")
     cells = row.get("cells") or []
     if not cells:
         raise ReportBuilderError(f"{where} без единой ячейки")
-    repeat = bool(row.get("repeat"))
-    root_entity = _validate_data_source(meta, row.get("data_source"), f"{location}, строка {ri + 1}") if repeat else None
+    return cells
+
+
+def _validate_cell_placement(
+    cell: Any,
+    n_cols: int,
+    rows: list[Any],
+    ri: int,
+    repeat: bool,
+    where: str,
+    consumed_above: set[int],
+    occupied: list[tuple[int, int]],
+) -> tuple[int, int, int]:
+    """Положение ячейки в строке: номер колонки, объединения (в пределах листа, не поверх занятых колонок и повторяющихся строк) и
+    перекрытие с соседями по строке. Занятые колонки дописывает в `occupied`; возвращает (колонка, конец объединения, rowspan)."""
+    if not isinstance(cell, dict):
+        raise ReportBuilderError(f"{where} содержит некорректную ячейку")
+    col = cell.get("col")
+    if not isinstance(col, int) or isinstance(col, bool) or col < 0 or col >= n_cols:
+        raise ReportBuilderError(f"{where} — некорректный номер колонки {col!r}")
+    _colspan, rowspan, end_col = _cell_spans(cell, col, n_cols, where)
+    if rowspan > 1:
+        _validate_vertical_merge(rows, ri, rowspan, col, repeat, where)
+    if any(c in consumed_above for c in range(col, end_col)):
+        raise ReportBuilderError(f"{where}, колонка {col} уже занята объединением из строки выше")
+    if any(col < e and s < end_col for s, e in occupied):
+        raise ReportBuilderError(f"{where} — ячейки в колонке {col} перекрываются")
+    occupied.append((col, end_col))
+    return col, end_col, rowspan
+
+
+def _validate_row(
+    meta: dict[str, dict[str, Any]], n_cols: int, rows: list[Any], ri: int, pending_spans: list[tuple[int, int, int]], location: str
+) -> None:
+    where = f"{location}: строка {ri + 1}"
+    cells = _row_cells(rows[ri], where)
+    repeat = bool(rows[ri].get("repeat"))
+    root_entity = _validate_data_source(meta, rows[ri].get("data_source"), f"{location}, строка {ri + 1}") if repeat else None
 
     # Пришедшие "сверху" объединения по вертикали занимают часть колонок этой строки — по
     # построению (обрабатываем строки по порядку) все элементы pending_spans относятся к строкам
@@ -193,19 +226,7 @@ def _validate_row(
     consumed_above = {c for (end_row, start, stop) in pending_spans if end_row > ri for c in range(start, stop)}
     occupied: list[tuple[int, int]] = []
     for cell in cells:
-        if not isinstance(cell, dict):
-            raise ReportBuilderError(f"{where} содержит некорректную ячейку")
-        col = cell.get("col")
-        if not isinstance(col, int) or isinstance(col, bool) or col < 0 or col >= n_cols:
-            raise ReportBuilderError(f"{where} — некорректный номер колонки {col!r}")
-        _colspan, rowspan, end_col = _cell_spans(cell, col, n_cols, where)
-        if rowspan > 1:
-            _validate_vertical_merge(rows, ri, rowspan, col, repeat, where)
-        if any(c in consumed_above for c in range(col, end_col)):
-            raise ReportBuilderError(f"{where}, колонка {col} уже занята объединением из строки выше")
-        if any(col < e and s < end_col for s, e in occupied):
-            raise ReportBuilderError(f"{where} — ячейки в колонке {col} перекрываются")
-        occupied.append((col, end_col))
+        col, end_col, rowspan = _validate_cell_placement(cell, n_cols, rows, ri, repeat, where, consumed_above, occupied)
         _validate_cell_content(meta, cell, col, repeat, root_entity, where, f"{location}, строка {ri + 1}")
         if rowspan > 1:
             pending_spans.append((ri + rowspan, col, end_col))
