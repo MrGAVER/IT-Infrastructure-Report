@@ -58,7 +58,10 @@ git, а не в комментариях кода: комментарий отв
   функции из ревью тоже разобраны: `build_docx` (17 → 6, типы блоков — таблица писателей `_BLOCK_WRITERS`), `parse_connection_spec` (17 → 9),
   `device_row_values` (16 → 4), `is_row_values` (15 → 9), `validate_svg_markup` (14 → 4) добавленная этим же выпуском
   `_check_use_references` (15 → 9) и `crud.payload._column_value_error` (19 → 1, проверки по видам колонок — таблица `_COLUMN_CHECKS`); последнее
-  исключение `PLR0911` в `per-file-ignores` убрано, список исключений линтера пуст. Порядок проверок, тексты ошибок и значения строк отчётов прежние.
+  исключение `PLR0911` в `per-file-ignores` убрано, список исключений линтера пуст. Затем те, что `radon` оценивает классом D: `GraphContext.__init__` (28 → 5), `build_consistency_report` (22 → 10),
+  `report_grid._validate_row` (21 → 7); и самые сложные функции записи: `_sync_linked_table` (16 → 9), `_sync_information_system_sources`
+  (17 → 12) и `interface_groups._group_vlans` (16 → 4). Порядок проверок, тексты ошибок, значения строк отчётов и порядок операций с
+  сессией прежние. В списке разрешённых удалений (`test_deletion_guards.py`) источник ИС и его IP числятся за `_delete_source`.
 - **Константы (п. 12).** `MAX_CUSTOM_ICON_SVG_LENGTH` и `MAX_SEARCH_LENGTH` объявлены один раз (в `constants.py`); тест
   `test_constants_declared_once.py` не даёт объявить одно имя с одним значением в двух модулях. Устаревший `test_review_p1_constants_sync.py`
   удалён. Одинаковое имя `MAX_IS_NAME_LENGTH` у двух разных пределов (255 — сырая строка в запросе, 100 — имя после нормализации) разведено:
