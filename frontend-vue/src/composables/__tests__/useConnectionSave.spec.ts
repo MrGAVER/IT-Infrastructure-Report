@@ -79,7 +79,7 @@ function setup(options: { connection?: Connection | null; readOnly?: boolean; vi
   }
   const port = fakePortConfig(options.view ?? null)
   const onSaved = vi.fn()
-  const save = useConnectionSave(draft, port.fake, { connection: () => conn, readOnly: ref(options.readOnly ?? false), onSaved })
+  const save = useConnectionSave(draft, port.fake, { connection: () => conn, readOnly: ref(options.readOnly ?? false), onSaved, close: vi.fn() })
   return { stores, draft, port, onSaved, save }
 }
 
@@ -342,5 +342,17 @@ describe('useConnectionSave — выравнивание режима каска
     expect(save.cascadePending.value).toBeNull()
     expect(save.cascadeApplying.value).toBe(false)
     expect(save.cascadeConfirm).toBe(cascadeFake.confirm)
+  })
+})
+
+describe('useConnectionSave — версия записи', () => {
+  it('изменение подключения уходит с updated_at, с которым открыта форма', async () => {
+    const updatedAt = '2026-12-01T10:00:00.000Z'
+    const existing = { id: 'c-1', updated_at: updatedAt } as unknown as Connection
+    const { save } = setup({ connection: existing })
+
+    await save.submit()
+
+    expect(updateResource).toHaveBeenCalledWith('connections', 'c-1', expect.any(Object), updatedAt)
   })
 })

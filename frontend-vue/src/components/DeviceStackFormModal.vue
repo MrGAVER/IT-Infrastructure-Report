@@ -11,7 +11,8 @@
 // стека — тот же приём, что и в VLANDomainFormModal.vue: добавление участника идёт через
 // POST /device-stacks/{id}/members, которому нужен реальный id стека.
 import { computed, reactive, ref, watch, useId } from 'vue'
-import { api, createResource, deleteResource, updateResource } from '../api/client'
+import { api, deleteResource } from '../api/client'
+import { useDeviceStackSave } from '../composables/useDeviceStackSave'
 import type { Connection, Device, DeviceStack, DeviceStackDetail, DeviceStackMemberDetail, StackMemberPreview } from '../api/types'
 import { useDevicesStore } from '../stores/devices'
 import { useCatalogsStore } from '../stores/catalogs'
@@ -44,6 +45,15 @@ function emptyForm() {
   return { name: '', description: '' }
 }
 const form = reactive(emptyForm())
+const submit = useDeviceStackSave({
+  stack: () => props.stack,
+  form,
+  readOnly,
+  saving,
+  errorMessage,
+  onSaved: (stack) => emit('saved', stack),
+  close: () => emit('close'),
+})
 
 const detail = ref<DeviceStackDetail | null>(null)
 // Растёт при каждой успешной загрузке состава: блок общих IP VLAN перечитывает свои данные вместе с составом стека.
@@ -177,30 +187,6 @@ async function onConnectionSaved(_c: Connection) {
   // отдельного захода туда после общей перезагрузки.
   await connectionsStore.reload()
   if (props.stack) await loadDetail(props.stack.id)
-}
-
-async function submit() {
-  if (readOnly.value) return
-  errorMessage.value = null
-  if (!form.name.trim()) {
-    errorMessage.value = 'Укажите наименование стека.'
-    return
-  }
-  saving.value = true
-  try {
-    const payload = { name: form.name.trim(), description: form.description || null }
-    // Возвращаем родителю сохранённую запись (а не просто факт "сохранено") — DevicesView.vue
-    // использует её, чтобы после СОЗДАНИЯ сразу переключить эту же модалку в режим
-    // редактирования и дать добавить участников, не открывая форму заново.
-    const saved = isEdit.value
-      ? await updateResource<DeviceStack>('device-stacks', props.stack!.id, payload)
-      : await createResource<DeviceStack>('device-stacks', payload)
-    emit('saved', saved)
-  } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Не удалось сохранить стек устройств'
-  } finally {
-    saving.value = false
-  }
 }
 </script>
 

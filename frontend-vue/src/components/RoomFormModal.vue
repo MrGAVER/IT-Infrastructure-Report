@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch, useId } from 'vue'
-import { createResource, updateResource } from '../api/client'
+import { createResource } from '../api/client'
 import type { Room } from '../api/types'
 import BaseModal from './BaseModal.vue'
+import { useStaleRecordGuard } from '../composables/useStaleRecordGuard'
 import { useReadOnlyForm } from '../composables/useReadOnlyForm'
 
 // Роль без права записи (viewer) видит карточку в режиме просмотра: поля отключены, кнопки «Сохранить» нет.
@@ -16,6 +17,8 @@ const titleId = useId()
 const saving = ref(false)
 const errorMessage = ref<string | null>(null)
 const isEdit = computed(() => props.room !== null)
+// Запись могли изменить, пока форма открыта: вместо молчаливой перезаписи чужой правки пользователь получит вопрос.
+const staleGuard = useStaleRecordGuard({ resource: 'rooms', record: () => props.room, close: () => emit('close') })
 
 const form = reactive({ name: '' })
 
@@ -37,8 +40,11 @@ async function submit() {
   saving.value = true
   try {
     const payload = { name: form.name.trim(), building_id: props.buildingId }
-    if (isEdit.value) await updateResource('rooms', props.room!.id, payload)
-    else await createResource('rooms', payload)
+    if (isEdit.value) {
+      if (!(await staleGuard.update(props.room!.id, payload))) return
+    } else {
+      await createResource('rooms', payload)
+    }
     emit('saved')
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Не удалось сохранить помещение'

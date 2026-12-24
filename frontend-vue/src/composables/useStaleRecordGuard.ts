@@ -12,16 +12,23 @@
 // Вложенные шаги (порты, VLAN, ПО, IP, детали ИС) сами сдвигают версию записи-родителя, а ответ основной записи этого уже не отражает —
 // поэтому после сбоя такого шага форма вызывает `refresh` (см. ниже).
 import { ApiError, ErrorCode, getResource, updateResource } from '../api/client'
+import { useCatalogsStore } from '../stores/catalogs'
+import { useConnectionsStore } from '../stores/connections'
 import { useContainersStore } from '../stores/containers'
+import { useDeviceStacksStore } from '../stores/deviceStacks'
 import { useDevicesStore } from '../stores/devices'
 import { useInformationSystemsStore } from '../stores/informationSystems'
+import { useVLANDomainsStore } from '../stores/vlanDomains'
+import { useVLANsStore } from '../stores/vlans'
 import { useVMsStore } from '../stores/vms'
 import { useStaleRecordConflict } from './useStaleRecordConflict'
 
-interface Timestamped {
+export interface Timestamped {
   id?: string
   updated_at?: string | null
 }
+
+const reloadCatalogs = () => useCatalogsStore().reload()
 
 /** Ресурсы, формы которых защищены от потерянных обновлений, и обновление списка, из которого открывается запись. */
 const RELOAD_LIST = {
@@ -29,12 +36,22 @@ const RELOAD_LIST = {
   vms: () => useVMsStore().reload(),
   containers: () => useContainersStore().reload(),
   'information-systems': () => useInformationSystemsStore().reload(),
+  buildings: reloadCatalogs,
+  rooms: reloadCatalogs,
+  racks: reloadCatalogs,
+  'structural-units': reloadCatalogs,
+  vlans: () => useVLANsStore().reload(),
+  'vlan-domains': () => useVLANDomainsStore().reload(),
+  'device-stacks': () => useDeviceStacksStore().reload(),
+  connections: () => useConnectionsStore().reload(),
 } as const
 
 export type StaleGuardedResource = keyof typeof RELOAD_LIST
 
-export interface StaleRecordGuardOptions {
-  resource: StaleGuardedResource
+/** Ресурс из списка выше — или любой другой (справочник, выбранный на экране) со своим обновлением списка. */
+type GuardedTarget = { resource: StaleGuardedResource; reload?: undefined } | { resource: string; reload: () => Promise<unknown> }
+
+export type StaleRecordGuardOptions = GuardedTarget & {
   /**
    * Запись, с которой открыта форма (редактирование); нет записи или у неё нет `updated_at` — проверки не будет. Guard гарантирует: токен
    * берётся из неё при создании и ещё раз — только когда сохраняется запись с ДРУГИМ id (форму переиспользовали). Подмена объекта той же
@@ -99,7 +116,7 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
         if (choice === 'reload') {
           // Форма закрывается в любом случае: сбой перечитывания списка всплывает обычной ошибкой, а не оставляет форму в неясном состоянии.
           try {
-            await RELOAD_LIST[options.resource]()
+            await (options.reload === undefined ? RELOAD_LIST[options.resource] : options.reload)()
           } finally {
             options.close()
           }

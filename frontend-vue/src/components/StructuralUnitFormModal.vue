@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch, useId } from 'vue'
-import { createResource, updateResource } from '../api/client'
+import { createResource } from '../api/client'
 import type { CatalogItem, StructuralUnit } from '../api/types'
 import { useCatalogsStore } from '../stores/catalogs'
 import QuickAddButton from './QuickAddButton.vue'
 import BaseModal from './BaseModal.vue'
+import { useStaleRecordGuard } from '../composables/useStaleRecordGuard'
 import { useReadOnlyForm } from '../composables/useReadOnlyForm'
 
 // Роль без права записи (viewer) видит карточку в режиме просмотра: поля отключены, кнопки «Сохранить» нет.
@@ -19,6 +20,8 @@ const catalogs = useCatalogsStore()
 const saving = ref(false)
 const errorMessage = ref<string | null>(null)
 const isEdit = computed(() => props.unit !== null)
+// Запись могли изменить, пока форма открыта: вместо молчаливой перезаписи чужой правки пользователь получит вопрос.
+const staleGuard = useStaleRecordGuard({ resource: 'structural-units', record: () => props.unit, close: () => emit('close') })
 
 function emptyForm() {
   return { name: '', parent_id: props.defaultParentId ?? '', description: '' }
@@ -56,8 +59,11 @@ async function submit() {
       parent_id: form.parent_id || null,
       description: form.description || null,
     }
-    if (isEdit.value) await updateResource('structural-units', props.unit!.id, payload)
-    else await createResource('structural-units', payload)
+    if (isEdit.value) {
+      if (!(await staleGuard.update(props.unit!.id, payload))) return
+    } else {
+      await createResource('structural-units', payload)
+    }
     emit('saved')
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Не удалось сохранить структурную единицу'
