@@ -48,7 +48,7 @@ EXPECTED_OVERRIDES: dict[type, set[str]] = {
     InformationSystem: {"enrich_rows"},
     OpenPort: {"enrich_rows", "validate_create", "validate_update", "to_dict"},
     ISProtocol: {"validate_create", "validate_update"},
-    VirtualMachine: {"prepare", "apply_derived"},
+    VirtualMachine: {"prepare"},
     VLAN: {"after_create", "after_update"},
     VLANDomainDevice: {"after_create"},
     DeviceStackMember: {"after_create"},
@@ -97,7 +97,6 @@ class TestDefaults:
         assert hooks.prepare(data, db_session) is None and data == {"name": "Dell"}
         assert hooks.validate_create(data, db_session) is None
         assert hooks.validate_update(data, {"name": "HP"}, db_session, "id-1") is None
-        assert hooks.apply_derived(obj, data) is None
         assert hooks.after_create(obj, db_session) is None
         assert hooks.after_update(obj, data, {"name": "HP"}, db_session) == []
 
@@ -175,7 +174,6 @@ class _Recorder:
             prepare=step("prepare"),
             validate_create=step("validate_create"),
             validate_update=step("validate_update"),
-            apply_derived=step("apply_derived"),
             after_create=step("after_create"),
             after_update=step("after_update", notes or []),
             to_dict=lambda obj, session: self.calls.append("to_dict") or {"id": obj.id, "from_hook": True},
@@ -199,11 +197,21 @@ class TestHooksAreCalledByGenericCrud:
         recorder = _Recorder(monkeypatch)
         response = client.put(f"{API}/manufacturers/{created['id']}", json={"name": "После правки"})
         assert response.status_code == 200, response.text
-        assert recorder.calls == ["prepare", "validate_update", "apply_derived", "after_update", "audit", "to_dict"]
+        assert recorder.calls == ["prepare", "validate_update", "after_update", "audit", "to_dict"]
         proposed, before, _session, item_id = recorder.args["validate_update"]
         assert proposed["name"] == "После правки" and before["name"] == "До правки" and item_id == created["id"]
         assert recorder.args["after_update"][1] == {"name": "После правки"}  # payload запроса
         assert recorder.args["after_update"][2]["name"] == "До правки"  # значения до правки
+
+    def test_a_value_changed_by_prepare_is_saved_on_update(self, client, monkeypatch):
+        """Хуку prepare не нужен парный хук записи: в базу попадает ровно то, что прошло проверки."""
+        created = client.post(f"{API}/manufacturers", json={"name": "Без пробелов"}).json()
+        monkeypatch.setitem(HOOKS, Manufacturer, ResourceHooks(prepare=lambda data, _session: data.update(name=data["name"].upper())))
+
+        response = client.put(f"{API}/manufacturers/{created['id']}", json={"name": "Новое имя"})
+
+        assert response.status_code == 200, response.text
+        assert client.get(f"{API}/manufacturers/{created['id']}").json()["name"] == "НОВОЕ ИМЯ"
 
     def test_after_update_notes_are_audited_right_after_the_main_record(self, client, monkeypatch):
         created = client.post(f"{API}/manufacturers", json={"name": "Для заметок"}).json()

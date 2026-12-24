@@ -17,6 +17,7 @@ from ..models import Connection, DeviceInterface, DeviceStack, DeviceStackMember
 from .crud import audit, validate_resource
 from .crud.stack_vlan_settings import apply_stack_settings_to_device
 from .serialization import enrich_connections, enrich_devices, serialize
+from .db_locks import lock_for_write
 
 
 def stack_detail(session: Session, stack_id: str) -> dict[str, Any]:
@@ -62,6 +63,7 @@ def stack_detail(session: Session, stack_id: str) -> dict[str, Any]:
 def add_stack_member(session: Session, stack_id: str, physical_device_id: str | None, position: int) -> dict[str, Any]:
     """Добавляет устройство в стек (идемпотентно для того же стека); состояние в другом стеке — 409 из валидатора."""
 
+    lock_for_write(session)
     stack = session.get(DeviceStack, stack_id)
     device = session.get(PhysicalDevice, physical_device_id) if physical_device_id else None
     if not stack or not device:

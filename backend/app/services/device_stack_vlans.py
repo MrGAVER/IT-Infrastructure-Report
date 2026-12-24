@@ -54,6 +54,7 @@ from .crud.stack_vlan_settings import (
 from .device_label import device_label
 from .integrity import integrity_error_response
 from .validation import validate_ipv4_field
+from .db_locks import lock_for_write
 
 
 def _get_stack(session: Session, stack_id: str) -> DeviceStack:
@@ -166,6 +167,7 @@ def apply_stack_vlan(
     меняется), совпадающие не трогаются. Все проверки идут ДО записи: если VLAN доменный и хотя бы один участник в
     домен не входит, не меняется ничего. Операция идемпотентна — повтор «чинит» устройства, у которых значения разошлись."""
     values = _validated_values(ip_address, prefix_length, is_management)
+    lock_for_write(session)
     stack = _get_stack(session, stack_id)
     members = member_devices(session, stack_id)
     if not members:
@@ -239,6 +241,7 @@ def remove_stack_vlan(session: Session, stack_id: str, vlan_id: str, remove_from
     remove_from_devices=False (по умолчанию): значения на устройствах остаются, поля у них снова редактируются.
     remove_from_devices=True: VLAN убирается и у всех участников стека — но только если ни порт, ни группа портов, ни
     подинтерфейс участника его не используют (иначе 409 со списком устройств: сначала снимите VLAN с портов)."""
+    lock_for_write(session)
     stack = _get_stack(session, stack_id)
     setting = session.scalar(select(DeviceStackVLAN).where(DeviceStackVLAN.stack_id == stack.id, DeviceStackVLAN.vlan_id == vlan_id))
     if not setting:

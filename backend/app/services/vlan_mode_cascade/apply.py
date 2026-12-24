@@ -18,6 +18,7 @@ from .collect import _short_list
 from .model import _Change, _Edited
 from .parse import parse_cascade_edited, parse_cascade_mode
 from .preview import _compute, _prepare_port
+from ..db_locks import lock_for_write
 
 
 def _write_port(port: DeviceInterface, target: str, keep: list[str], session: Session) -> None:
@@ -132,6 +133,7 @@ def apply_vlan_mode_cascade(interface_id: str, payload: dict[str, Any], session:
     Без confirm=true — 422; если план при применении отличается от показанного при предпросмотре
     (hash) — 409."""
     mode, edited = _parse_apply_request(payload)
+    lock_for_write(session)
     change = _compute(interface_id, mode, edited, session)
     plan = change.plan
     # Вся проверка роли и VLAN — до первой записи: ошибка не оставляет половину операции.

@@ -23,6 +23,7 @@ from ..timeutil import to_naive_utc
 from .hooks import hooks_for
 from .payload import ensure_writable, validate_column_types, validate_payload_schema
 from .validators import _release_rack_slot, validate_resource
+from ..db_locks import lock_for_write
 
 
 def _parse_range_datetime(value: str, *, end_of_day: bool) -> datetime:
@@ -165,6 +166,7 @@ def create_resource(resource: str, payload: dict[str, Any], session: Session) ->
     hooks = hooks_for(model)
     data = {k: v for k, v in payload.items() if k in allowed}
     validate_column_types(model, data)
+    lock_for_write(session)
     hooks.prepare(data, session)
     hooks.validate_create(data, session)
     validate_resource(
@@ -215,10 +217,11 @@ def _assert_not_stale(obj: Any, expected: Any) -> None:
 def update_resource(resource: str, item_id: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:
     ensure_writable(resource)
     payload = validate_payload_schema(resource, payload, is_update=True)
-    # with_for_update: на PostgreSQL строка блокируется до commit, и два одновременных PUT выстраиваются в очередь — второй увидит
-    # новый updated_at и получит 409, а не пройдёт проверку по старому снимку. SQLite FOR UPDATE игнорирует (запись и так одна за раз).
     model = model_for(resource)
     hooks = hooks_for(model)
+    # Два PUT с одним expected_updated_at должны выстроиться в очередь, иначе оба пройдут проверку по старому снимку и правка первого
+    # молча пропадёт. PostgreSQL — FOR UPDATE строки; SQLite FOR UPDATE не знает — блокировка записи базы до чтения (db_locks).
+    lock_for_write(session)
     obj = session.get(model, item_id, with_for_update=True)
     if obj is None:
         raise HTTPException(404, "Запись не найдена")
@@ -240,10 +243,10 @@ def update_resource(resource: str, item_id: str, payload: dict[str, Any], sessio
         bool(payload.get("confirm_rack_position_reassign")),
     )
     _release_rack_slot(model, proposed, session, item_id)
-    for key, value in payload.items():
-        if key in allowed:
-            setattr(obj, key, value)
-    hooks.apply_derived(obj, proposed)
+    # Присланное клиентом плюс всё, что изменил hooks.prepare (вычисляемые поля): записывается ровно то, что прошло проверки.
+    for key in allowed:
+        if key in changes or proposed[key] != before[key]:
+            setattr(obj, key, proposed[key])
     with _translated_write_errors(resource, session, data=proposed, item_id=item_id):
         session.flush()
         notes = hooks.after_update(obj, payload, before, session)

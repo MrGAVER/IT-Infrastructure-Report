@@ -43,6 +43,7 @@ from .diagram_schemas import (
     checked_viewport,
     clean_name,
 )
+from ..services.db_locks import lock_for_write
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/diagrams", tags=["Diagrams"])
@@ -181,6 +182,7 @@ def list_diagrams(session: Session = Depends(get_db)):
 
 @router.post("", status_code=201)
 def create_diagram(body: DiagramCreate, session: Session = Depends(get_db)):
+    lock_for_write(session)
     if session.scalar(select(SavedDiagram).where(SavedDiagram.name == body.name)):
         raise HTTPException(409, "Диаграмма с таким названием уже существует")
     diagram = SavedDiagram(
@@ -218,6 +220,7 @@ def rename_diagram(diagram_id: str, body: DiagramRename, session: Session = Depe
     операцию, а не один "общий" PUT на весь SavedDiagram). Изменение group_by/scope_filter уже
     требует пересборки графа (см. POST /regenerate) — смешивать это с переименованием было бы
     двумя разными по цене и последствиям операциями под одной ручкой."""
+    lock_for_write(session)
     diagram = _get_diagram_or_404(session, diagram_id)
     name = body.name
     dup = session.scalar(select(SavedDiagram).where(SavedDiagram.name == name, SavedDiagram.id != diagram_id))
@@ -234,6 +237,7 @@ def rename_diagram(diagram_id: str, body: DiagramRename, session: Session = Depe
 
 @router.put("/{diagram_id}/layout")
 def update_layout(diagram_id: str, body: DiagramLayoutUpdate, session: Session = Depends(get_db)):
+    lock_for_write(session)
     diagram = _get_diagram_or_404(session, diagram_id)
     node_positions, viewport = body.node_positions, body.viewport
     layout = session.scalar(select(DiagramLayout).where(DiagramLayout.saved_diagram_id == diagram_id))
@@ -255,6 +259,7 @@ def update_layout(diagram_id: str, body: DiagramLayoutUpdate, session: Session =
 
 @router.put("/{diagram_id}/groups/{group_key}")
 def update_group_state(diagram_id: str, group_key: str, body: DiagramGroupStateUpdate, session: Session = Depends(get_db)):
+    lock_for_write(session)
     diagram = _get_diagram_or_404(session, diagram_id)
     if len(group_key) > MAX_LAYOUT_KEY_LENGTH:
         raise HTTPException(422, f"group_key не должен быть длиннее {MAX_LAYOUT_KEY_LENGTH} символов")
@@ -281,6 +286,7 @@ def update_group_state(diagram_id: str, group_key: str, body: DiagramGroupStateU
 
 @router.post("/{diagram_id}/regenerate")
 def regenerate_diagram(diagram_id: str, session: Session = Depends(get_db)):
+    lock_for_write(session)
     diagram = _get_diagram_or_404(session, diagram_id)
     layout, positions = _load_layout(session, diagram_id)
     graph = build_graph(session, diagram, node_positions=positions)
@@ -292,6 +298,7 @@ def regenerate_diagram(diagram_id: str, session: Session = Depends(get_db)):
 
 @router.post("/{diagram_id}/duplicate", status_code=201)
 def duplicate_diagram(diagram_id: str, session: Session = Depends(get_db)):
+    lock_for_write(session)
     src = _get_diagram_or_404(session, diagram_id)
     # Имя источника могло быть сохранено до очистки (с управляющими символами) или быть максимальной длины: копия не должна
     # их наследовать и обязана помещаться в колонку вместе с суффиксом.
@@ -426,6 +433,7 @@ def remember_export_format(diagram_id: str, body: DiagramExportFormatUpdate, ses
     """Запоминает формат последнего экспорта (основной формат сплит-кнопки экспорта). Узкий PUT вместо побочной записи в GET: проходит
     проверку роли и защиту от CSRF, а изменение попадает в журнал аудита. Тот же формат повторно не пишется и в аудит не идёт —
     клиент вызывает метод после каждого скачивания, и журнал не должен заполняться одинаковыми строками."""
+    lock_for_write(session)
     diagram = _get_diagram_or_404(session, diagram_id)
     _check_export_format(body.format)
     if diagram.last_export_format != body.format:
@@ -437,6 +445,7 @@ def remember_export_format(diagram_id: str, body: DiagramExportFormatUpdate, ses
 
 @router.delete("/{diagram_id}")
 def delete_diagram(diagram_id: str, session: Session = Depends(get_db)):
+    lock_for_write(session)
     diagram = _get_diagram_or_404(session, diagram_id)
     name = diagram.name
     session.delete(diagram)  # ON DELETE CASCADE (миграция 4) удаляет layout/group_states в БД

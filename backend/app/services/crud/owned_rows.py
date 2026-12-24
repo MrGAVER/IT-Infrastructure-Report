@@ -14,6 +14,7 @@ from ..integrity import integrity_error_response
 from ..validation import validate_ipv4_field, validate_prefix_length_field, validate_unique_open_port_numbers
 from .audit_log import audit
 from .versioning import touch_parent
+from ..db_locks import lock_for_write
 
 
 # Длина колонки ip_addresses.purpose (models.IPAddress): назначение общего IP группы копируется в неё.
@@ -278,6 +279,7 @@ def _sync_owner_collection(
     (сущность entity — слаг ресурса) пишется только если что-то реально изменилось. В этом же случае сдвигается
     версия владельца (updated_at, см. versioning.touch_parent): иначе форма, открытая до чужой правки списка, проходила бы проверку
     expected_updated_at и затирала её. Ответ: {'items': [...]} — сохранённые записи списка."""
+    lock_for_write(session)
     owner = session.get(owner_model, owner_id)
     if not owner:
         raise HTTPException(404, not_found)

@@ -28,6 +28,7 @@ from ...models import (
 )
 from ...constants import ErrorCode
 from ..diagram_icons import SHAPE_GLYPHS, is_hex_color, validate_svg_markup
+from ..db_locks import lock_key_for_write
 from ..device_label import device_label
 from ..port_config import DEFAULT_VLAN_MODE, VLAN_MODE_ACCESS, VLAN_MODE_TRUNK
 from .stack_vlan_settings import Values, assert_device_vlan_editable, locked_vlan_ids, normalize_ip
@@ -54,7 +55,10 @@ def _validate_physical_device(
     validate_operating_system(data, session)
     validate_embedded_os(data, session)
     validate_device_location_hierarchy(data, session)
-    if data.get("system_name") and duplicate_system_name(session, data["system_name"], item_id) and not confirm_duplicate:
+    system_name = data.get("system_name")
+    if system_name:  # ограничения уникальности нет (стекам нужен общий hostname): от параллельной записи защищает блокировка по имени
+        lock_key_for_write(session, f"device-name:{system_name.strip().lower()}")
+    if system_name and duplicate_system_name(session, system_name, item_id) and not confirm_duplicate:
         raise HTTPException(
             409,
             detail={

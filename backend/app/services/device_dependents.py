@@ -25,6 +25,7 @@ from ..models import Container, InformationSystem, InformationSystemSource, IPAd
 from .crud.audit_log import audit
 from .device_label import device_label
 from .validation import validate_vm_host
+from .db_locks import lock_for_write
 
 
 def _unique(ids: list[str]) -> list[str]:
@@ -97,6 +98,7 @@ def _write_audit(vms: list[Any], containers: list[Any], system_ids: list[str], v
 
 
 def resolve_device_dependents(device_id: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:
+    lock_for_write(session)
     device = session.get(PhysicalDevice, device_id)
     if device is None:
         raise HTTPException(404, "Устройство не найдено")

@@ -35,6 +35,7 @@ from .port_sync_rules import (
     rules_equal_ignoring_state,
     sort_rules,
 )
+from .db_locks import lock_for_write
 
 ENTITY = "port-sync-rules"
 PRIORITY_STEP = 10
@@ -174,6 +175,7 @@ def _changed_fields(before: RuleSpec, after: RuleSpec) -> list[str]:
 def create_rule(payload: Any, session: Session) -> dict[str, Any]:
     """Создаёт пользовательское правило. Без `priority` оно встаёт в конец списка проверки."""
     spec = _parse(payload)
+    lock_for_write(session)
     if isinstance(payload, dict) and "priority" not in payload:
         spec = replace(spec, priority=_next_priority(session))
     _ensure_unique_name(session, spec.name)
@@ -189,6 +191,7 @@ def create_rule(payload: Any, session: Session) -> dict[str, Any]:
 def update_rule(rule_id: str, payload: Any, session: Session) -> dict[str, Any]:
     """Частичное обновление: переданные поля заменяют текущие, остальные сохраняются. Работает и для
     стандартных правил; `code` и признак «стандартное» изменить нельзя."""
+    lock_for_write(session)
     row = get_rule(rule_id, session)
     before = row_to_spec(row)
     after = _parse(payload, base=before)
@@ -204,6 +207,7 @@ def update_rule(rule_id: str, payload: Any, session: Session) -> dict[str, Any]:
 
 
 def delete_rule(rule_id: str, session: Session) -> None:
+    lock_for_write(session)
     row = get_rule(rule_id, session)
     if row.code is not None:
         raise HTTPException(
@@ -217,6 +221,7 @@ def delete_rule(rule_id: str, session: Session) -> None:
 
 def reset_rule(rule_id: str, session: Session) -> dict[str, Any]:
     """Возвращает стандартное правило к исходному виду: условия, действие, описание, порядок, «включено»."""
+    lock_for_write(session)
     row = get_rule(rule_id, session)
     default = DEFAULT_RULES_BY_CODE.get(row.code) if row.code else None
     if default is None:
@@ -233,6 +238,7 @@ def reset_rule(rule_id: str, session: Session) -> dict[str, Any]:
 def reorder_rules(ids: Any, session: Session) -> dict[str, Any]:
     """Задаёт порядок проверки: `ids` — ВСЕ правила в нужном порядке (каждое ровно один раз).
     Приоритеты переписываются как 10, 20, 30… — между ними остаётся место для правки вручную."""
+    lock_for_write(session)
     rows = _ordered_rows(session)
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
         raise HTTPException(422, "Поле ids должно быть массивом идентификаторов правил")

@@ -52,6 +52,7 @@ from .port_config import DEFAULT_VLAN_MODE, PORT_ROLE_LABELS, VLAN_MODE_ACCESS, 
 from .port_vlans import carries_all_vlans, effective_vlan_ids
 from .port_writes import write_port_role, write_port_vlans
 from .serialization import enrich_interfaces
+from .db_locks import lock_for_write
 
 # Потолок на длину списка VLAN: номеров 802.1Q не больше 4094, а справочник может хранить один номер в
 # нескольких доменах — запас с тем же порядком величины защищает от заведомо неверного тела запроса.
@@ -233,6 +234,7 @@ def apply_port_config(interface_id: str, request: PortConfigRequest, session: Se
     """Меняет роль и/или набор VLAN порта по уже разобранному телу (`parse_port_config_request`): `vlan_ids` — ПОЛНЫЙ набор
     (id записей справочника VLAN), не изменение; `all_vlans: true` — «Все VLAN» устройства порта (хранится признак).
     Возвращает порт в том же виде, что и GET /resources/interfaces (клиент заменяет им запись в кэше)."""
+    lock_for_write(session)
     iface = session.get(DeviceInterface, interface_id)
     if iface is None:
         raise HTTPException(404, "Порт не найден")

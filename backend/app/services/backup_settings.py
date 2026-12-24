@@ -42,6 +42,7 @@ from .crud import audit
 from .db_backup import auto_backup_time, latest_auto_backup, sqlite_database_path
 from .preferences import OWNER_GLOBAL
 from .timeutil import to_naive_utc
+from .db_locks import lock_for_write
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +207,7 @@ def update_policy(session: Session, patch: dict[str, Any]) -> PolicyUpdate:
         if parameter in config.settings.backup_from_env:
             raise SettingPinnedByEnvironment(parameter)
 
+    lock_for_write(session)
     stored = _read_stored(session)
     before = policy_from_stored(stored)
     changed = False

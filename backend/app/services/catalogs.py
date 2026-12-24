@@ -17,6 +17,7 @@ from ..models import (
     ProtocolPortCatalog,
     CatalogSeedMarker,
 )
+from .db_locks import lock_for_write
 
 # Имя маркера «стартовые значения заведены» (models.CatalogSeedMarker). Версия в имени: новые
 # стандартные значения, которые появятся в будущих релизах, вводятся отдельным набором с новым
@@ -323,6 +324,8 @@ def seed_defaults(session: Session, *, force: bool = False) -> bool:
     POST /api/v1/seed): добавляет все отсутствующие стандартные записи независимо от маркера.
 
     Возвращает True, если сидирование выполнено, False — если пропущено из-за маркера."""
+    if force:  # из API возможны параллельные вызовы; при старте приложения база открыта одной копией — писателей нет
+        lock_for_write(session)
     if not force and session.get(CatalogSeedMarker, DEFAULT_CATALOGS_SEED_MARKER) is not None:
         return False
     _seed_name_only_catalogs(session)

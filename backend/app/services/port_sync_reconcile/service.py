@@ -19,6 +19,7 @@ from . import model
 from .model import _OUTCOME_ORDER, _Plan
 from .plan import _apply_decision, _port_view, _raw_changes
 from .request import _parse_page, _parse_scope, _plan_hash, _selected_connections, _skip_reason
+from ..db_locks import lock_for_write
 
 
 def _compute(session: Session, connection_ids: Any, rule_id: str | None, *, lock_ports: bool = False) -> _Plan:
@@ -144,6 +145,7 @@ def apply_reconcile(payload: Any, session: Session) -> dict[str, Any]:
     connection_ids, rule_id = _parse_scope(payload)
     if payload.get("confirm") is not True:
         raise HTTPException(422, "Применение требует подтверждения: confirm = true")
+    lock_for_write(session)
     plan = _compute(session, connection_ids, rule_id, lock_ports=True)
     if not plan.planned:
         return {"applied": {"ports": 0, "connections": 0}, "connection_ids": [], "summary": plan.summary}

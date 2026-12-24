@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from ..constants import UserRole
 from ..models import AppPreference, User
 from ..schemas import PAGE_SIZES_MAX_LISTS
+from .db_locks import lock_for_write
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,7 @@ def update_preferences(session: Session, owner: str, patch: dict[str, Any]) -> N
     """Применяет частичное изменение (ключи, которых нет в patch, не трогаются). None сбрасывает настройку
     к умолчанию — запись удаляется. Ключи-словари (MERGED_MAP_KEYS) сливаются с сохранённым значением.
     Коммитит сам: вызывается ровно из эндпоинтов настроек."""
+    lock_for_write(session)
     existing = {
         row.key: row
         for row in session.scalars(select(AppPreference).where(AppPreference.owner == owner, AppPreference.key.in_(list(patch)))).all()

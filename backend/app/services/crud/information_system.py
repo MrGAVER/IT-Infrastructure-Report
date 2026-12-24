@@ -27,6 +27,7 @@ from ..integrity import integrity_error_response
 from ..validation import validate_ipv4_field, validate_unique_open_port_numbers
 from .audit_log import audit
 from .versioning import touch_parent, track_nested_changes
+from ..db_locks import lock_for_write
 
 
 def _load_protocols(system_id: str, session: Session) -> list[ISProtocol]:
@@ -281,7 +282,8 @@ def _sync_information_system_sources(system_id: str, source_items: Any, session:
 
 
 def sync_information_system_details(system_id: str, payload: dict[str, Any], session: Session) -> dict[str, Any]:
-    system = session.get(InformationSystem, system_id)
+    lock_for_write(session)
+    system = session.get(InformationSystem, system_id, populate_existing=True)  # обработчик мог загрузить её до блокировки
     if not system:
         raise HTTPException(404, "Информационная система не найдена")
     try:

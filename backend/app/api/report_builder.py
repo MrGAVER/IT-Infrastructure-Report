@@ -19,6 +19,7 @@ from ..services.report_meta import build_entity_metadata, entity_metadata_public
 from ..services.report_render import build_report_from_template, preview_rows
 from ..services.timeutil import iso_utc
 from .report_schemas import ReportGenerateRequest, ReportPreviewRequest, ReportTemplateWrite
+from ..services.db_locks import lock_for_write
 
 
 def _validate_by_format(meta: dict, fmt: str, config: dict) -> None:
@@ -65,7 +66,7 @@ def _load_and_validate(body: ReportTemplateWrite) -> tuple[str, dict, str, str |
 def _existing_template(template_id: str, session: Session = Depends(get_db)) -> ReportTemplate:
     """Шаблон по id или 404. Зависимость, а не строка в обработчике: FastAPI выполняет зависимости раньше разбора тела запроса,
     поэтому неизвестный шаблон по-прежнему отвечает 404, а не 422 про тело (порядок закреплён тестом)."""
-    t = session.get(ReportTemplate, template_id)
+    t = session.get(ReportTemplate, template_id, populate_existing=True)
     if not t:
         raise HTTPException(404, "Шаблон отчёта не найден")
     return t
@@ -130,6 +131,7 @@ def get_template(template_id: str, session: Session = Depends(get_db)):
 @router.post("/report-templates", status_code=201)
 def create_template(body: ReportTemplateWrite, session: Session = Depends(get_db)):
     name, config, fmt, description = _load_and_validate(body)
+    lock_for_write(session)
     if session.scalar(select(ReportTemplate).where(ReportTemplate.name == name)):
         raise HTTPException(409, "Шаблон с таким названием уже существует")
     t = ReportTemplate(name=name, description=description, format=fmt, config=json.dumps(config, ensure_ascii=False))
@@ -146,6 +148,8 @@ def update_template(
     template_id: str, body: ReportTemplateWrite, t: ReportTemplate = Depends(_existing_template), session: Session = Depends(get_db)
 ):
     name, config, fmt, description = _load_and_validate(body)
+    lock_for_write(session)
+    t = _existing_template(template_id, session)  # зависимость загрузила шаблон до блокировки — перечитываем
     dup = session.scalar(select(ReportTemplate).where(ReportTemplate.name == name, ReportTemplate.id != template_id))
     if dup:
         raise HTTPException(409, "Шаблон с таким названием уже существует")
@@ -163,6 +167,7 @@ def update_template(
 
 @router.delete("/report-templates/{template_id}")
 def delete_template(template_id: str, session: Session = Depends(get_db)):
+    lock_for_write(session)
     t = session.get(ReportTemplate, template_id)
     if not t:
         raise HTTPException(404, "Шаблон отчёта не найден")
@@ -202,6 +207,7 @@ def list_template_versions(template_id: str, session: Session = Depends(get_db))
 
 @router.post("/report-templates/{template_id}/versions/{version_id}/restore")
 def restore_template_version(template_id: str, version_id: str, session: Session = Depends(get_db)):
+    lock_for_write(session)
     t = session.get(ReportTemplate, template_id)
     if not t:
         raise HTTPException(404, "Шаблон отчёта не найден")
@@ -226,6 +232,7 @@ def restore_template_version(template_id: str, version_id: str, session: Session
 
 @router.post("/report-templates/{template_id}/duplicate", status_code=201)
 def duplicate_template(template_id: str, session: Session = Depends(get_db)):
+    lock_for_write(session)
     src = session.get(ReportTemplate, template_id)
     if not src:
         raise HTTPException(404, "Шаблон отчёта не найден")

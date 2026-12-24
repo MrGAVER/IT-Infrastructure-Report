@@ -55,6 +55,7 @@ from .crud.interface_groups import _delete_stale_groups
 from .crud.interfaces import _remove_stale_interfaces
 from .device_label import device_label
 from .integrity import format_referenced_message, integrity_error_response
+from .db_locks import lock_for_write
 
 # Сколько названий показывать у каждой строки предпросмотра: у коммутатора на 48 портов список имён не нужен целиком, остальное — счётчиком.
 MAX_LISTED_ITEMS = 10
@@ -269,6 +270,7 @@ def delete_device_cascade(device_id: str, session: Session) -> dict[str, Any]:
 
     409 (REFERENCED_BY_OTHER_RECORDS), если есть «blockers»; ничего не изменено. Нерешённая ссылка, которой нет в плане, тоже 409 —
     из assert_deletable() перед самим удалением, с откатом уже сделанного."""
+    lock_for_write(session)
     device = session.get(PhysicalDevice, device_id)
     if device is None:
         raise HTTPException(404, "Устройство не найдено")
