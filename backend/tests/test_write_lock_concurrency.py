@@ -174,10 +174,9 @@ def test_a_port_cannot_be_taken_in_two_roles_at_once(sessions, monkeypatch):
         assert session.scalar(select(func.count()).select_from(Connection)) == 1
 
 
+@pytest.mark.sqlite_only  # на PostgreSQL блокируются строки, а не вся база
 def test_a_busy_database_refuses_the_writer_instead_of_reading_a_stale_row(sessions):
     """Пока другой писатель не закончил, читать «для решения» нельзя: ожидание, затем ошибка БД (её API отдаёт как 503)."""
-    if IS_POSTGRES:
-        pytest.skip("на PostgreSQL блокируются строки, а не вся база")
     with sessions() as holder, sessions() as waiter:
         lock_for_write(holder)
         waiter.connection().exec_driver_sql("PRAGMA busy_timeout=50")
