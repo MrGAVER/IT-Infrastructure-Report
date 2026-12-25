@@ -114,6 +114,11 @@ ALLOWED_DELETIONS = {
     ("app/services/device_deletion.py", "delete_device_cascade", "VLANDomainDevice"),
     ("app/services/device_deletion.py", "delete_device_cascade", "DeviceStackMember"),
     ("app/services/device_deletion.py", "delete_device_cascade", "device"),
+    # удаление ИС с вложенными данными (services/information_system_deletion.py, DELETE /api/v1/information-systems/{id}): после
+    # предпросмотра строки самой ИС удаляются одной транзакцией (источники — через _delete_source), перед записью ИС —
+    # assert_deletable(). Тесты — test_information_system_cascade_delete.py
+    ("app/services/information_system_deletion.py", "delete_information_system_cascade", "model"),
+    ("app/services/information_system_deletion.py", "delete_information_system_cascade", "system"),
     # отвязка размещения ИС от устройства (services/device_dependents.py, POST /devices/{id}/dependents, action=unbind): удаляется
     # только строка размещения и её IP, сама ИС и устройство остаются; тесты — test_device_dependents.py
     ("app/services/device_dependents.py", "_unbind_information_system_source", "IPAddress"),

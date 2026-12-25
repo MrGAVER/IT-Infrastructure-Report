@@ -226,3 +226,34 @@ describe('InformationSystemsView.vue — отвязанные ИС', () => {
     expect([store.unboundOnly, store.siemFilter, store.search]).toEqual([false, 'all', ''])
   })
 })
+
+describe('InformationSystemsView.vue — удаление', () => {
+  it('корзина открывает окно с предпросмотром; после удаления строка исчезает из списка', async () => {
+    let rows = [system({ id: 'is-1', name: 'СЭД' })]
+    stubServer(rows)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/deletion-preview')) return jsonResponse({ system: { id: 'is-1', name: 'СЭД' }, delete: [], detach: [] })
+        if (init?.method === 'DELETE') {
+          rows = []
+          return jsonResponse({ status: 'deleted', id: 'is-1' })
+        }
+        return jsonResponse(rows)
+      }),
+    )
+    const wrapper = await mountView()
+
+    await wrapper.find('button[aria-label="Удалить"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.delete-system').exists()).toBe(true)
+    expect(useInformationSystemsStore().all).toHaveLength(1)
+
+    const confirmButton = wrapper.findAll('.delete-system button').find((b) => b.text() === 'Удалить ИС')!
+    await confirmButton.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.delete-system').exists()).toBe(false)
+    expect(useInformationSystemsStore().all).toHaveLength(0)
+  })
+})

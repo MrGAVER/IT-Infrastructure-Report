@@ -1,5 +1,6 @@
 // Информационные системы. Часть типов API, см. ./index.ts.
 
+import type { DeletionPlanEntry } from './devices'
 import type { IPAddress } from './workloads'
 
 /** GET /api/v1/resources/information-systems/{id}/details — атомарно синхронизируется через
@@ -99,4 +100,13 @@ export interface InformationSystem {
   sources_count?: number
   created_at?: string
   updated_at?: string
+}
+
+/** GET /api/v1/information-systems/{id}/deletion-preview: что произойдёт при удалении ИС. */
+export interface InformationSystemDeletionPlan {
+  system: { id: string; name: string }
+  /** Удалится вместе с ИС. */
+  delete: DeletionPlanEntry[]
+  /** Останется в реестре без связи с ИС: устройства, ВМ, контейнеры, на которых она размещена. */
+  detach: DeletionPlanEntry[]
 }
