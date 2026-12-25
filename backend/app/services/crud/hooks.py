@@ -7,7 +7,7 @@ generic.py (список, создание, правка) ничего не зн
 Точки вызова (порядок закреплён tests/test_crud_hooks.py):
 
     создание:  prepare → validate_create → [проверки реестра] → flush → after_create → аудит → commit → to_dict
-    правка:    prepare → validate_update → [проверки реестра] → запись полей → apply_derived → flush
+    правка:    prepare → validate_update → [проверки реестра] → запись полей → flush
                → after_update → аудит (+ строки из after_update) → commit → to_dict
     список:    ordering (порядок строк) → enrich_rows (обогащение строк связанными данными)
 """
@@ -93,7 +93,6 @@ class ResourceHooks:
                                                    при правке — итоговое состояние записи (текущие значения + изменения)
     validate_create(data, session)               — проверки новой записи сверх общих
     validate_update(proposed, before, session, item_id) — проверки правки; `before` — значения до изменения
-    apply_derived(obj, proposed)                 — переносит в объект вычисленные поля, которых не было в payload
     after_create(obj, session)                   — побочные действия после flush (запись уже имеет id)
     after_update(obj, payload, before, session)  — побочные действия после flush; возвращает строки для журнала аудита
                                                    (пишутся сразу за основной записью о правке)
@@ -105,7 +104,6 @@ class ResourceHooks:
     prepare: Callable[[_Data, Session], None] = _do_nothing
     validate_create: Callable[[_Data, Session], None] = _do_nothing
     validate_update: Callable[[_Data, _Data, Session, str], None] = _do_nothing
-    apply_derived: Callable[[Any, _Data], None] = _do_nothing
     after_create: Callable[[Any, Session], None] = _do_nothing
     after_update: Callable[[Any, _Data, _Data, Session], list[str]] = _no_audit_notes
     to_dict: Callable[[Any, Session], _Data] = _serialize_one
@@ -135,12 +133,6 @@ def _set_vm_hypervisor_os(data: _Data, session: Session) -> None:
     if host_id:
         host = session.get(PhysicalDevice, host_id)
         data["hypervisor_os_id"] = host.operating_system_id if host and host.operating_system_id else None
-
-
-def _copy_vm_hypervisor_os(obj: VirtualMachine, proposed: _Data) -> None:
-    # hypervisor_os_id вычисляется в prepare и в payload не приходит — в объект его переносим отдельно.
-    if "physical_device_id" in proposed:
-        obj.hypervisor_os_id = proposed.get("hypervisor_os_id")
 
 
 # --- открытые порты и протоколы ИС ----------------------------------------------------------------
@@ -245,7 +237,7 @@ HOOKS: dict[type, ResourceHooks] = {
         to_dict=enrich_open_port,
     ),
     ISProtocol: ResourceHooks(validate_create=_validate_new_is_protocol, validate_update=_validate_changed_is_protocol),
-    VirtualMachine: ResourceHooks(prepare=_set_vm_hypervisor_os, apply_derived=_copy_vm_hypervisor_os),
+    VirtualMachine: ResourceHooks(prepare=_set_vm_hypervisor_os),
     VLAN: ResourceHooks(after_create=_vlan_after_create, after_update=_vlan_after_update),
     VLANDomainDevice: ResourceHooks(after_create=_domain_device_after_create),
     DeviceStackMember: ResourceHooks(after_create=_stack_member_after_create),

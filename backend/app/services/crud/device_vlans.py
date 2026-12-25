@@ -16,6 +16,7 @@ from .audit_log import audit
 from .stack_vlan_settings import Values, assert_device_vlan_editable
 from .validators import _validate_physical_device_vlan
 from .versioning import touch_parent
+from ..db_locks import lock_for_write
 
 
 def _normalize_device_vlan_item(item: dict[str, Any]) -> dict[str, Any]:
@@ -88,6 +89,7 @@ def sync_device_vlans(device_id: str, payload: dict[str, Any], session: Session)
 
     Пример: PUT /api/v1/devices/{id}/vlans  {"vlans": [{"vlan_id": "<uuid>", "ip_address": "10.0.0.1",
     "prefix_length": 24, "is_management": true, "description": "mgmt"}]}"""
+    lock_for_write(session)
     device = session.get(PhysicalDevice, device_id)
     if not device:
         raise HTTPException(404, "Физическое устройство не найдено")

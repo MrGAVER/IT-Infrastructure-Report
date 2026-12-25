@@ -17,6 +17,7 @@ from .audit_log import audit, describe_record
 from .columns import model_for
 from .payload import ensure_writable
 from .subinterfaces import purge_subinterfaces_of_interfaces, subinterface_references
+from ..db_locks import lock_for_write
 
 
 def _find_referencing_counts(model: Any, item_id: str, session: Session) -> list[tuple[str, int]]:
@@ -91,6 +92,7 @@ def assert_deletable(resource: str, item_id: str, session: Session) -> None:
 def delete_resource(resource: str, item_id: str, session: Session) -> dict[str, str]:
     ensure_writable(resource)
     model = model_for(resource)
+    lock_for_write(session)
     obj = session.get(model, item_id)
     if not obj:
         raise HTTPException(404, "Запись не найдена")

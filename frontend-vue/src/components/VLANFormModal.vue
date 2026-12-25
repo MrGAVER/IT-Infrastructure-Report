@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch, useId } from 'vue'
-import { createResource, updateResource } from '../api/client'
+import { createResource } from '../api/client'
 import type { CatalogItem, VLANDefinition } from '../api/types'
 import { useCatalogsStore } from '../stores/catalogs'
 import QuickAddButton from './QuickAddButton.vue'
 import BaseModal from './BaseModal.vue'
+import { useStaleRecordGuard } from '../composables/useStaleRecordGuard'
 import { useReadOnlyForm } from '../composables/useReadOnlyForm'
 
 // Роль без права записи (viewer) видит карточку в режиме просмотра: поля отключены, кнопки «Сохранить» нет.
@@ -19,6 +20,8 @@ const catalogs = useCatalogsStore()
 const saving = ref(false)
 const errorMessage = ref<string | null>(null)
 const isEdit = computed(() => props.definition !== null)
+// Запись могли изменить, пока форма открыта: вместо молчаливой перезаписи чужой правки пользователь получит вопрос.
+const staleGuard = useStaleRecordGuard({ resource: 'vlans', record: () => props.definition, close: () => emit('close') })
 
 // vlan_id хранится как string | number, не просто string: на <input type="number"> Vue
 // автоматически приводит значение из v-model к числу при вводе (looseToNumber в runtime-directive
@@ -70,8 +73,11 @@ async function submit() {
       description: form.description || null,
       domain_id: form.domain_id || null,
     }
-    if (isEdit.value) await updateResource('vlans', props.definition!.id, payload)
-    else await createResource('vlans', payload)
+    if (isEdit.value) {
+      if (!(await staleGuard.update(props.definition!.id, payload))) return
+    } else {
+      await createResource('vlans', payload)
+    }
     emit('saved')
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Не удалось сохранить VLAN'

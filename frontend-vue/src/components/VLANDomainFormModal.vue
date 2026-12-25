@@ -9,10 +9,11 @@
 // для новой записи его ещё нет. Сохраните домен один раз, затем откройте его снова, чтобы
 // добавлять участников.
 import { computed, reactive, ref, watch, useId } from 'vue'
-import { api, createResource, deleteResource, listAllResource, updateResource } from '../api/client'
+import { api, createResource, deleteResource, listAllResource } from '../api/client'
 import type { Device, VLANDomain, VLANDomainDeviceLink } from '../api/types'
 import { useDevicesStore } from '../stores/devices'
 import BaseModal from './BaseModal.vue'
+import { useStaleRecordGuard } from '../composables/useStaleRecordGuard'
 import DataLoadNotice from './DataLoadNotice.vue'
 import { useReadOnlyForm } from '../composables/useReadOnlyForm'
 
@@ -28,6 +29,8 @@ const devicesStore = useDevicesStore()
 const saving = ref(false)
 const errorMessage = ref<string | null>(null)
 const isEdit = computed(() => props.domain !== null)
+// Запись могли изменить, пока форма открыта: вместо молчаливой перезаписи чужой правки пользователь получит вопрос.
+const staleGuard = useStaleRecordGuard({ resource: 'vlan-domains', record: () => props.domain, close: () => emit('close') })
 
 function emptyForm() {
   return { name: '', description: '', source_device_id: '', auto_sync: false }
@@ -132,13 +135,16 @@ async function submit() {
       source_device_id: form.source_device_id || null,
       auto_sync: form.auto_sync,
     }
-    if (isEdit.value) await updateResource('vlan-domains', props.domain!.id, payload)
-    else await createResource('vlan-domains', payload)
+    if (isEdit.value) {
+      if (!(await staleGuard.update(props.domain!.id, payload))) return
+    } else {
+      await createResource('vlan-domains', payload)
+    }
     // Сама перезапись — это то, ради чего только что подтверждено предупреждение выше; без этого
     // вызова оно описывало бы последствие, которого на самом деле не происходит (см. docstring
     // sync_vlan_domain в api/vlan.py про replace=true).
     if (sourceChanged) {
-      await api.post(`/vlan-domains/${props.domain!.id}/sync`, { replace: true })
+      await staleGuard.afterSave(props.domain!.id, (id) => api.post(`/vlan-domains/${id}/sync`, { replace: true }))
     }
     emit('saved')
   } catch (err) {

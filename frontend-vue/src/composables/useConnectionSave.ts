@@ -7,12 +7,13 @@
 // связанных портов; перед применением показываются все последствия), поправить VLAN в окне портов («Управлять портами») или одобрить
 // расхождение как допустимое. Так проверка срабатывает каждый раз, а не только когда предупреждение заметили.
 import type { Ref } from 'vue'
-import { createResource, updateResource } from '../api/client'
+import { createResource } from '../api/client'
 import { approvePortConfig, setPortRole } from '../api/portConfig'
 import type { Connection } from '../api/types'
 import { useCatalogsStore } from '../stores/catalogs'
 import { connectionPayload, validateConnectionForm } from '../utils/connectionForm'
 import type { MismatchResolution } from '../utils/connectionPortView'
+import { useStaleRecordGuard } from './useStaleRecordGuard'
 import { useToast } from './useToast'
 import { useVlanModeCascade } from './useVlanModeCascade'
 import type { ConnectionDraft } from './useConnectionDraft'
@@ -24,12 +25,15 @@ export interface ConnectionSaveDeps {
   /** Роль без права записи (viewer): сохранять нечего. */
   readOnly: Ref<boolean>
   onSaved: (connection: Connection) => void
+  /** Закрыть форму без сохранения (пользователь предпочёл свежие данные при конфликте). */
+  close: () => void
 }
 
 export function useConnectionSave(draft: ConnectionDraft, portConfig: ConnectionPortConfig, deps: ConnectionSaveDeps) {
   const catalogs = useCatalogsStore()
   const { notify } = useToast()
   const { form, errorMessage, saving, resolving } = draft
+  const staleGuard = useStaleRecordGuard({ resource: 'connections', record: deps.connection, close: deps.close })
 
   async function submit() {
     if (deps.readOnly.value) return
@@ -133,7 +137,8 @@ export function useConnectionSave(draft: ConnectionDraft, portConfig: Connection
     try {
       const payload = connectionPayload(form)
       const existing = deps.connection()
-      const saved = existing ? await updateResource<Connection>('connections', existing.id, payload) : await createResource<Connection>('connections', payload)
+      const saved = existing ? await staleGuard.update<Connection>(existing.id, payload) : await createResource<Connection>('connections', payload)
+      if (!saved) return
       if (resolution === 'approve') {
         try {
           await approvePortConfig([saved.id])

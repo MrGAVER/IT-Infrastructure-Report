@@ -8,7 +8,7 @@
 // разметки полей (тот же компромисс, что уже сделан для SearchableSelect.vue при выборе точки
 // применения).
 import { computed, reactive, ref, useId } from 'vue'
-import { createResource, deleteResource, updateResource } from '../api/client'
+import { createResource, deleteResource } from '../api/client'
 import { useCatalogsStore } from '../stores/catalogs'
 import { sortOptionsByLabel } from '../utils/selectOptions'
 import { useDevicesStore } from '../stores/devices'
@@ -16,6 +16,7 @@ import { QUICK_ADD_FIELDS, QUICK_ADD_LABELS } from '../quickAdd/schema'
 import type { QuickField } from '../quickAdd/schema'
 import type { CatalogItem } from '../api/types'
 import BaseModal from './BaseModal.vue'
+import { useStaleRecordGuard, type Timestamped } from '../composables/useStaleRecordGuard'
 import { vTruncateTooltip } from '../directives/truncateTooltip'
 import QuickAddButton from './QuickAddButton.vue'
 import SearchableSelect from './SearchableSelect.vue'
@@ -39,6 +40,13 @@ const catalogs = useCatalogsStore()
 const devicesStore = useDevicesStore()
 const fields = QUICK_ADD_FIELDS[props.resource] ?? []
 const isEdit = computed(() => props.item !== null)
+// Запись могли изменить, пока форма открыта: вместо молчаливой перезаписи чужой правки пользователь получит вопрос.
+const staleGuard = useStaleRecordGuard({
+  resource: props.resource,
+  reload: () => catalogs.reload(),
+  record: () => props.item as Timestamped | null,
+  close: () => emit('close'),
+})
 // Общий human-readable ярлык ресурса — используется и в заголовке, и в сообщении "форма не
 // настроена" ниже. Раньше последнее показывало props.resource как есть (технический ключ вроде
 // device-types), а заголовок тут же рядом — уже с fallback на QUICK_ADD_LABELS; несогласованность
@@ -103,8 +111,9 @@ async function submit() {
       else payload[f.name] = v === '' ? null : v
     }
     const saved = isEdit.value
-      ? await updateResource<CatalogItem>(props.resource, String(props.item!.id), payload)
+      ? await staleGuard.update<CatalogItem>(String(props.item!.id), payload)
       : await createResource<CatalogItem>(props.resource, payload)
+    if (!saved) return
     emit('saved', saved)
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Не удалось сохранить запись'

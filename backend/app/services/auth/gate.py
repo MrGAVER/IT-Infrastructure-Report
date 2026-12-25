@@ -132,7 +132,7 @@ class AuthGateMiddleware:
             await self.app(scope, receive, send)
             return
         request = Request(scope)
-        path = request.url.path
+        path = scope["path"]  # тот же путь, по которому выбирает обработчик маршрутизатор: request.url.path разбирает его повторно
         if not path.startswith("/api/"):
             await self.app(scope, receive, send)
             return

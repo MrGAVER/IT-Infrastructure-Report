@@ -34,6 +34,7 @@ from .port_config import (
 from .port_config_db import load_port_configs
 from .port_writes import write_port_role
 from .serialization import enrich_connections, enrich_interfaces
+from .db_locks import lock_for_write
 
 _FACET_LABELS = {ConfigFacet.ROLE: "роль", ConfigFacet.MODE: "режим порта", ConfigFacet.VLANS: "VLAN"}
 
@@ -60,6 +61,7 @@ def set_port_role(interface_id: str, payload: dict[str, Any], session: Session) 
     sync_interfaces), поэтому флаг на адресах обновляется вместе с портом."""
     is_management = _require_bool(payload, "is_management")
     is_data_transfer = _require_bool(payload, "is_data_transfer")
+    lock_for_write(session)
     iface = session.get(DeviceInterface, interface_id)
     if not iface:
         raise HTTPException(404, "Порт не найден")
@@ -229,6 +231,7 @@ def approve_port_config(payload: dict[str, Any], session: Session) -> dict[str, 
     при ошибке не одобряется ничего. `approved_count` — сколько расхождений одобрено именно сейчас."""
     selection = parse_approve_request(payload)
 
+    lock_for_write(session)
     if isinstance(selection, ApproveByIds):
         unique_ids = selection.ids
         by_id = {c.id: c for c in session.scalars(select(Connection).where(Connection.id.in_(unique_ids))).all()}
@@ -249,6 +252,7 @@ def approve_port_config(payload: dict[str, Any], session: Session) -> dict[str, 
 
 
 def revoke_port_config_approval(connection_id: str, session: Session) -> dict[str, Any]:
+    lock_for_write(session)
     conn = session.get(Connection, connection_id)
     if not conn:
         raise HTTPException(404, "Подключение не найдено")

@@ -75,6 +75,7 @@ const { submit, resolveAndSave, cancelCascade, cascadePending, cascadeApplying, 
   connection: () => props.connection,
   readOnly,
   onSaved: (connection) => emit('saved', connection),
+  close: () => emit('close'),
 })
 
 async function backToEdit(): Promise<void> {

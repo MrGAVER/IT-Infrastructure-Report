@@ -11,7 +11,7 @@ const FROZEN_OVER_LIMIT: Record<string, number> = {
   'components/DeviceInterfacesEditor.vue': 541,
   'components/InformationSystemFormModal.vue': 507,
   'components/DeviceVlanListEditor.vue': 527,
-  'components/DeviceStackFormModal.vue': 524,
+  'components/DeviceStackFormModal.vue': 510,
   'views/VLANsView.vue': 517,
   'views/DiagramView.vue': 487,
   'views/DevicesView.vue': 468,

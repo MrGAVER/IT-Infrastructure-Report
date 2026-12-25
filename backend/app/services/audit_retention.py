@@ -42,6 +42,7 @@ from .actor_context import Actor
 from .audit_archive import ARCHIVE_COLUMNS, AuditArchive, AuditArchiveError, audit_archive_dir
 from .crud import audit
 from .timeutil import utcnow_naive
+from .db_locks import lock_for_write
 
 logger = logging.getLogger(__name__)
 
@@ -327,6 +328,7 @@ def update_retention(session: Session, retention_days: Optional[int], *, now: Op
     остановилась на лимите пакетов, ленивый запуск продолжит её без ожидания суток. Ошибка очистки (БД или архива) не отменяет
     сохранённый срок."""
     now = now or utcnow_naive()
+    lock_for_write(session)
     row = get_or_create_audit_settings(session)
     if row.retention_days == retention_days:
         return RetentionUpdate(row, removed=0, cleanup_failed=False)

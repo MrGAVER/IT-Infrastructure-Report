@@ -37,6 +37,7 @@ from .interface_groups import (
 from .owned_rows import sync_owner_open_ports
 from .versioning import touch_parent, track_nested_changes
 from .subinterfaces import purge_subinterfaces_of_interfaces, subinterfaces_by_parent, sync_subinterfaces, validate_device_subinterfaces
+from ..db_locks import lock_for_write
 
 
 _PLAIN_PORT_FIELDS = ("name", "interface_type_id", "mac_address", "speed_id", "is_management", "is_data_transfer", "description")
@@ -313,6 +314,7 @@ def sync_interfaces(device_id: str, payload: dict[str, Any], session: Session) -
 
     Версия устройства (updated_at) сдвигается, только если реально изменилась хоть одна вложенная строка: форма устройства сохраняется
     целиком, и повторное «Сохранить» без правок не должно давать другой вкладке ложный STALE_RECORD (см. versioning)."""
+    lock_for_write(session)
     device = session.get(PhysicalDevice, device_id)
     if not device:
         raise HTTPException(404, "Физическое устройство не найдено")

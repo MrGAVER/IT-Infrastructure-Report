@@ -26,6 +26,7 @@ from ..timeutil import iso_utc
 from ._support import chunked
 from .engine import RULES, run_checks
 from .model import Finding
+from ..db_locks import lock_for_write
 
 AUDIT_ENTITY = "consistency-approvals"
 MAX_COMMENT_LENGTH = 1000
@@ -113,6 +114,7 @@ def approve_finding(session: Session, fingerprint: object, comment: object = Non
 
 def revoke_approval(session: Session, approval_id: str) -> None:
     """Отзывает одобрение: проблема снова требует внимания (если она ещё есть). 404, если одобрения нет."""
+    lock_for_write(session)
     row = session.get(ConsistencyApproval, approval_id)
     if row is None:
         raise HTTPException(404, "Одобрение не найдено")
@@ -182,6 +184,7 @@ def stale_approvals(session: Session, findings: Iterable[Finding] | None = None)
 
 def remove_stale_approvals(session: Session) -> dict[str, int]:
     """Удаляет устаревшие одобрения одной транзакцией; на каждое — запись аудита. Что устарело, решает сервер, а не клиент."""
+    lock_for_write(session)
     rows = stale_approvals(session)
     for row in rows:
         audit(
@@ -212,6 +215,7 @@ def revoke_approvals(session: Session, ids: object) -> dict[str, Any]:
     пользователем) возвращаются в `missing` и не мешают остальным."""
     wanted = parse_ids(ids)
     rows: dict[str, ConsistencyApproval] = {}
+    lock_for_write(session)
     for batch in chunked(wanted):
         rows.update({row.id: row for row in session.scalars(select(ConsistencyApproval).where(ConsistencyApproval.id.in_(batch)))})
     for approval_id in wanted:

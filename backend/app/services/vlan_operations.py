@@ -19,6 +19,7 @@ from ..models import VLAN, PhysicalDevice, PhysicalDeviceVLAN, VLANDomain, VLAND
 from .crud import assign_domain_vlans_to_device, audit
 from .device_label import device_label
 from .serialization import serialize
+from .db_locks import lock_for_write
 
 
 def build_vlan_dashboard(session: Session) -> dict[str, Any]:
@@ -61,6 +62,7 @@ def build_vlan_dashboard(session: Session) -> dict[str, Any]:
 def add_domain_member(session: Session, domain_id: str, physical_device_id: str | None) -> dict[str, Any]:
     """Добавляет устройство в VLAN-домен (идемпотентно) и сразу переносит на него VLAN домена."""
 
+    lock_for_write(session)
     domain = session.get(VLANDomain, domain_id)
     device = session.get(PhysicalDevice, physical_device_id) if physical_device_id else None
     if not domain or not device:
@@ -162,6 +164,7 @@ def _sync_member_device(
 def sync_domain(session: Session, domain_id: str, replace: bool) -> dict[str, Any]:
     """Синхронизирует VLAN устройства-источника на участников домена; replace=True ещё и убирает лишние VLAN домена."""
 
+    lock_for_write(session)
     domain = _load_domain_for_sync(session, domain_id)
     member_ids = session.scalars(select(VLANDomainDevice.physical_device_id).where(VLANDomainDevice.domain_id == domain_id)).all()
     source_ids = session.scalars(
@@ -199,6 +202,7 @@ def sync_domain(session: Session, domain_id: str, replace: bool) -> dict[str, An
 def copy_device_vlans(session: Session, device_id: str, source_device_id: str | None) -> dict[str, Any]:
     """Копирует VLAN с устройства-источника на целевое; повторный вызов дублей не создаёт."""
 
+    lock_for_write(session)
     target = session.get(PhysicalDevice, device_id)
     source = session.get(PhysicalDevice, source_device_id) if source_device_id else None
     if not target or not source:
@@ -262,6 +266,7 @@ def bulk_assign_vlan(session: Session, device_ids: list[str], vlan_id: str | Non
     description = description or None
     if not device_ids:
         raise HTTPException(422, "Укажите хотя бы одно устройство")
+    lock_for_write(session)
     if not vlan_id or not session.get(VLAN, vlan_id):
         raise HTTPException(404, "VLAN не найден")
     found_ids = set(

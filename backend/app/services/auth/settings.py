@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ...constants import AuditAction, ErrorCode
 from ...models import AuthSettings, User
 from ..crud import audit
+from ..db_locks import lock_for_write
 from .users import lock_active_admins
 
 
@@ -74,7 +75,9 @@ def reset_auth_enabled_cache() -> None:
 
 
 def set_auth_enabled(session: Session, enabled: bool, *, actor: Optional[User] = None) -> AuthSettings:
+    lock_for_write(session)
     settings_row = get_or_create_auth_settings(session)
+    session.refresh(settings_row, with_for_update=True)  # строка могла быть загружена в сессию до блокировки
     if enabled and not settings_row.enabled and len(lock_active_admins(session)) == 0:
         raise HTTPException(
             400,

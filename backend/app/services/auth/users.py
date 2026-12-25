@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ...constants import AuditAction, ErrorCode, UserRole
 from ...models import User, normalize_username
 from ..crud import audit
+from ..db_locks import lock_for_write
 from ..preferences import delete_user_preferences
 from ..timeutil import iso_utc
 from ._common import naive_utc_now
@@ -50,24 +51,25 @@ def _commit_catching_username_conflict(session: Session, requested_username: Opt
 
 
 def lock_active_admins(session: Session) -> list[User]:
-    """SELECT ... FOR UPDATE по ВСЕМ активным администраторам (не исключая никого) — задел на
-    многопроцессный деплой (см. docs/docker.md: серверный вариант — Docker + PostgreSQL, несколько
-    процессов backend за одной БД). Без блокировки строк «проверить количество, затем изменить»
-    — это классический TOCTOU: два администратора A и B, каждый на СВОЁМ процессе одновременно
-    разжалуют/удаляют себя или друг друга — оба параллельно читают «остался ещё один админ» (видя
-    ДРУГ ДРУГА как безопасную гарантию) и оба проходят проверку, итог — ноль администраторов.
+    """Блокирует и возвращает ВСЕХ активных администраторов (не исключая никого) — для связки «посчитал, затем изменил».
 
-    Лочить нужно ВЕСЬ набор активных админов, а не «остальных, кроме текущего» — иначе транзакция
-    над A блокирует только строку B, транзакция над B блокирует только строку A: блокировки не
-    пересекаются, гонка никуда не уходит. Блокируя одинаковый набор строк в обеих транзакциях,
-    вторая обязана дождаться коммита первой и затем увидит уже актуальное (после первого
-    изменения) состояние — что и требуется для корректной проверки.
+    Без блокировки два администратора, одновременно понижающие друг друга, оба видят «остаётся ещё один» — и администраторов не
+    остаётся вовсе. SQLite: блокировка записи всей базы (lock_for_write) — второй запрос читает список уже после commit первого.
+    PostgreSQL: FOR UPDATE по одному и тому же набору строк в обеих транзакциях. Блокировать «всех, кроме изменяемого» нельзя:
+    наборы двух запросов не пересеклись бы. ORDER BY задаёт единый порядок захвата строк — без взаимной блокировки."""
+    lock_for_write(session)
+    stmt = select(User).where(User.role == UserRole.ADMIN, User.is_active.is_(True)).order_by(User.id).with_for_update()
+    return list(session.scalars(stmt).all())
 
-    На SQLite FOR UPDATE — безопасный no-op (проверено эмпирически, диалект просто не рендерит
-    предложение): гонка там и так невозможна — SQLite сериализует писателей на уровне файла БД
-    целиком, а не по строкам. Полноценный эффект блокировки нужен и проявляется только на
-    PostgreSQL при нескольких одновременно пишущих процессах/инстансах backend."""
-    return list(session.scalars(select(User).where(User.role == UserRole.ADMIN, User.is_active.is_(True)).with_for_update()).all())
+
+def _lock_user_for_change(session: Session, user: User) -> User:
+    """Блокирует администраторов и саму учётную запись и перечитывает её: обработчик загрузил объект ДО блокировки, а от его роли и
+    активности зависит, нужна ли проверка последнего администратора. Порядок «сначала администраторы, потом запись» един для всех."""
+    lock_active_admins(session)
+    fresh = session.get(User, user.id, with_for_update=True, populate_existing=True)
+    if fresh is None:
+        raise HTTPException(404, "Пользователь не найден")
+    return fresh
 
 
 def ensure_not_last_admin(session: Session, user: User) -> None:
@@ -115,6 +117,21 @@ def create_user(session: Session, *, username: str, password: str, role: str) ->
     return user
 
 
+def _prepare_identity(user: User, username: Optional[str], password: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """Очищенное имя и хеш нового пароля (None — не меняются). Всё, что не требует блокировки: хеширование долгое, а на SQLite
+    блокировка записи держит всю базу."""
+    new_username = None
+    if username is not None:
+        new_username = username.strip()
+        if not new_username:
+            raise HTTPException(422, "Имя пользователя не может быть пустым")
+    if password is None:
+        return new_username, None
+    validate_password_strength(password, username=new_username or user.username)
+    with password_hash_slot():
+        return new_username, hash_password(password)
+
+
 def update_user(
     session: Session,
     user: User,
@@ -126,15 +143,14 @@ def update_user(
 ) -> User:
     if role is not None and role not in UserRole.ALL:
         raise HTTPException(422, f"Недопустимая роль: {role!r}")
+    new_username, password_hash = _prepare_identity(user, username, password)
+    user = _lock_user_for_change(session, user)
     demoting = (role is not None and role != UserRole.ADMIN and user.role == UserRole.ADMIN) or (is_active is False)
     if demoting:
         ensure_not_last_admin(session, user)
 
     changes: list[str] = []
-    if username is not None:
-        new_username = username.strip()
-        if not new_username:
-            raise HTTPException(422, "Имя пользователя не может быть пустым")
+    if new_username is not None:
         existing = find_user_by_username(session, new_username)
         if existing is not None and existing.id != user.id:
             raise _duplicate_username_error(new_username)
@@ -148,10 +164,8 @@ def update_user(
         changes.append("активирована" if is_active else "деактивирована")
         user.is_active = is_active
     security_sensitive = is_active is False
-    if password is not None:
-        validate_password_strength(password, username=user.username)
-        with password_hash_slot():
-            user.password_hash = hash_password(password)
+    if password_hash is not None:
+        user.password_hash = password_hash
         user.failed_attempts = 0
         user.locked_until = None
         changes.append("сменён пароль")
@@ -171,6 +185,7 @@ def update_user(
 
 
 def delete_user(session: Session, user: User) -> None:
+    user = _lock_user_for_change(session, user)
     ensure_not_last_admin(session, user)
     username = user.username
     delete_user_preferences(session, user.id)  # у AppPreference.owner внешнего ключа нет — каскада не будет
