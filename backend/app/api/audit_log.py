@@ -82,7 +82,7 @@ def audit_log_snapshot(entry_id: str, session: Session = Depends(get_db)):
 
 @router.post("/audit-log/{entry_id}/restore")
 def audit_log_restore(entry_id: str, session: Session = Depends(get_db)):
-    """Возвращает в реестр всё, что удалили вместе с записью, по её снимку. 404 — снимка нет, 409 — восстановить нельзя (причина в тексте)."""
+    """Возвращает в реестр удалённое по снимку записи журнала. 404 — снимка нет, 409 — восстановить нельзя (причина в тексте)."""
     return restore(entry_id, session)
 
 

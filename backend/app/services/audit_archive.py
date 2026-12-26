@@ -130,7 +130,8 @@ class AuditArchive:
         if stored is None:
             return row
         if self._snapshots is None:
-            assert self.path is not None
+            if self.path is None:  # write_batch() открывает CSV раньше, чем доходит до снимков
+                raise AuditArchiveError("Файл архива журнала аудита не открыт")
             self.snapshots_path = self.path.with_suffix(SNAPSHOTS_SUFFIX)
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
             self._snapshots = os.fdopen(os.open(self.snapshots_path, flags, 0o600), "w", encoding="utf-8", newline="")
