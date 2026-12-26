@@ -32,7 +32,7 @@ async function restore(entry: AuditLogEntry) {
     const skipped = done.skipped_links ? `; не возвращено ссылок (уже заняты другими): ${done.skipped_links}` : ''
     notify(`Восстановлено строк: ${done.rows}${skipped}`, 'success')
     resetRegistryStores()
-    await Promise.all([catalogs.ensureLoaded(), log.load()])
+    await Promise.all([catalogs.reload(), log.load()])
   } catch (err) {
     notifyError(err)
   } finally {

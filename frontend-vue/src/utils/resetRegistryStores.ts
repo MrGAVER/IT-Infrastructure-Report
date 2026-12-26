@@ -1,6 +1,6 @@
 // Сбрасывает кэши реестра после изменения, затронувшего сразу много разделов (восстановление из снимка): каждый раздел
-// перечитает свои данные при следующем открытии (ensureLoaded).
-import { useCatalogsStore } from '../stores/catalogs'
+// перечитает свои данные при следующем открытии (ensureLoaded). Справочники здесь не сбрасываются: вызывающий перечитывает их
+// через reload(), чтобы подписи на открытой странице не пропадали на время загрузки.
 import { useConnectionsStore } from '../stores/connections'
 import { useConnectionsDashboardStore } from '../stores/connectionsDashboard'
 import { useContainersStore } from '../stores/containers'
@@ -14,7 +14,6 @@ import { useVMsStore } from '../stores/vms'
 
 export function resetRegistryStores(): void {
   const stores = [
-    useCatalogsStore,
     useConnectionsStore,
     useConnectionsDashboardStore,
     useContainersStore,

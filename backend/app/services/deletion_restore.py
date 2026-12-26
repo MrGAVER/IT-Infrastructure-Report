@@ -21,7 +21,6 @@ from ..models import AuditLog, Base
 from .crud.audit_log import audit
 from .db_locks import lock_for_write
 from .deletion_snapshot import OWNER_TABLES, POLYMORPHIC_TABLES, load_snapshot
-from .timeutil import iso_utc
 from .validation import validate_connection
 
 _LISTED_MISSING = 5
@@ -115,7 +114,7 @@ def restore(entry_id: str, session: Session) -> dict[str, Any]:
             if row.get("is_active", True):  # порт соседа за это время могли занять другим подключением
                 validate_connection(row, session, row["id"])
         total = sum(len(items) for items in rows.values())
-        note = f"Восстановлено из снимка удаления от {iso_utc(entry.created_at)}: строк {total}"
+        note = f"Восстановлено из снимка удаления от {entry.created_at:%d.%m.%Y %H:%M} UTC: строк {total}"
         if skipped:
             note += f"; не возвращено ссылок (уже заняты другими): {skipped}"
         audit(session, entry.entity_type, record_id, AuditAction.CREATE, note)

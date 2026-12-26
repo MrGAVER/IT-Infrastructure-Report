@@ -92,6 +92,8 @@ def remove(kind: CascadeKind, item_id: str, session: Session, plan_token: str | 
     snapshot_text = pack_snapshot(record, snapshot, session)  # до удаления: потом названия связанных записей не прочитать
     removed = summarize(non_empty(sections.delete)) or "вложенных данных нет"
     details = f"Удаление записи: {describe_record(record)}. {kind.with_it}: {removed}"
+    if detached := summarize(non_empty(sections.detach)):
+        details += f". Отвязано — {detached}"
     try:
         kind.remove_owned(record, session)
         session.flush()
