@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..constants import MAX_PAGE_OFFSET, MAX_SEARCH_LENGTH
 from ..db import get_db
 from ..models import AuditLog, AuditSettings
+from ..services.deletion_restore import restore
 from ..services.deletion_snapshot import load_snapshot
 from ..schemas import AuditSettingsOut, AuditSettingsSaveOut, AuditSettingsUpdate
 from ..services.auth import require_admin_if_auth_enabled
@@ -77,6 +78,12 @@ def audit_log_snapshot(entry_id: str, session: Session = Depends(get_db)):
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=snapshot.json"},
     )
+
+
+@router.post("/audit-log/{entry_id}/restore")
+def audit_log_restore(entry_id: str, session: Session = Depends(get_db)):
+    """Возвращает в реестр всё, что удалили вместе с записью, по её снимку. 404 — снимка нет, 409 — восстановить нельзя (причина в тексте)."""
+    return restore(entry_id, session)
 
 
 @router.get("/audit-log/settings", response_model=AuditSettingsOut)

@@ -1,0 +1,94 @@
+"""Восстановление удалённого по снимку (services/deletion_restore.py) и снимки в архиве журнала (services/audit_archive.py).
+
+Запуск: pytest backend/tests/test_deletion_restore.py -v
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+
+import pytest
+from deletion_world import API, RES, WORLDS, create, dump, first_id, rich_device, rich_vm
+
+from app.models import AuditLog
+from app.services.audit_archive import ARCHIVE_COLUMNS, AuditArchive
+
+
+def _delete(client, resource: str, item_id: str) -> str:
+    """Удаляет запись и возвращает id записи журнала об удалении."""
+    assert client.delete(f"{API}/{resource}/{item_id}").status_code == 200
+    items = client.get(f"{API}/audit-log", params={"action": "DELETE"}).json()["items"]
+    return next(item["id"] for item in items if item["entity_id"] == item_id and item["has_snapshot"])
+
+
+def _restore(client, entry_id: str):
+    return client.post(f"{API}/audit-log/{entry_id}/restore")
+
+
+@pytest.mark.parametrize("resource", sorted(WORLDS))
+def test_delete_then_restore_returns_the_database_to_the_same_state(client, db_session, resource):
+    item_id = WORLDS[resource](client)
+    before = dump(db_session)
+    entry_id = _delete(client, resource, item_id)
+
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 200, response.text
+    after = dump(db_session)
+    assert after.keys() == before.keys()
+    assert [key for key in before if before[key] != after[key]] == []
+    assert _restore(client, entry_id).status_code == 409  # второй раз — запись уже есть
+
+
+def test_taken_name_refuses_restore_and_changes_nothing(client, db_session):
+    stack = create(client, "device-stacks", name="core")
+    entry_id = _delete(client, "device-stacks", stack["id"])
+    create(client, "device-stacks", name="core")
+    before = dump(db_session)
+
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 409 and "заняты" in response.json()["detail"]["message"]
+    assert dump(db_session) == before
+
+
+def test_missing_reference_is_named(client):
+    vm_id = rich_vm(client)
+    entry_id = _delete(client, "vms", vm_id)
+    software = client.get(f"{RES}/software-assets", params={"limit": 200}).json()["items"]
+    target = next(item for item in software if item["name"] == "nginx-test")
+    assert client.delete(f"{RES}/software-assets/{target['id']}").status_code == 200
+
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 409 and "«nginx-test»" in response.json()["detail"]["message"]
+
+
+def test_neighbor_port_taken_meanwhile_refuses_restore(client, db_session):
+    device_id = rich_device(client)
+    neighbor_port = next(p for p in client.get(f"{RES}/interfaces", params={"limit": 200}).json()["items"] if p["name"] == "eth0")
+    entry_id = _delete(client, "devices", device_id)
+    third = create(client, "interfaces", physical_device_id=neighbor_port["physical_device_id"], name="eth1")
+    kind = first_id(client, "connection-types")
+    create(client, "connections", source_interface_id=third["id"], destination_interface_id=neighbor_port["id"], connection_type_id=kind)
+    before = dump(db_session)
+
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 409, response.text
+    assert dump(db_session) == before
+
+
+def test_archive_keeps_snapshots_in_a_separate_file(client, db_session, tmp_path):
+    vm_id = rich_vm(client)
+    entry = db_session.get(AuditLog, _delete(client, "vms", vm_id))
+    row = [getattr(entry, column.name) for column in ARCHIVE_COLUMNS]
+
+    with AuditArchive(tmp_path, now=datetime(2026, 12, 26, tzinfo=timezone.utc)) as archive:
+        archive.write_batch([row])
+
+    assert archive.path is not None and archive.snapshots_path is not None
+    assert archive.snapshots_path.name in archive.path.read_text(encoding="utf-8-sig")
+    saved = json.loads(archive.snapshots_path.read_text(encoding="utf-8"))
+    assert saved["id"] == entry.id and saved["snapshot"]["record"]["name"] == "vm-rich"

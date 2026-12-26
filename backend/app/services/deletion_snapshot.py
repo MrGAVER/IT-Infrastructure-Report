@@ -45,9 +45,11 @@ _INDEPENDENT_LINKS = frozenset(
     }
 )
 # Владелец задан парой owner_type/owner_id без внешнего ключа.
-_POLYMORPHIC: tuple[Table, ...] = (IPAddress.__table__, OpenPort.__table__, DeployedSoftware.__table__)  # type: ignore[assignment]
+POLYMORPHIC_TABLES: tuple[Table, ...] = (IPAddress.__table__, OpenPort.__table__, DeployedSoftware.__table__)  # type: ignore[assignment]
 _NAME_COLUMNS = ("name", "system_name", "serial_number", "protocol_type", "port", "vlan_id")
 _PACKED = "z:"  # префикс сжатого снимка; без него — обычный JSON
+# Вид размещения ИС → таблица владельца.
+OWNER_TABLES: dict[str, Table] = {source_type: model.__table__ for model, source_type in SOURCE_TYPE_BY_MODEL.items()}  # type: ignore[misc]
 _STALE_MESSAGE = "Данные изменились, пока окно было открыто. Список обновлён — проверьте его и подтвердите удаление ещё раз."
 
 _Rows = dict[str, dict[str, Any]]  # id → заполненные колонки
@@ -92,7 +94,7 @@ def collect_snapshot(record: Any, session: Session) -> dict[str, Any]:
             if new and not independent:
                 queue.append((table, list(new)))
     owners = [record.id, *chain.from_iterable(removed.values())]
-    for table in _POLYMORPHIC:
+    for table in POLYMORPHIC_TABLES:
         removed.setdefault(table.name, {}).update((row["id"], row) for row in _select_rows(session, table, "owner_id", owners))
     return {"record": _select_rows(session, root, "id", [record.id])[0], "removed": _ordered(removed), "linked": _ordered(linked)}
 
@@ -115,10 +117,9 @@ def _reference_names(snapshot: dict[str, Any], root: str, session: Session) -> d
     for name, rows in groups:
         for key in Base.metadata.tables[name].foreign_keys:
             wanted.setdefault(key.column.table, set()).update(row[key.parent.name] for row in rows if key.parent.name in row)
-    owner_tables = {source_type: model.__table__ for model, source_type in SOURCE_TYPE_BY_MODEL.items()}
     for row in snapshot["removed"].get("information_system_sources", []):
-        if row.get("source_type") in owner_tables and "owner_id" in row:
-            wanted.setdefault(owner_tables[row["source_type"]], set()).add(row["owner_id"])
+        if row.get("source_type") in OWNER_TABLES and "owner_id" in row:
+            wanted.setdefault(OWNER_TABLES[row["source_type"]], set()).add(row["owner_id"])
     names: dict[str, str] = {}
     for table, ids in wanted.items():
         for row in _select_rows(session, table, "id", sorted(ids)):

@@ -29,8 +29,10 @@ from __future__ import annotations
 
 import csv
 import errno
+import json
 import logging
 import os
+import zlib
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -38,6 +40,7 @@ from typing import Any, Optional, Sequence
 from .. import config
 from ..models import AuditLog
 from .audit_export import audit_report_dir
+from .deletion_snapshot import load_snapshot
 from .excel_safety import needs_text_guard
 from .timeutil import iso_utc
 
@@ -47,6 +50,10 @@ ARCHIVE_PREFIX = "Архив_журнала_аудита_"
 ARCHIVE_SUFFIX = ".csv"
 ARCHIVE_COLUMNS = tuple(AuditLog.__table__.c)  # порядок колонок в файле; новая колонка модели попадает в архив сама
 CSV_DELIMITER = ";"
+# Снимки удалённого (audit_log.snapshot) не помещаются в ячейку Excel: они уходят в файл рядом, в ячейке остаётся его имя.
+SNAPSHOTS_SUFFIX = ".snapshots.jsonl"
+_ID_AT = ARCHIVE_COLUMNS.index(AuditLog.__table__.c.id)
+_SNAPSHOT_AT = ARCHIVE_COLUMNS.index(AuditLog.__table__.c.snapshot)
 _MAX_NAME_ATTEMPTS = 100
 
 
@@ -89,6 +96,8 @@ class AuditArchive:
         self._stamp = now
         self._file: Any = None
         self._writer: Any = None
+        self._snapshots: Any = None
+        self.snapshots_path: Optional[Path] = None
         self.path: Optional[Path] = None
         self.rows = 0
 
@@ -105,22 +114,46 @@ class AuditArchive:
         try:
             if self._file is None:
                 self._open()
-            self._writer.writerows([_cell(value) for value in row] for row in rows)
-            self._file.flush()
-            os.fsync(self._file.fileno())
+            self._writer.writerows([_cell(value) for value in self._move_snapshot(row)] for row in rows)
+            for file in (self._file, self._snapshots):
+                if file is not None:
+                    file.flush()
+                    os.fsync(file.fileno())
         except (OSError, csv.Error) as exc:
             message = f"Не удалось сохранить архив удаляемых записей журнала аудита в {self._directory}: {exc}. Записи не удалены."
             raise AuditArchiveError(message) from exc
         self.rows += len(rows)
 
-    def close(self) -> None:
-        file, self._file = self._file, None
-        if file is None:
-            return
+    def _move_snapshot(self, row: Sequence[Any]) -> Sequence[Any]:
+        """Строка CSV без снимка: сам снимок — строкой JSON в соседнем файле {"id": …, "snapshot": …}."""
+        stored = row[_SNAPSHOT_AT]
+        if stored is None:
+            return row
+        if self._snapshots is None:
+            assert self.path is not None
+            self.snapshots_path = self.path.with_suffix(SNAPSHOTS_SUFFIX)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+            self._snapshots = os.fdopen(os.open(self.snapshots_path, flags, 0o600), "w", encoding="utf-8", newline="")
+            _sync_directory(self._directory)
         try:
-            file.close()
-        except OSError:  # данные уже сброшены fsync; ошибка закрытия не должна подменять исходное исключение прохода
-            logger.warning("Не удалось закрыть файл архива журнала аудита %s", self.path, exc_info=True)
+            snapshot: Any = load_snapshot(stored)
+        except (ValueError, zlib.error):  # повреждённый снимок сохраняется как есть и не останавливает очистку навсегда
+            snapshot = stored
+        self._snapshots.write(json.dumps({"id": row[_ID_AT], "snapshot": snapshot}, ensure_ascii=False) + "\n")
+        moved = list(row)
+        moved[_SNAPSHOT_AT] = self.snapshots_path.name if self.snapshots_path else ""
+        return moved
+
+    def close(self) -> None:
+        files = (self._file, self._snapshots)
+        self._file = self._snapshots = None
+        for file in files:
+            if file is None:
+                continue
+            try:
+                file.close()
+            except OSError:  # данные уже сброшены fsync; ошибка закрытия не должна подменять исходное исключение прохода
+                logger.warning("Не удалось закрыть файл архива журнала аудита %s", self.path, exc_info=True)
 
     def _open(self) -> None:
         self._directory.mkdir(parents=True, exist_ok=True)
