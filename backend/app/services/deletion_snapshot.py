@@ -7,13 +7,15 @@
 Набор строится по внешним ключам моделей, а не перечислением таблиц: новая вложенная таблица попадает в снимок сама.
 Пример: snapshot = collect_snapshot(device, session)
         ensure_unchanged(snapshot, plan_token)
-        text = snapshot_json(device, snapshot, session)  # до удаления: потом названия связанных записей не прочитать
+        text = pack_snapshot(device, snapshot, session)  # до удаления: потом названия связанных записей не прочитать
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import zlib
 from collections.abc import Iterable
 from itertools import chain
 from typing import Any
@@ -36,11 +38,16 @@ _INDEPENDENT_LINKS = frozenset(
         ("vlan_domains", "source_device_id"),
         ("crypto_protection_means", "physical_device_id"),
         ("device_interfaces", "group_id"),  # порт принадлежит устройству, а не группе портов
+        ("containers", "virtual_machine_id"),
+        ("vlans", "domain_id"),
+        ("physical_devices", "device_type_id"),
+        ("device_models", "device_type_id"),
     }
 )
 # Владелец задан парой owner_type/owner_id без внешнего ключа.
 _POLYMORPHIC: tuple[Table, ...] = (IPAddress.__table__, OpenPort.__table__, DeployedSoftware.__table__)  # type: ignore[assignment]
 _NAME_COLUMNS = ("name", "system_name", "serial_number", "protocol_type", "port", "vlan_id")
+_PACKED = "z:"  # префикс сжатого снимка; без него — обычный JSON
 _STALE_MESSAGE = "Данные изменились, пока окно было открыто. Список обновлён — проверьте его и подтвердите удаление ещё раз."
 
 _Rows = dict[str, dict[str, Any]]  # id → заполненные колонки
@@ -121,8 +128,16 @@ def _reference_names(snapshot: dict[str, Any], root: str, session: Session) -> d
     return names
 
 
-def snapshot_json(record: Any, snapshot: dict[str, Any], session: Session) -> str:
-    """Текст снимка для журнала аудита: таблица, record, removed, linked и names."""
+def load_snapshot(stored: str) -> dict[str, Any]:
+    """Снимок из колонки audit_log.snapshot."""
+    if stored.startswith(_PACKED):
+        stored = zlib.decompress(base64.b64decode(stored[len(_PACKED) :])).decode("utf-8")
+    return json.loads(stored)
+
+
+def pack_snapshot(record: Any, snapshot: dict[str, Any], session: Session) -> str:
+    """Значение колонки audit_log.snapshot: таблица, record, removed, linked и names — сжатые (строки повторяются, выигрыш в разы)."""
     table = record.__tablename__
     data = {"table": table, **snapshot, "names": _reference_names(snapshot, table, session)}
-    return json.dumps(data, ensure_ascii=False, default=str)
+    text = json.dumps(data, ensure_ascii=False, default=str)
+    return _PACKED + base64.b64encode(zlib.compress(text.encode("utf-8"))).decode("ascii")

@@ -2,53 +2,36 @@
 
 Сценарий тот же, что у физического устройства (services/device_deletion.py):
 
-1. build_information_system_deletion_plan() — только чтение: два списка.
+1. Предпросмотр (cascade_delete.preview(INFORMATION_SYSTEM, …)) — два списка:
    «delete» — строки самой ИС: связи с подразделениями, протоколы, размещения и источники данных, заданные вручную адреса,
    связи со справочником размещения;
    «detach» — устройства, ВМ и контейнеры, на которых ИС размещена: они остаются в реестре и лишь перестают быть её размещением.
-2. delete_information_system_cascade() — удаление одной транзакцией: при любой ошибке откат целиком. Перед удалением самой ИС
-   вызывается assert_deletable(): ссылка, о которой этот модуль не знает (новая таблица с FK на ИС), отклоняет удаление (409).
+2. Удаление (cascade_delete.remove(INFORMATION_SYSTEM, …)) — одной транзакцией со снимком в журнале аудита.
 
 «blockers», в отличие от устройства, нет: самостоятельных записей, зависящих от ИС, не существует.
-Пример: plan = build_information_system_deletion_plan(system_id, session); delete_information_system_cascade(system_id, session).
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
 
-from fastapi import HTTPException
 from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..constants import AuditAction, SourceType
+from ..constants import SourceType
 from ..models import InformationSystem, InformationSystemSource
-from .crud.audit_log import audit, describe_record
-from .crud.deletion import assert_deletable
 from .crud.information_system import _LINKED_TABLE_SPECS, _delete_source
-from .db_locks import lock_for_write
-from .deletion_plan import PlanEntry, non_empty, plan_entry, summarize
-from .deletion_snapshot import collect_snapshot, ensure_unchanged, fingerprint, snapshot_json
+from .cascade_delete import CascadeKind, Sections
+from .deletion_plan import PlanEntry, plan_entry
 from .device_label import device_label
-from .integrity import integrity_error_response
 from .serialization import _load_information_systems_links
 
-_RESOURCE = "information-systems"
 # Вид размещения → (подпись одной записи, ключ и заголовок строки «detach»).
 _OWNER_KINDS: dict[str, tuple[str, str, str]] = {
     SourceType.DEVICE: ("Устройство", "devices", "Физические устройства"),
     SourceType.VM: ("ВМ", "vms", "Виртуальные машины"),
     SourceType.CONTAINER: ("Контейнер", "containers", "Контейнеры"),
 }
-
-
-def _get_system(system_id: str, session: Session) -> InformationSystem:
-    system = session.get(InformationSystem, system_id)
-    if system is None:
-        raise HTTPException(404, "Информационная система не найдена")
-    return system
 
 
 def _source_label(source: InformationSystemSource, owners: dict[str, str], ips: Sequence[str]) -> str:
@@ -59,15 +42,7 @@ def _source_label(source: InformationSystemSource, owners: dict[str, str], ips: 
     return f"{kind[0]} «{owners.get(source.owner_id or '', 'не найдено')}»"
 
 
-def build_information_system_deletion_plan(system_id: str, session: Session) -> dict[str, Any]:
-    """Предпросмотр удаления ИС (только чтение). Пустые строки в ответ не попадают; token — отпечаток удаляемого."""
-    system = _get_system(system_id, session)
-    # Отпечаток снимается ДО чтения плана: изменение между ними даст 409 при удалении, а не молчаливое удаление непоказанного.
-    token = fingerprint(collect_snapshot(system, session))
-    return {**_describe_plan(system, session), "token": token}
-
-
-def _describe_plan(system: InformationSystem, session: Session) -> dict[str, Any]:
+def _describe(system: InformationSystem, session: Session) -> Sections:
     system_id = system.id
     links = _load_information_systems_links([system], session)
     sources = links.source_by_is.get(system_id, [])
@@ -98,40 +73,23 @@ def _describe_plan(system: InformationSystem, session: Session) -> dict[str, Any
         owner_ids = {s.owner_id for s in sources if s.source_type == source_type and s.owner_id in owners}
         to_detach.append(plan_entry(key, label, sorted(owners[owner_id] for owner_id in owner_ids)))
 
-    return {
-        "system": {"id": system.id, "name": system.name},
-        "delete": non_empty(to_delete),
-        "detach": non_empty(to_detach),
-    }
+    return Sections(delete=to_delete, detach=to_detach)
 
 
-def delete_information_system_cascade(system_id: str, session: Session, plan_token: str | None = None) -> dict[str, str]:
-    """Удаляет ИС и всё, что показал предпросмотр в «delete». Одна транзакция, одна запись в журнале аудита со снимком удалённого.
+def _remove_owned(system: InformationSystem, session: Session) -> None:
+    sources = session.scalars(select(InformationSystemSource).where(InformationSystemSource.information_system_id == system.id))
+    for source in sources.all():
+        _delete_source(source, session)  # ORM-удаление вместе с IP: массовый delete() источников запрещён (integrity.py)
+    for _, model in _LINKED_TABLE_SPECS:
+        session.execute(delete(model).where(model.information_system_id == system.id))
 
-    409 (STALE_RECORD), если plan_token предпросмотра устарел; ничего не изменено."""
-    lock_for_write(session)
-    system = _get_system(system_id, session)
-    plan = _describe_plan(system, session)
-    snapshot = collect_snapshot(system, session)
-    ensure_unchanged(snapshot, plan_token)
-    snapshot_text = snapshot_json(system, snapshot, session)  # до удаления: потом названия связанных записей не прочитать
-    details = f"Удаление записи: {describe_record(system)}. Вместе с ней: {summarize(plan['delete']) or 'вложенных данных нет'}"
-    try:
-        sources = session.scalars(select(InformationSystemSource).where(InformationSystemSource.information_system_id == system_id))
-        for source in sources.all():
-            _delete_source(source, session)  # ORM-удаление вместе с IP: массовый delete() источников запрещён (integrity.py)
-        for _, model in _LINKED_TABLE_SPECS:
-            session.execute(delete(model).where(model.information_system_id == system_id))
-        session.flush()
-        assert_deletable(_RESOURCE, system_id, session)
-        session.delete(system)
-        session.flush()
-        audit(session, _RESOURCE, system_id, AuditAction.DELETE, details, snapshot=snapshot_text)
-        session.commit()
-    except IntegrityError as exc:
-        session.rollback()
-        raise integrity_error_response(_RESOURCE, exc) from exc
-    except Exception:
-        session.rollback()
-        raise
-    return {"status": "deleted", "id": system_id}
+
+INFORMATION_SYSTEM = CascadeKind(
+    resource="information-systems",
+    model=InformationSystem,
+    not_found="Информационная система не найдена",
+    describe=_describe,
+    remove_owned=_remove_owned,
+    header=lambda system: {"system": {"id": system.id, "name": system.name}},
+    with_it="Вместе с ней",
+)

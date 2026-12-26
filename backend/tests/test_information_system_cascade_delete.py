@@ -21,7 +21,7 @@ from app.models import (
     PhysicalDevice,
     VirtualMachine,
 )
-from app.services import information_system_deletion as service
+from app.services import cascade_delete, information_system_deletion as service
 
 API = "/api/v1"
 RES = f"{API}/resources"
@@ -122,7 +122,7 @@ def test_failure_rolls_back_everything(client, db_session, monkeypatch):
     def refuse(*_args):
         raise HTTPException(409, "неизвестная ссылка")
 
-    monkeypatch.setattr(service, "assert_deletable", refuse)
+    monkeypatch.setattr(cascade_delete, "assert_deletable", refuse)
 
     assert client.delete(f"{API}/information-systems/{system_id}").status_code == 409
     assert _count(db_session, InformationSystem) == 1

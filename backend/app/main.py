@@ -14,6 +14,7 @@ from .api.backup_settings import router as backup_settings_router
 from .api.auth import router as auth_router
 from .api.consistency import router as consistency_router
 from .api.device_stacks import router as device_stacks_router
+from .api.cascade import router as cascade_router
 from .api.devices import router as devices_router
 from .api.information_systems import router as information_systems_router
 from .api.diagrams import router as diagrams_router
@@ -246,6 +247,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     application.include_router(frontend_assets_router)
     application.include_router(devices_router)
     application.include_router(information_systems_router)
+    application.include_router(cascade_router)
     application.include_router(resources_router)
     application.include_router(port_config_router)
     application.include_router(port_sync_router)

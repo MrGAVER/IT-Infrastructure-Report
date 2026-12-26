@@ -299,7 +299,7 @@ def test_unknown_reference_found_at_the_last_check_rolls_everything_back(client,
     """Страховка assert_deletable(): если появилась ссылка, которой нет в плане, удаление отклоняется, а уже сделанное откатывается."""
     from fastapi import HTTPException
 
-    from app.services import device_deletion
+    from app.services import cascade_delete
 
     world = _full_device(client)
     device_id = world["device"]["id"]
@@ -307,7 +307,7 @@ def test_unknown_reference_found_at_the_last_check_rolls_everything_back(client,
     def _refuse(*_args):
         raise HTTPException(409, "ссылка, о которой план не знал")
 
-    monkeypatch.setattr(device_deletion, "assert_deletable", _refuse)
+    monkeypatch.setattr(cascade_delete, "assert_deletable", _refuse)
 
     r = client.delete(f"{API}/devices/{device_id}")
 

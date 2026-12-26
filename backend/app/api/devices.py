@@ -14,8 +14,9 @@ from ..services.crud import (
     sync_device_vlans,
     sync_interfaces,
 )
-from ..services.device_dependents import resolve_device_dependents
-from ..services.device_deletion import build_deletion_plan, delete_device_cascade
+from ..services.device_dependents import resolve_dependents as resolve_host_dependents
+from ..services.cascade_delete import preview, remove
+from ..services.device_deletion import DEVICE
 from ..services.device_connectivity import list_device_options, list_free_interfaces, list_interface_connections
 from ..services.serialization import enrich_devices
 
@@ -115,18 +116,20 @@ def get_device(device_id: str, session: Session = Depends(get_db)):
 def device_deletion_preview(device_id: str, session: Session = Depends(get_db)):
     """Что произойдёт при удалении устройства: delete — удалится вместе с ним, detach — останется, но потеряет ссылку на него,
     blockers — мешает удалению (ВМ, контейнеры, размещение ИС); can_delete — blockers пуст. Только чтение."""
-    return build_deletion_plan(device_id, session)
+    return preview(DEVICE, device_id, session)
 
 
 @router.post("/{device_id}/dependents")
 def resolve_dependents(device_id: str, payload: DeviceDependentsResolve, session: Session = Depends(get_db)):
     """Перенести выбранные ВМ, контейнеры и размещения ИС этого устройства на другое устройство (action=move) или отвязать их
     (action=unbind) — то, что мешает удалению устройства. Записи остаются в реестре; отвязанные видны в проверке данных."""
-    return resolve_device_dependents(device_id, payload.model_dump(), session)
+    data = payload.model_dump()
+    data["target_id"] = data.pop("target_device_id")
+    return resolve_host_dependents("devices", device_id, data, session)
 
 
 @router.delete("/{device_id}")
 def delete_device(device_id: str, plan_token: str | None = Query(None, max_length=64), session: Session = Depends(get_db)):
     """Удаляет устройство вместе с портами, подинтерфейсами, IP, открытыми портами, VLAN, группами, подключениями портов, ПО и
     членством в стеке и доменах VLAN (список — в deletion-preview). 409, если устройство занято ВМ, контейнерами или ИС."""
-    return delete_device_cascade(device_id, session, plan_token)
+    return remove(DEVICE, device_id, session, plan_token)

@@ -106,19 +106,25 @@ ALLOWED_DELETIONS = {
     # (GET .../deletion-preview), ВМ, контейнеры и размещение в ИС удаление блокируют, дочерние строки устройства удаляются в одной
     # транзакции, а перед самой записью вызывается assert_deletable() — ссылка, которой нет в плане, откатывает всё (409).
     # Тесты — test_device_cascade_delete.py
-    ("app/services/device_deletion.py", "delete_device_cascade", "Connection"),
-    ("app/services/device_deletion.py", "delete_device_cascade", "InterfaceVLAN"),
-    ("app/services/device_deletion.py", "delete_device_cascade", "OpenPort"),
-    ("app/services/device_deletion.py", "delete_device_cascade", "DeployedSoftware"),
-    ("app/services/device_deletion.py", "delete_device_cascade", "PhysicalDeviceVLAN"),
-    ("app/services/device_deletion.py", "delete_device_cascade", "VLANDomainDevice"),
-    ("app/services/device_deletion.py", "delete_device_cascade", "DeviceStackMember"),
-    ("app/services/device_deletion.py", "delete_device_cascade", "device"),
+    ("app/services/device_deletion.py", "_remove_owned", "Connection"),
+    ("app/services/device_deletion.py", "_remove_owned", "InterfaceVLAN"),
+    ("app/services/device_deletion.py", "_remove_owned", "OpenPort"),
+    ("app/services/device_deletion.py", "_remove_owned", "DeployedSoftware"),
+    ("app/services/device_deletion.py", "_remove_owned", "PhysicalDeviceVLAN"),
+    ("app/services/device_deletion.py", "_remove_owned", "VLANDomainDevice"),
+    ("app/services/device_deletion.py", "_remove_owned", "DeviceStackMember"),
+    ("app/services/cascade_delete.py", "remove", "record"),  # общий каркас: сама запись, после assert_deletable()
     # удаление ИС с вложенными данными (services/information_system_deletion.py, DELETE /api/v1/information-systems/{id}): после
     # предпросмотра строки самой ИС удаляются одной транзакцией (источники — через _delete_source), перед записью ИС —
     # assert_deletable(). Тесты — test_information_system_cascade_delete.py
-    ("app/services/information_system_deletion.py", "delete_information_system_cascade", "model"),
-    ("app/services/information_system_deletion.py", "delete_information_system_cascade", "system"),
+    ("app/services/information_system_deletion.py", "_remove_owned", "model"),
+    # каскадное удаление стеков, доменов VLAN, типов устройств и ВМ (services/deletion_kinds.py): только строки самой записи,
+    # после предпросмотра; запись удаляет общий каркас (cascade_delete.remove) после assert_deletable(). Тесты — test_deletion_kinds.py
+    ("app/services/deletion_kinds.py", "_remove_device_type", "DeviceTypeVLAN"),
+    ("app/services/deletion_kinds.py", "_remove_domain", "VLANDomainDevice"),
+    ("app/services/deletion_kinds.py", "_remove_stack", "DeviceStackMember"),
+    ("app/services/deletion_kinds.py", "_remove_stack", "DeviceStackVLAN"),
+    ("app/services/deletion_kinds.py", "_remove_vm", "model"),
     # отвязка размещения ИС от устройства (services/device_dependents.py, POST /devices/{id}/dependents, action=unbind): удаляется
     # только строка размещения и её IP, сама ИС и устройство остаются; тесты — test_device_dependents.py
     ("app/services/device_dependents.py", "_unbind_information_system_source", "IPAddress"),

@@ -3,30 +3,25 @@
 Общий DELETE /resources/devices/{id} не удаляет устройство, пока на него что-то ссылается (порты, VLAN, группы…): отвечает 409
 со счётчиками. Пользователю же нужно удалить устройство целиком и заранее увидеть, что именно пропадёт. Здесь два шага:
 
-1. build_deletion_plan() — только чтение: три списка.
+1. Предпросмотр (cascade_delete.preview(DEVICE, …)) — только чтение: три списка.
    «delete» — что удалится вместе с устройством (порты, подинтерфейсы, IP, открытые порты, VLAN портов и устройства, группы портов,
    подключения портов, установленное ПО, членство в стеке и доменах VLAN);
    «detach» — записи других разделов, которые останутся, но потеряют ссылку на устройство (источник домена VLAN, привязка СКЗИ);
    «blockers» — то, что автоматически не решается: ВМ и контейнеры на устройстве, размещение информационных систем.
    Это самостоятельные записи со своими данными: сначала их переносят или удаляют сами, иначе удаление отклоняется (409).
-2. delete_device_cascade() — выполняет удаление одной транзакцией: при любой ошибке откат целиком. Перед удалением самой записи
-   вызывается assert_deletable(): если появилась ссылка, о которой этот модуль не знает (новая таблица с FK на устройство), удаление
-   отклоняется, а не обходит защиту целостности (services/integrity.py).
+2. Удаление (cascade_delete.remove(DEVICE, …)) — одной транзакцией со снимком в журнале аудита.
 
 Соседи по подключениям не затрагиваются: удаляется только запись подключения, порт соседнего устройства освобождается.
-Пример: plan = build_deletion_plan(device_id, session); result = delete_device_cascade(device_id, session).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
 from sqlalchemy import delete, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..constants import AuditAction, ErrorCode, OwnerType, SourceType
+from ..constants import OwnerType, SourceType
 from ..models import (
     Connection,
     Container,
@@ -48,15 +43,11 @@ from ..models import (
     VLANDomain,
     VLANDomainDevice,
 )
-from .crud.audit_log import audit, describe_record
-from .crud.deletion import assert_deletable
 from .crud.interface_groups import _delete_stale_groups
 from .crud.interfaces import _remove_stale_interfaces
-from .deletion_plan import PlanEntry, non_empty, plan_entry, summarize
-from .deletion_snapshot import collect_snapshot, ensure_unchanged, fingerprint, snapshot_json
+from .cascade_delete import CascadeKind, Sections
+from .deletion_plan import PlanEntry, plan_entry
 from .device_label import device_label
-from .integrity import format_referenced_message, integrity_error_response
-from .db_locks import lock_for_write
 
 
 def _ip_text(ip: IPAddress) -> str:
@@ -150,22 +141,7 @@ def _blockers(device_id: str, session: Session) -> list[PlanEntry]:
     return [e for e in entries if e.count]
 
 
-def _get_device(device_id: str, session: Session) -> PhysicalDevice:
-    device = session.get(PhysicalDevice, device_id)
-    if device is None:
-        raise HTTPException(404, "Устройство не найдено")
-    return device
-
-
-def build_deletion_plan(device_id: str, session: Session) -> dict[str, Any]:
-    """Предпросмотр удаления устройства (только чтение). Пустые строки в ответ не попадают; token — отпечаток удаляемого."""
-    device = _get_device(device_id, session)
-    # Отпечаток снимается ДО чтения плана: изменение между ними даст 409 при удалении, а не молчаливое удаление непоказанного.
-    token = fingerprint(collect_snapshot(device, session))
-    return {**_describe_plan(device, session), "token": token}
-
-
-def _describe_plan(device: PhysicalDevice, session: Session) -> dict[str, Any]:
+def _describe(device: PhysicalDevice, session: Session) -> Sections:
     device_id = device.id
     ports, subs = _ports_and_subinterfaces(device_id, session)
     port_ids = [p.id for p in ports]
@@ -240,70 +216,47 @@ def _describe_plan(device: PhysicalDevice, session: Session) -> dict[str, Any]:
         plan_entry("crypto_means", "Средства криптозащиты: привязка к устройству будет снята", [str(n) for n in crypto]),
     ]
     blockers = _blockers(device_id, session)
-    return {
-        "device": {"id": device.id, "label": device_label(device, fallback=device.id), "serial_number": device.serial_number},
-        "delete": non_empty(to_delete),
-        "detach": non_empty(to_detach),
-        "blockers": [e.as_dict() for e in blockers],
-        "can_delete": not blockers,
-    }
+    return Sections(delete=to_delete, detach=to_detach, blockers=blockers)
 
 
-def delete_device_cascade(device_id: str, session: Session, plan_token: str | None = None) -> dict[str, Any]:
-    """Удаляет устройство и всё, что показал build_deletion_plan() в «delete»; «detach» отвязывает. Одна транзакция.
-
-    409 (REFERENCED_BY_OTHER_RECORDS), если есть «blockers»; ничего не изменено. Нерешённая ссылка, которой нет в плане, тоже 409 —
-    из assert_deletable() перед самим удалением, с откатом уже сделанного. 409 (STALE_RECORD), если plan_token предпросмотра устарел."""
-    lock_for_write(session)
-    device = _get_device(device_id, session)
-    plan = _describe_plan(device, session)
-    if plan["blockers"]:
-        refs = [(entry["label"], entry["count"]) for entry in plan["blockers"]]
-        raise HTTPException(
-            409,
-            detail={
-                "code": ErrorCode.REFERENCED_BY_OTHER_RECORDS,
-                "message": format_referenced_message(refs) + " Перенесите или удалите их, затем повторите.",
-            },
-        )
-    snapshot = collect_snapshot(device, session)
-    ensure_unchanged(snapshot, plan_token)
-    snapshot_text = snapshot_json(device, snapshot, session)  # до удаления: потом названия связанных записей не прочитать
-    details = f"Удаление записи: {describe_record(device)}. Вместе с ним: {summarize(plan['delete']) or 'вложенных данных нет'}"
-    try:
-        ports, _ = _ports_and_subinterfaces(device_id, session)
-        port_ids = [p.id for p in ports]
-        if port_ids:
-            # Подключение — запись о связи двух портов, отдельно от самих портов: без неё порт не удалить (внешний ключ).
-            session.execute(
-                delete(Connection).where(Connection.source_interface_id.in_(port_ids) | Connection.destination_interface_id.in_(port_ids))
-            )
-            session.execute(delete(InterfaceVLAN).where(InterfaceVLAN.interface_id.in_(port_ids)))
-        _delete_stale_groups(device_id, set(), session)
-        # Порты вместе с подинтерфейсами, IP и открытыми портами (общая логика с удалением портов в форме устройства).
-        _remove_stale_interfaces(ports, set(), session)
-        session.flush()
-        session.execute(delete(OpenPort).where(OpenPort.owner_type == OwnerType.PHYSICAL_DEVICE, OpenPort.owner_id == device_id))
+def _remove_owned(device: PhysicalDevice, session: Session) -> None:
+    device_id = device.id
+    ports, _ = _ports_and_subinterfaces(device_id, session)
+    port_ids = [p.id for p in ports]
+    if port_ids:
+        # Подключение — запись о связи двух портов, отдельно от самих портов: без неё порт не удалить (внешний ключ).
         session.execute(
-            delete(DeployedSoftware).where(DeployedSoftware.owner_type == OwnerType.PHYSICAL_DEVICE, DeployedSoftware.owner_id == device_id)
+            delete(Connection).where(Connection.source_interface_id.in_(port_ids) | Connection.destination_interface_id.in_(port_ids))
         )
-        session.execute(delete(PhysicalDeviceVLAN).where(PhysicalDeviceVLAN.physical_device_id == device_id))
-        session.execute(delete(VLANDomainDevice).where(VLANDomainDevice.physical_device_id == device_id))
-        session.execute(delete(DeviceStackMember).where(DeviceStackMember.physical_device_id == device_id))
-        session.execute(update(VLANDomain).where(VLANDomain.source_device_id == device_id).values(source_device_id=None))
-        session.execute(
-            update(CryptoProtectionMeans).where(CryptoProtectionMeans.physical_device_id == device_id).values(physical_device_id=None)
-        )
-        session.flush()
-        assert_deletable("devices", device_id, session)
-        session.delete(device)
-        session.flush()
-        audit(session, "devices", device_id, AuditAction.DELETE, details, snapshot=snapshot_text)
-        session.commit()
-    except IntegrityError as exc:
-        session.rollback()
-        raise integrity_error_response("devices", exc) from exc
-    except Exception:
-        session.rollback()
-        raise
-    return {"status": "deleted", "id": device_id}
+        session.execute(delete(InterfaceVLAN).where(InterfaceVLAN.interface_id.in_(port_ids)))
+    _delete_stale_groups(device_id, set(), session)
+    # Порты вместе с подинтерфейсами, IP и открытыми портами (общая логика с удалением портов в форме устройства).
+    _remove_stale_interfaces(ports, set(), session)
+    session.flush()
+    session.execute(delete(OpenPort).where(OpenPort.owner_type == OwnerType.PHYSICAL_DEVICE, OpenPort.owner_id == device_id))
+    session.execute(
+        delete(DeployedSoftware).where(DeployedSoftware.owner_type == OwnerType.PHYSICAL_DEVICE, DeployedSoftware.owner_id == device_id)
+    )
+    session.execute(delete(PhysicalDeviceVLAN).where(PhysicalDeviceVLAN.physical_device_id == device_id))
+    session.execute(delete(VLANDomainDevice).where(VLANDomainDevice.physical_device_id == device_id))
+    session.execute(delete(DeviceStackMember).where(DeviceStackMember.physical_device_id == device_id))
+    session.execute(update(VLANDomain).where(VLANDomain.source_device_id == device_id).values(source_device_id=None))
+    session.execute(
+        update(CryptoProtectionMeans).where(CryptoProtectionMeans.physical_device_id == device_id).values(physical_device_id=None)
+    )
+
+
+def _header(device: PhysicalDevice) -> dict[str, Any]:
+    return {"device": {"id": device.id, "label": device_label(device, fallback=device.id), "serial_number": device.serial_number}}
+
+
+DEVICE = CascadeKind(
+    resource="devices",
+    model=PhysicalDevice,
+    not_found="Устройство не найдено",
+    describe=_describe,
+    remove_owned=_remove_owned,
+    header=_header,
+    with_it="Вместе с ним",
+    blocked_hint="Перенесите или удалите их, затем повторите.",
+)
