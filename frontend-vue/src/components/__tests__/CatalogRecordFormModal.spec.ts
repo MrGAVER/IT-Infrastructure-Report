@@ -129,11 +129,11 @@ describe('CatalogRecordFormModal.vue', () => {
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         expect(init?.method).toBe('DELETE')
-        expect(url).toContain('/resources/device-types/dt-1')
+        expect(url).toContain('/resources/manufacturers/dt-1')
         return jsonResponse({ status: 'deleted', id: 'dt-1' })
       }),
     )
-    const wrapper = mount(CatalogRecordFormModal, { props: { resource: 'device-types', item: { id: 'dt-1', name: 'Сервер' } } })
+    const wrapper = mount(CatalogRecordFormModal, { props: { resource: 'manufacturers', item: { id: 'dt-1', name: 'Cisco' } } })
     const deleteButton = body()
       .findAll('button')
       .find((b) => b.text() === 'Удалить')!
@@ -151,7 +151,7 @@ describe('CatalogRecordFormModal.vue', () => {
     )
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = mount(CatalogRecordFormModal, { props: { resource: 'device-types', item: { id: 'dt-1', name: 'Сервер' } } })
+    const wrapper = mount(CatalogRecordFormModal, { props: { resource: 'manufacturers', item: { id: 'dt-1', name: 'Cisco' } } })
     const deleteButton = body()
       .findAll('button')
       .find((b) => b.text() === 'Удалить')!
@@ -170,7 +170,7 @@ describe('CatalogRecordFormModal.vue', () => {
       'fetch',
       vi.fn(async () => jsonResponse({ detail: 'Запись используется в 3 моделях устройств' }, 409)),
     )
-    const wrapper = mount(CatalogRecordFormModal, { props: { resource: 'device-types', item: { id: 'dt-1', name: 'Сервер' } } })
+    const wrapper = mount(CatalogRecordFormModal, { props: { resource: 'manufacturers', item: { id: 'dt-1', name: 'Cisco' } } })
     const deleteButton = body()
       .findAll('button')
       .find((b) => b.text() === 'Удалить')!
@@ -179,6 +179,34 @@ describe('CatalogRecordFormModal.vue', () => {
 
     expect(body().text()).toContain('Запись используется в 3 моделях устройств')
     expect(wrapper.emitted('deleted')).toBeFalsy()
+  })
+
+  it('тип устройства удаляется через окно с предпросмотром, а не confirm()', async () => {
+    const confirmSpy = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirmSpy)
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? 'GET'} ${url}`)
+        return jsonResponse(
+          url.endsWith('/deletion-preview') ? { delete: [], detach: [], blockers: [], can_delete: true, token: 't1' } : { status: 'deleted', id: 'dt-1' },
+        )
+      }),
+    )
+    const wrapper = mount(CatalogRecordFormModal, { props: { resource: 'device-types', item: { id: 'dt-1', name: 'Сервер' } } })
+    // Форма ищется в <body> (настоящий Teleport), окно удаления — в обёртке.
+    const press = async (text: string) => {
+      await [...body().findAll('button'), ...wrapper.findAll('button')].find((b) => b.text() === text)!.trigger('click')
+      await flushPromises()
+    }
+
+    await press('Удалить')
+    await press('Удалить тип')
+
+    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(calls).toContain('DELETE /api/v1/device-types/dt-1?plan_token=t1')
+    expect(wrapper.emitted('deleted')?.[0]).toEqual(['dt-1'])
   })
 
   it('fk-поле — SearchableSelect с опциями из уже загруженного каталога', async () => {

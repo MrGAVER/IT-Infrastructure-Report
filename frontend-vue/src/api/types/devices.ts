@@ -96,3 +96,20 @@ export interface DeviceDeletionPlan {
   /** Отпечаток удаляемого: передаётся в DELETE, чтобы не удалить изменившееся после предпросмотра. */
   token: string
 }
+
+/** GET /api/v1/{вид}/{id}/deletion-preview для стеков, доменов VLAN, типов устройств, ВМ и контейнеров. */
+export interface CascadeDeletionPlan {
+  delete: DeletionPlanEntry[]
+  detach: DeletionPlanEntry[]
+  blockers: DeletionPlanEntry[]
+  can_delete: boolean
+  token: string
+}
+
+/** POST /api/v1/vms/{id}/dependents и /containers/{id}/dependents. target_id нужен только при move. */
+export interface WorkloadDependentsRequest {
+  action: 'move' | 'unbind'
+  target_id?: string
+  container_ids: string[]
+  information_system_ids: string[]
+}

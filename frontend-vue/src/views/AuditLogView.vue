@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch, ref } from 'vue'
 import { useAuditLogStore, ACTION_LABELS } from '../stores/auditLog'
 import { useCatalogsStore } from '../stores/catalogs'
+import { api } from '../api/client'
 import { downloadFile } from '../api/downloadFile'
+import { useAuthStore } from '../stores/auth'
+import { resetRegistryStores } from '../utils/resetRegistryStores'
 import type { AuditLogEntry } from '../api/types'
 import { useToast } from '../composables/useToast'
 import AuditSettingsButton from '../components/AuditSettingsButton.vue'
@@ -16,7 +19,26 @@ import { formatServerDateTime } from '../utils/dateTime'
 
 const log = useAuditLogStore()
 const catalogs = useCatalogsStore()
-const { notifyError } = useToast()
+const { notify, notifyError } = useToast()
+const auth = useAuthStore()
+const restoringId = ref('')
+
+/** Возвращает в реестр всё удалённое по снимку записи журнала; разделы после этого перечитывают свои данные. */
+async function restore(entry: AuditLogEntry) {
+  if (restoringId.value || !confirm('Восстановить удалённое по этому снимку?')) return
+  restoringId.value = entry.id
+  try {
+    const done = await api.post<{ rows: number; skipped_links: number }>(`/audit-log/${encodeURIComponent(entry.id)}/restore`, {})
+    const skipped = done.skipped_links ? `; не возвращено ссылок (уже заняты другими): ${done.skipped_links}` : ''
+    notify(`Восстановлено строк: ${done.rows}${skipped}`, 'success')
+    resetRegistryStores()
+    await Promise.all([catalogs.ensureLoaded(), log.load()])
+  } catch (err) {
+    notifyError(err)
+  } finally {
+    restoringId.value = ''
+  }
+}
 
 /** Всё удалённое вместе с записью — JSON-файлом. */
 async function downloadSnapshot(entry: AuditLogEntry) {
@@ -117,7 +139,12 @@ onBeforeUnmount(() => searchDebounced.cancel())
               <td class="mono id-cell" :title="e.entity_id">{{ e.entity_id.slice(0, 8) }}…</td>
               <td class="details-cell">
                 {{ e.details || '—' }}
-                <button v-if="e.has_snapshot" type="button" class="btn btn-secondary snapshot-btn" @click="downloadSnapshot(e)">Скачать снимок</button>
+                <div v-if="e.has_snapshot" class="snapshot-actions">
+                  <button type="button" class="btn btn-secondary snapshot-btn" @click="downloadSnapshot(e)">Скачать снимок</button>
+                  <button v-if="auth.canWrite" type="button" class="btn btn-secondary restore-btn" :disabled="restoringId === e.id" @click="restore(e)">
+                    Восстановить
+                  </button>
+                </div>
               </td>
             </tr>
             <!-- Журнал пишет само приложение, поэтому у пустого журнала нет кнопки создания записи. summary — по всему журналу. -->
@@ -265,8 +292,10 @@ tbody tr:hover td {
   color: var(--ink-muted);
   max-width: 340px;
 }
-.snapshot-btn {
-  display: block;
+.snapshot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 6px;
 }
 .action-badge {

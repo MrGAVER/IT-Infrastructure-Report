@@ -60,6 +60,7 @@ function stubServer(server: FakeServer, calls: string[] = []) {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       calls.push(`${method} ${url}`)
+      if (url.endsWith('/deletion-preview')) return jsonResponse({ delete: [], detach: [], blockers: [], can_delete: true, token: 't1' })
       if (method === 'GET' && url.includes('/resources/device-stacks')) {
         return jsonResponse({ items: server.stacks, total: server.stacks.length, offset: 0, limit: 1000 })
       }
@@ -495,31 +496,37 @@ describe('DeviceStacksView.vue', () => {
     expect(wrapper.find('.modal-head h2').text()).toBe('Редактировать стек устройств')
   })
 
-  it('удаляет стек после подтверждения', async () => {
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    )
-    const calls: string[] = []
+  async function openStackDelete(calls: string[]) {
     const { wrapper } = await mountView([CORE], [], calls)
-
     await wrapper.find('.stack-row .icon-btn.danger').trigger('click')
     await flushPromises()
+    const press = async (text: string) => {
+      await wrapper
+        .findAll('.delete-device-stacks button')
+        .find((b) => b.text() === text)!
+        .trigger('click')
+      await flushPromises()
+    }
+    return { wrapper, press }
+  }
 
-    expect(calls.some((c) => c.startsWith('DELETE') && c.includes('/resources/device-stacks/stack-1'))).toBe(true)
+  it('корзина открывает предпросмотр; после подтверждения стек удаляется', async () => {
+    const calls: string[] = []
+    const { press } = await openStackDelete(calls)
+    expect(calls).toContain('GET /api/v1/device-stacks/stack-1/deletion-preview')
+
+    await press('Удалить стек')
+
+    expect(calls).toContain('DELETE /api/v1/device-stacks/stack-1?plan_token=t1')
   })
 
-  it('отмена подтверждения не отправляет запрос на удаление', async () => {
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => false),
-    )
+  it('отмена в окне не отправляет запрос на удаление', async () => {
     const calls: string[] = []
-    const { wrapper } = await mountView([CORE], [], calls)
+    const { wrapper, press } = await openStackDelete(calls)
 
-    await wrapper.find('.stack-row .icon-btn.danger').trigger('click')
-    await flushPromises()
+    await press('Отмена')
 
+    expect(wrapper.find('.delete-device-stacks').exists()).toBe(false)
     expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false)
   })
 })
