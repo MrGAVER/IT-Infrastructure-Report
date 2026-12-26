@@ -11,7 +11,15 @@ from ..actor_context import Actor, current_actor
 from .columns import allowed_columns
 
 
-def audit(session: Session, entity_type: str, entity_id: str, action: str, details: str = "", actor: Actor | None = None) -> None:
+def audit(
+    session: Session,
+    entity_type: str,
+    entity_id: str,
+    action: str,
+    details: str = "",
+    actor: Actor | None = None,
+    snapshot: str | None = None,
+) -> None:
     """Запись в журнал аудита. Автор берётся из actor, а если он не передан — из current_actor, который
     выставляет AuthGateMiddleware на время запроса (см. services/actor_context.py): так записи
     отвечают на вопрос «кто это сделал» без изменения сигнатур десятков вызывающих функций. Явный actor
@@ -25,6 +33,7 @@ def audit(session: Session, entity_type: str, entity_id: str, action: str, detai
             entity_id=entity_id,
             action=action,
             details=details,
+            snapshot=snapshot,
             actor_id=who.user_id,
             actor_username=who.username,
             actor_ip=who.ip,

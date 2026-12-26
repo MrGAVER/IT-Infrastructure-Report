@@ -108,11 +108,9 @@ def test_empty_system_and_unknown_id(client):
     system = _create(client, "information-systems", {"name": "Пустая"})
     url = f"{API}/information-systems/{system['id']}"
 
-    assert client.get(f"{url}/deletion-preview").json() == {
-        "system": {"id": system["id"], "name": "Пустая"},
-        "delete": [],
-        "detach": [],
-    }
+    plan = client.get(f"{url}/deletion-preview").json()
+    assert (plan["delete"], plan["detach"]) == ([], [])
+    assert plan["system"] == {"id": system["id"], "name": "Пустая"}
     assert client.delete(url).status_code == 200
     assert client.delete(url).status_code == 404
     assert client.get(f"{url}/deletion-preview").status_code == 404

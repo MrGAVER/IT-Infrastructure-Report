@@ -17,7 +17,7 @@ const title = `Удалить устройство «${props.device.system_name 
 /** load вызывается повторно после каждого переноса или отвязки: список мешающих записей уменьшается. */
 const { plan, loadError, busy, load, confirm } = useDeletionPlan({
   fetchPlan: () => fetchDeviceDeletionPlan(props.device.id),
-  remove: () => deleteDeviceWithNested(props.device.id),
+  remove: (p) => deleteDeviceWithNested(props.device.id, p.token),
   onRemoved: () => emit('deleted', props.device),
   isAllowed: (p) => p.can_delete,
 })

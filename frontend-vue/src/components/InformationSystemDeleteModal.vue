@@ -13,7 +13,7 @@ const title = `Удалить информационную систему «${pr
 
 const { plan, loadError, busy, confirm } = useDeletionPlan({
   fetchPlan: () => fetchInformationSystemDeletionPlan(props.system.id),
-  remove: () => deleteInformationSystemWithNested(props.system.id),
+  remove: (p) => deleteInformationSystemWithNested(props.system.id, p.token),
   onRemoved: () => emit('deleted', props.system),
 })
 </script>

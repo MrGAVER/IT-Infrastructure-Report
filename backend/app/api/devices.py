@@ -126,7 +126,7 @@ def resolve_dependents(device_id: str, payload: DeviceDependentsResolve, session
 
 
 @router.delete("/{device_id}")
-def delete_device(device_id: str, session: Session = Depends(get_db)):
+def delete_device(device_id: str, plan_token: str | None = Query(None, max_length=64), session: Session = Depends(get_db)):
     """Удаляет устройство вместе с портами, подинтерфейсами, IP, открытыми портами, VLAN, группами, подключениями портов, ПО и
     членством в стеке и доменах VLAN (список — в deletion-preview). 409, если устройство занято ВМ, контейнерами или ИС."""
-    return delete_device_cascade(device_id, session)
+    return delete_device_cascade(device_id, session, plan_token)

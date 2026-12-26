@@ -109,4 +109,6 @@ export interface InformationSystemDeletionPlan {
   delete: DeletionPlanEntry[]
   /** Останется в реестре без связи с ИС: устройства, ВМ, контейнеры, на которых она размещена. */
   detach: DeletionPlanEntry[]
+  /** Отпечаток удаляемого: передаётся в DELETE, чтобы не удалить изменившееся после предпросмотра. */
+  token: string
 }

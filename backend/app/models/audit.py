@@ -62,6 +62,8 @@ class AuditLog(TimestampMixin, Base):
     actor_id: Mapped[Optional[str]] = mapped_column(String(36))
     actor_username: Mapped[Optional[str]] = mapped_column(String(150))
     actor_ip: Mapped[Optional[str]] = mapped_column(String(64))
+    # Всё удалённое каскадом, JSON (services/deletion_snapshot.py). deferred: бывает в сотни килобайт, в списки журнала не входит.
+    snapshot: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
 
 
 class AuditSettings(Base):

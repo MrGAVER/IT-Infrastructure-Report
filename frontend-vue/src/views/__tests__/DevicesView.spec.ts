@@ -290,6 +290,7 @@ describe('DevicesView.vue — удаление устройства с пред�
     detach: [],
     blockers: [],
     can_delete: true,
+    token: 'abc123',
   }
 
   function stubServer(calls: string[]) {
@@ -299,7 +300,7 @@ describe('DevicesView.vue — удаление устройства с пред�
         const method = init?.method ?? 'GET'
         calls.push(`${method} ${url}`)
         if (url.endsWith('/devices/dev-del/deletion-preview')) return jsonResponse(PLAN)
-        if (method === 'DELETE' && url.endsWith('/devices/dev-del')) return jsonResponse({ status: 'deleted', id: 'dev-del' })
+        if (method === 'DELETE' && url.endsWith('/devices/dev-del?plan_token=abc123')) return jsonResponse({ status: 'deleted', id: 'dev-del' })
         return jsonResponse({ items: [], total: 0, offset: 0, limit: 1000 })
       }),
     )
@@ -343,7 +344,7 @@ describe('DevicesView.vue — удаление устройства с пред�
       .trigger('click')
     await flushPromises()
 
-    expect(calls).toContain('DELETE /api/v1/devices/dev-del')
+    expect(calls).toContain('DELETE /api/v1/devices/dev-del?plan_token=abc123')
     expect(calls.some((c) => c.includes('/resources/devices/dev-del'))).toBe(false)
     expect(calls.some((c) => c.startsWith('GET') && c.includes('/resources/connections'))).toBe(true)
     expect(wrapper.find('.delete-device').exists()).toBe(false)

@@ -57,8 +57,11 @@ def list_audit_log(session: Session, query: AuditQuery, *, offset: int, limit: i
     rows = session.scalars(
         select(AuditLog).where(*where).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).offset(offset).limit(limit)
     ).all()
+    with_snapshot = set(
+        session.scalars(select(AuditLog.id).where(AuditLog.id.in_([row.id for row in rows]), AuditLog.snapshot.is_not(None)))
+    )
     return {
-        "items": [serialize(row) for row in rows],
+        "items": [{**serialize(row), "has_snapshot": row.id in with_snapshot} for row in rows],
         "total": total,
         "offset": offset,
         "limit": limit,

@@ -6,7 +6,7 @@ import { useToast } from './useToast'
 
 interface DeletionPlanOptions<P> {
   fetchPlan: () => Promise<P>
-  remove: () => Promise<unknown>
+  remove: (plan: P) => Promise<unknown>
   onRemoved: () => void
   /** Можно ли удалять по этому плану (у устройства — нет мешающих записей). По умолчанию — можно. */
   isAllowed?: (plan: P) => boolean
@@ -23,6 +23,7 @@ export function useDeletionPlan<P>({ fetchPlan, remove, onRemoved, isAllowed = (
       plan.value = await fetchPlan()
       loadError.value = ''
     } catch (err) {
+      plan.value = null // старый план больше не подтверждён сервером: удалять по нему нельзя
       loadError.value = err instanceof ApiError || err instanceof Error ? err.message : String(err)
     }
   }
@@ -31,11 +32,12 @@ export function useDeletionPlan<P>({ fetchPlan, remove, onRemoved, isAllowed = (
     if (busy.value || !plan.value || !isAllowed(plan.value)) return
     busy.value = true
     try {
-      await remove()
+      await remove(plan.value)
       onRemoved()
     } catch (err) {
-      // 409 (запись заняли, пока окно было открыто) и любые другие ошибки приходят с читаемым сообщением сервера.
+      // 409 (данные изменились, запись заняли) и любые другие ошибки приходят с читаемым сообщением сервера.
       notifyError(err)
+      await load() // показываем актуальный список: подтверждать нужно то, что есть сейчас
     } finally {
       busy.value = false
     }

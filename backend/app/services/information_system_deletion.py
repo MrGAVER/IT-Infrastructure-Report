@@ -30,6 +30,7 @@ from .crud.deletion import assert_deletable
 from .crud.information_system import _LINKED_TABLE_SPECS, _delete_source
 from .db_locks import lock_for_write
 from .deletion_plan import PlanEntry, non_empty, plan_entry, summarize
+from .deletion_snapshot import collect_snapshot, ensure_unchanged, fingerprint, snapshot_json
 from .device_label import device_label
 from .integrity import integrity_error_response
 from .serialization import _load_information_systems_links
@@ -59,8 +60,15 @@ def _source_label(source: InformationSystemSource, owners: dict[str, str], ips: 
 
 
 def build_information_system_deletion_plan(system_id: str, session: Session) -> dict[str, Any]:
-    """Предпросмотр удаления ИС (только чтение). Пустые строки в ответ не попадают; число запросов не зависит от числа строк."""
+    """Предпросмотр удаления ИС (только чтение). Пустые строки в ответ не попадают; token — отпечаток удаляемого."""
     system = _get_system(system_id, session)
+    # Отпечаток снимается ДО чтения плана: изменение между ними даст 409 при удалении, а не молчаливое удаление непоказанного.
+    token = fingerprint(collect_snapshot(system, session))
+    return {**_describe_plan(system, session), "token": token}
+
+
+def _describe_plan(system: InformationSystem, session: Session) -> dict[str, Any]:
+    system_id = system.id
     links = _load_information_systems_links([system], session)
     sources = links.source_by_is.get(system_id, [])
     owners = {
@@ -97,11 +105,16 @@ def build_information_system_deletion_plan(system_id: str, session: Session) -> 
     }
 
 
-def delete_information_system_cascade(system_id: str, session: Session) -> dict[str, str]:
-    """Удаляет ИС и всё, что показал предпросмотр в «delete». Одна транзакция, одна запись в журнале аудита."""
+def delete_information_system_cascade(system_id: str, session: Session, plan_token: str | None = None) -> dict[str, str]:
+    """Удаляет ИС и всё, что показал предпросмотр в «delete». Одна транзакция, одна запись в журнале аудита со снимком удалённого.
+
+    409 (STALE_RECORD), если plan_token предпросмотра устарел; ничего не изменено."""
     lock_for_write(session)
     system = _get_system(system_id, session)
-    plan = build_information_system_deletion_plan(system_id, session)
+    plan = _describe_plan(system, session)
+    snapshot = collect_snapshot(system, session)
+    ensure_unchanged(snapshot, plan_token)
+    snapshot_text = snapshot_json(system, snapshot, session)  # до удаления: потом названия связанных записей не прочитать
     details = f"Удаление записи: {describe_record(system)}. Вместе с ней: {summarize(plan['delete']) or 'вложенных данных нет'}"
     try:
         sources = session.scalars(select(InformationSystemSource).where(InformationSystemSource.information_system_id == system_id))
@@ -113,7 +126,7 @@ def delete_information_system_cascade(system_id: str, session: Session) -> dict[
         assert_deletable(_RESOURCE, system_id, session)
         session.delete(system)
         session.flush()
-        audit(session, _RESOURCE, system_id, AuditAction.DELETE, details)
+        audit(session, _RESOURCE, system_id, AuditAction.DELETE, details, snapshot=snapshot_text)
         session.commit()
     except IntegrityError as exc:
         session.rollback()

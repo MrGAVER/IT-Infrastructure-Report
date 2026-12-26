@@ -234,7 +234,7 @@ describe('InformationSystemsView.vue — удаление', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (url.endsWith('/deletion-preview')) return jsonResponse({ system: { id: 'is-1', name: 'СЭД' }, delete: [], detach: [] })
+        if (url.endsWith('/deletion-preview')) return jsonResponse({ system: { id: 'is-1', name: 'СЭД' }, delete: [], detach: [], token: 'abc123' })
         if (init?.method === 'DELETE') {
           rows = []
           return jsonResponse({ status: 'deleted', id: 'is-1' })

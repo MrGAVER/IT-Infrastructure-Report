@@ -53,6 +53,7 @@ from .crud.deletion import assert_deletable
 from .crud.interface_groups import _delete_stale_groups
 from .crud.interfaces import _remove_stale_interfaces
 from .deletion_plan import PlanEntry, non_empty, plan_entry, summarize
+from .deletion_snapshot import collect_snapshot, ensure_unchanged, fingerprint, snapshot_json
 from .device_label import device_label
 from .integrity import format_referenced_message, integrity_error_response
 from .db_locks import lock_for_write
@@ -149,11 +150,23 @@ def _blockers(device_id: str, session: Session) -> list[PlanEntry]:
     return [e for e in entries if e.count]
 
 
-def build_deletion_plan(device_id: str, session: Session) -> dict[str, Any]:
-    """Предпросмотр удаления устройства (только чтение). Пустые строки в ответ не попадают."""
+def _get_device(device_id: str, session: Session) -> PhysicalDevice:
     device = session.get(PhysicalDevice, device_id)
     if device is None:
         raise HTTPException(404, "Устройство не найдено")
+    return device
+
+
+def build_deletion_plan(device_id: str, session: Session) -> dict[str, Any]:
+    """Предпросмотр удаления устройства (только чтение). Пустые строки в ответ не попадают; token — отпечаток удаляемого."""
+    device = _get_device(device_id, session)
+    # Отпечаток снимается ДО чтения плана: изменение между ними даст 409 при удалении, а не молчаливое удаление непоказанного.
+    token = fingerprint(collect_snapshot(device, session))
+    return {**_describe_plan(device, session), "token": token}
+
+
+def _describe_plan(device: PhysicalDevice, session: Session) -> dict[str, Any]:
+    device_id = device.id
     ports, subs = _ports_and_subinterfaces(device_id, session)
     port_ids = [p.id for p in ports]
     sub_ids = [s.id for s in subs]
@@ -236,16 +249,14 @@ def build_deletion_plan(device_id: str, session: Session) -> dict[str, Any]:
     }
 
 
-def delete_device_cascade(device_id: str, session: Session) -> dict[str, Any]:
+def delete_device_cascade(device_id: str, session: Session, plan_token: str | None = None) -> dict[str, Any]:
     """Удаляет устройство и всё, что показал build_deletion_plan() в «delete»; «detach» отвязывает. Одна транзакция.
 
     409 (REFERENCED_BY_OTHER_RECORDS), если есть «blockers»; ничего не изменено. Нерешённая ссылка, которой нет в плане, тоже 409 —
-    из assert_deletable() перед самим удалением, с откатом уже сделанного."""
+    из assert_deletable() перед самим удалением, с откатом уже сделанного. 409 (STALE_RECORD), если plan_token предпросмотра устарел."""
     lock_for_write(session)
-    device = session.get(PhysicalDevice, device_id)
-    if device is None:
-        raise HTTPException(404, "Устройство не найдено")
-    plan = build_deletion_plan(device_id, session)
+    device = _get_device(device_id, session)
+    plan = _describe_plan(device, session)
     if plan["blockers"]:
         refs = [(entry["label"], entry["count"]) for entry in plan["blockers"]]
         raise HTTPException(
@@ -255,6 +266,9 @@ def delete_device_cascade(device_id: str, session: Session) -> dict[str, Any]:
                 "message": format_referenced_message(refs) + " Перенесите или удалите их, затем повторите.",
             },
         )
+    snapshot = collect_snapshot(device, session)
+    ensure_unchanged(snapshot, plan_token)
+    snapshot_text = snapshot_json(device, snapshot, session)  # до удаления: потом названия связанных записей не прочитать
     details = f"Удаление записи: {describe_record(device)}. Вместе с ним: {summarize(plan['delete']) or 'вложенных данных нет'}"
     try:
         ports, _ = _ports_and_subinterfaces(device_id, session)
@@ -284,7 +298,7 @@ def delete_device_cascade(device_id: str, session: Session) -> dict[str, Any]:
         assert_deletable("devices", device_id, session)
         session.delete(device)
         session.flush()
-        audit(session, "devices", device_id, AuditAction.DELETE, details)
+        audit(session, "devices", device_id, AuditAction.DELETE, details, snapshot=snapshot_text)
         session.commit()
     except IntegrityError as exc:
         session.rollback()

@@ -11,6 +11,7 @@ const fullPlan: InformationSystemDeletionPlan = {
   system: { id: 'is-1', name: 'СЭД' },
   delete: [{ key: 'sources', label: 'Размещения и источники данных', count: 12, items: ['ВМ «vm-sed»', 'Вручную: Шлюз'] }],
   detach: [{ key: 'vms', label: 'Виртуальные машины', count: 1, items: ['vm-sed'] }],
+  token: 'abc123',
 }
 
 const calls: { url: string; method: string }[] = []
@@ -82,12 +83,12 @@ describe('InformationSystemDeleteModal', () => {
     await flushPromises()
 
     const del = calls.find((c) => c.method === 'DELETE')!
-    expect(del.url).toMatch(/\/information-systems\/is-1$/)
+    expect(del.url).toMatch(/\/information-systems\/is-1\?plan_token=abc123$/)
     expect(del.url).not.toContain('/resources/')
     expect(wrapper.emitted('deleted')).toEqual([[system]])
   })
 
-  it('ошибка удаления: окно остаётся открытым, сообщение сервера в уведомлении', async () => {
+  it('отказ сервера: окно остаётся открытым, сообщение в уведомлении, список перечитывается', async () => {
     stubApi(fullPlan, 409)
     const wrapper = await open()
 
@@ -96,6 +97,7 @@ describe('InformationSystemDeleteModal', () => {
 
     expect(wrapper.emitted('deleted')).toBeUndefined()
     expect(useToast().toasts.at(-1)).toMatchObject({ type: 'error', message: 'Не удалось удалить' })
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'DELETE', 'GET'])
     expect(button(wrapper, 'Удалить ИС').attributes('disabled')).toBeUndefined()
   })
 })

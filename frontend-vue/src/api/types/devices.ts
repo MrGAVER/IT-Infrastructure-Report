@@ -93,4 +93,6 @@ export interface DeviceDeletionPlan {
   /** Мешает удалению: ВМ, контейнеры, размещение ИС. */
   blockers: DeletionPlanEntry[]
   can_delete: boolean
+  /** Отпечаток удаляемого: передаётся в DELETE, чтобы не удалить изменившееся после предпросмотра. */
+  token: string
 }

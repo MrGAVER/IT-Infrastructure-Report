@@ -11,7 +11,7 @@ export function fetchInformationSystemDeletionPlan(systemId: string): Promise<In
   return api.get<InformationSystemDeletionPlan>(`${path(systemId)}/deletion-preview`)
 }
 
-/** Удаляет ИС и всё вложенное одной транзакцией. */
-export function deleteInformationSystemWithNested(systemId: string): Promise<{ status: string; id: string }> {
-  return api.delete<{ status: string; id: string }>(path(systemId))
+/** Удаляет ИС и всё вложенное одной транзакцией; 409, если данные изменились после предпросмотра. */
+export function deleteInformationSystemWithNested(systemId: string, planToken: string): Promise<{ status: string; id: string }> {
+  return api.delete<{ status: string; id: string }>(`${path(systemId)}?plan_token=${encodeURIComponent(planToken)}`)
 }

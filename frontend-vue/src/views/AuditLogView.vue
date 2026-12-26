@@ -2,6 +2,9 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useAuditLogStore, ACTION_LABELS } from '../stores/auditLog'
 import { useCatalogsStore } from '../stores/catalogs'
+import { downloadFile } from '../api/downloadFile'
+import type { AuditLogEntry } from '../api/types'
+import { useToast } from '../composables/useToast'
 import AuditSettingsButton from '../components/AuditSettingsButton.vue'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
 import PagerNav from '../components/PagerNav.vue'
@@ -13,6 +16,16 @@ import { formatServerDateTime } from '../utils/dateTime'
 
 const log = useAuditLogStore()
 const catalogs = useCatalogsStore()
+const { notifyError } = useToast()
+
+/** Всё удалённое вместе с записью — JSON-файлом. */
+async function downloadSnapshot(entry: AuditLogEntry) {
+  try {
+    await downloadFile(`/api/v1/audit-log/${encodeURIComponent(entry.id)}/snapshot`, `удалённое-${entry.entity_id.slice(0, 8)}.json`)
+  } catch (err) {
+    notifyError(err)
+  }
+}
 
 onMounted(async () => {
   // Журнал только растёт, поэтому при каждом открытии экрана читаем актуальную страницу, а не кэш.
@@ -102,7 +115,10 @@ onBeforeUnmount(() => searchDebounced.cancel())
                 <span class="action-badge" :class="e.action.toLowerCase()">{{ ACTION_LABELS[e.action] ?? e.action }}</span>
               </td>
               <td class="mono id-cell" :title="e.entity_id">{{ e.entity_id.slice(0, 8) }}…</td>
-              <td class="details-cell">{{ e.details || '—' }}</td>
+              <td class="details-cell">
+                {{ e.details || '—' }}
+                <button v-if="e.has_snapshot" type="button" class="btn btn-secondary snapshot-btn" @click="downloadSnapshot(e)">Скачать снимок</button>
+              </td>
             </tr>
             <!-- Журнал пишет само приложение, поэтому у пустого журнала нет кнопки создания записи. summary — по всему журналу. -->
             <ListEmptyRow
@@ -248,6 +264,10 @@ tbody tr:hover td {
 .details-cell {
   color: var(--ink-muted);
   max-width: 340px;
+}
+.snapshot-btn {
+  display: block;
+  margin-top: 6px;
 }
 .action-badge {
   display: inline-flex;

@@ -18,6 +18,7 @@ const planOk: DeviceDeletionPlan = {
   detach: [{ key: 'crypto_means', label: 'Средства криптозащиты', count: 1, items: ['СКЗИ-1'] }],
   blockers: [],
   can_delete: true,
+  token: 'abc123',
 }
 const planBlocked: DeviceDeletionPlan = {
   ...planOk,
@@ -125,7 +126,7 @@ describe('DeviceDeleteModal', () => {
     await flushPromises()
 
     const del = calls.find((c) => c.method === 'DELETE')!
-    expect(del.url).toMatch(/\/devices\/dev-1$/)
+    expect(del.url).toMatch(/\/devices\/dev-1\?plan_token=abc123$/)
     expect(del.url).not.toContain('/resources/')
     expect(wrapper.emitted('deleted')).toEqual([[device]])
   })

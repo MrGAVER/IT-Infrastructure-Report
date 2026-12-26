@@ -9,7 +9,7 @@ function stubFetch(body: unknown) {
 
 describe('deviceDeletion', () => {
   it('предпросмотр — GET /devices/{id}/deletion-preview, а не общий ресурс', async () => {
-    const plan = { device: { id: 'd1', label: 'srv', serial_number: 'SN' }, delete: [], detach: [], blockers: [], can_delete: true }
+    const plan = { device: { id: 'd1', label: 'srv', serial_number: 'SN' }, delete: [], detach: [], blockers: [], can_delete: true, token: 't1' }
     const fetchMock = stubFetch(plan)
 
     expect(await fetchDeviceDeletionPlan('d1')).toEqual(plan)
@@ -20,13 +20,13 @@ describe('deviceDeletion', () => {
     expect(init?.method ?? 'GET').toBe('GET')
   })
 
-  it('удаление — DELETE /devices/{id}; id экранируется', async () => {
+  it('удаление — DELETE /devices/{id}?plan_token=…; id и отпечаток экранируются', async () => {
     const fetchMock = stubFetch({ status: 'deleted', id: 'a/b' })
 
-    await deleteDeviceWithNested('a/b')
+    await deleteDeviceWithNested('a/b', 't&1')
 
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toContain('/devices/a%2Fb')
+    expect(url).toContain('/devices/a%2Fb?plan_token=t%261')
     expect(url).not.toContain('/resources/')
     expect(init?.method).toBe('DELETE')
   })
