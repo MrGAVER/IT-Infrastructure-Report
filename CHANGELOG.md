@@ -49,6 +49,12 @@ git, а не в комментариях кода: комментарий отв
   записи (`expected_updated_at`): при чужой правке появляется вопрос вместо молчаливой перезаписи. Раньше это делали только
   формы устройства, ВМ, контейнера и ИС.
 
+### Не выпущено — Dependabot: fastapi, ruff, npm-группа
+
+- **#130, #131.** `ruff>=0.17.8` и `fastapi>=0.168.4`; lock-файлы backend пересобраны (Dependabot менял только `requirements*.txt`,
+  из-за этого проверка lock в CI падала).
+- **#132.** Минорные и патч-обновления frontend (vue 3.5.48, vue-router 5.7.6, pinia 4.1.1, dompurify 3.5.2, vite 8.4.5 и другие).
+
 ### Не выпущено — уязвимости npm при сборке EXE, DEP0190, Dependabot (uvicorn)
 
 - **npm.** `npm audit fix` обновил в lock dev-зависимости `postcss-selector-parser` 7.1.7 → 7.2.1 и `semver` 7.8.5 → 7.8.6 (обе moderate),
