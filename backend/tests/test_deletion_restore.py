@@ -12,11 +12,12 @@ import pytest
 from deletion_world import API, RES, WORLDS, create, dump, first_id, rich_device, rich_vm
 
 from app.models import AuditLog
+from app.services.deletion_plan import summarize
 from app.services.audit_archive import ARCHIVE_COLUMNS, AuditArchive
 
 
 def _delete(client, resource: str, item_id: str) -> str:
-    """Удаляет запись и возвращает id записи журнала об удалении."""
+    """Удаляет запись (resource — путь после /api/v1) и возвращает id записи журнала об удалении."""
     assert client.delete(f"{API}/{resource}/{item_id}").status_code == 200
     items = client.get(f"{API}/audit-log", params={"action": "DELETE"}).json()["items"]
     return next(item["id"] for item in items if item["entity_id"] == item_id and item["has_snapshot"])
@@ -92,3 +93,43 @@ def test_archive_keeps_snapshots_in_a_separate_file(client, db_session, tmp_path
     assert archive.snapshots_path.name in archive.path.read_text(encoding="utf-8-sig")
     saved = json.loads(archive.snapshots_path.read_text(encoding="utf-8"))
     assert saved["id"] == entry.id and saved["snapshot"]["record"]["name"] == "vm-rich"
+
+
+def test_ordinary_deletion_can_be_restored_too(client, db_session):
+    manufacturer = create(client, "manufacturers", name="Acme")
+    before = dump(db_session)
+
+    entry_id = _delete(client, "resources/manufacturers", manufacturer["id"])
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 200, response.text
+    assert dump(db_session) == before
+
+
+def test_address_without_owner_is_not_restored(client, db_session):
+    vm = create(client, "vms", name="vm-gone")
+    address = create(client, "ip-addresses", owner_type="virtual_machine", owner_id=vm["id"], ip_address="10.5.5.5")
+    entry_id = _delete(client, "resources/ip-addresses", address["id"])
+    assert client.delete(f"{API}/vms/{vm['id']}").status_code == 200
+    before = dump(db_session)
+
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 409 and "принадлежали" in response.json()["detail"]["message"]
+    assert dump(db_session) == before
+
+
+def test_restore_warns_about_addresses_taken_meanwhile(client):
+    vm_id = rich_vm(client)
+    entry_id = _delete(client, "vms", vm_id)
+    other = create(client, "vms", name="vm-new")
+    create(client, "ip-addresses", owner_type="virtual_machine", owner_id=other["id"], ip_address="10.6.6.6")
+
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 200 and response.json()["busy_addresses"] == ["10.6.6.6"]
+
+
+def test_audit_summary_keeps_abbreviations():
+    entries = [{"label": label, "count": 1} for label in ("Порты", "VLAN устройства", "Установленное ПО (на ВМ)")]
+    assert summarize(entries) == "порты: 1; VLAN устройства: 1; установленное ПО: 1"

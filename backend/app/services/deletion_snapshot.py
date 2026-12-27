@@ -48,6 +48,16 @@ _INDEPENDENT_LINKS = frozenset(
 POLYMORPHIC_TABLES: tuple[Table, ...] = (IPAddress.__table__, OpenPort.__table__, DeployedSoftware.__table__)  # type: ignore[assignment]
 _NAME_COLUMNS = ("name", "system_name", "serial_number", "protocol_type", "port", "vlan_id")
 _PACKED = "z:"  # префикс сжатого снимка; без него — обычный JSON
+# Таблицы, чьи строки бывают владельцами по паре owner_type/owner_id.
+OWNING_TABLE_NAMES = (
+    "physical_devices",
+    "device_interfaces",
+    "device_subinterfaces",
+    "interface_group_subinterfaces",
+    "information_system_sources",
+    "virtual_machines",
+    "containers",
+)
 # Вид размещения ИС → таблица владельца.
 OWNER_TABLES: dict[str, Table] = {source_type: model.__table__ for model, source_type in SOURCE_TYPE_BY_MODEL.items()}  # type: ignore[misc]
 _STALE_MESSAGE = "Данные изменились, пока окно было открыто. Список обновлён — проверьте его и подтвердите удаление ещё раз."

@@ -12,7 +12,7 @@ from datetime import date, datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import Date, DateTime, Table, select
+from sqlalchemy import Date, DateTime, Table, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,7 +20,7 @@ from ..constants import AuditAction, ErrorCode
 from ..models import AuditLog, Base
 from .crud.audit_log import audit
 from .db_locks import lock_for_write
-from .deletion_snapshot import OWNER_TABLES, POLYMORPHIC_TABLES, load_snapshot
+from .deletion_snapshot import OWNER_TABLES, OWNING_TABLE_NAMES, POLYMORPHIC_TABLES, load_snapshot
 from .validation import validate_connection
 
 _LISTED_MISSING = 5
@@ -56,6 +56,26 @@ def _check_references(rows: dict[str, list[dict[str, Any]]], names: dict[str, st
         listed = ", ".join(f"«{name}»" for name in sorted(missing)[:_LISTED_MISSING])
         more = f" и ещё {len(missing) - _LISTED_MISSING}" if len(missing) > _LISTED_MISSING else ""
         raise _conflict(f"Восстановить нельзя: с тех пор удалено то, на что ссылались данные — {listed}{more}. Сначала верните это.")
+
+
+def _check_owners(rows: dict[str, list[dict[str, Any]]], session: Session) -> None:
+    """IP-адреса, открытые порты и ПО привязаны к владельцу без внешнего ключа: без владельца они повисли бы в базе."""
+    orphans = {row["owner_id"] for table in POLYMORPHIC_TABLES for row in rows.get(table.name, []) if "owner_id" in row}
+    for name in OWNING_TABLE_NAMES:
+        orphans -= {row["id"] for row in rows.get(name, [])}
+        orphans -= _existing(session, Base.metadata.tables[name], orphans)
+    if orphans:
+        raise _conflict("Восстановить нельзя: удалено то, чему принадлежали эти данные (устройство, порт или ВМ). Сначала верните его.")
+
+
+def _busy_addresses(rows: dict[str, list[dict[str, Any]]], session: Session) -> list[str]:
+    """Восстановленные IP-адреса, которые теперь есть больше одного раза. Дубли приложение допускает, поэтому это предупреждение."""
+    addresses = sorted({row["ip_address"] for row in rows.get("ip_addresses", [])})
+    if not addresses:
+        return []
+    table = Base.metadata.tables["ip_addresses"]
+    query = select(table.c.ip_address).where(table.c.ip_address.in_(addresses[:500]))
+    return list(session.scalars(query.group_by(table.c.ip_address).having(func.count() > 1).order_by(table.c.ip_address)))
 
 
 def _values(table: Table, row: dict[str, Any]) -> dict[str, Any]:
@@ -103,6 +123,7 @@ def restore(entry_id: str, session: Session) -> dict[str, Any]:
     if _existing(session, root, {record_id}):
         raise _conflict("Эта запись уже есть в реестре — вероятно, её уже восстановили.")
     _check_references(rows, data["names"], session)
+    _check_owners(rows, session)
     # Порядок по внешним ключам; строки с владельцем без внешнего ключа — после самих владельцев.
     order = sorted(Base.metadata.sorted_tables, key=lambda table: table in POLYMORPHIC_TABLES)
     try:
@@ -113,10 +134,13 @@ def restore(entry_id: str, session: Session) -> dict[str, Any]:
         for row in rows.get("connections", []):
             if row.get("is_active", True):  # порт соседа за это время могли занять другим подключением
                 validate_connection(row, session, row["id"])
+        busy = _busy_addresses(rows, session)
         total = sum(len(items) for items in rows.values())
         note = f"Восстановлено из снимка удаления от {entry.created_at:%d.%m.%Y %H:%M} UTC: строк {total}"
         if skipped:
             note += f"; не возвращено ссылок (уже заняты другими): {skipped}"
+        if busy:
+            note += f"; адреса заняты и другими записями: {', '.join(busy)}"
         audit(session, entry.entity_type, record_id, AuditAction.CREATE, note)
         session.commit()
     except IntegrityError as exc:
@@ -125,4 +149,11 @@ def restore(entry_id: str, session: Session) -> dict[str, Any]:
     except Exception:
         session.rollback()
         raise
-    return {"status": "restored", "id": record_id, "resource": entry.entity_type, "rows": total, "skipped_links": skipped}
+    return {
+        "status": "restored",
+        "id": record_id,
+        "resource": entry.entity_type,
+        "rows": total,
+        "skipped_links": skipped,
+        "busy_addresses": busy,
+    }

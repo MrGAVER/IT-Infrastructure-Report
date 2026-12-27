@@ -39,4 +39,9 @@ def non_empty(entries: list[PlanEntry]) -> list[dict[str, Any]]:
 
 def summarize(entries: list[dict[str, Any]]) -> str:
     """«порты: 12; vlan устройства: 2» — сводка удалённого для журнала аудита (пояснение в скобках отбрасывается)."""
-    return "; ".join(f"{entry['label'].split(' (')[0].lower()}: {entry['count']}" for entry in entries)
+    return "; ".join(f"{_lower_first(entry['label'].split(' (')[0])}: {entry['count']}" for entry in entries)
+
+
+def _lower_first(text: str) -> str:
+    """Строчная первая буква, кроме аббревиатур: «порты», но «VLAN устройства» и «установленное ПО»."""
+    return text if text[1:2].isupper() else text[:1].lower() + text[1:]

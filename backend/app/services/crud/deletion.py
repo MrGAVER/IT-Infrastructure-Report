@@ -18,6 +18,7 @@ from .columns import model_for
 from .payload import ensure_writable
 from .subinterfaces import purge_subinterfaces_of_interfaces, subinterface_references
 from ..db_locks import lock_for_write
+from ..deletion_snapshot import collect_snapshot, pack_snapshot
 
 
 def _find_referencing_counts(model: Any, item_id: str, session: Session) -> list[tuple[str, int]]:
@@ -99,6 +100,7 @@ def delete_resource(resource: str, item_id: str, session: Session) -> dict[str, 
     assert_deletable(resource, item_id, session)
     # Снимок для журнала — до удаления: после session.delete(obj) имя и серийный номер уже не прочитать.
     details = f"Удаление записи: {describe_record(obj)}"
+    snapshot = pack_snapshot(obj, collect_snapshot(obj, session), session)  # по нему удалённое восстанавливается из журнала
     try:
         # Подтверждено эмпирически: DELETE /resources/interfaces/{id} в обход sync_interfaces
         # удалял интерфейс, но оставлял открытые порты/IP в БД с owner_id, указывающим на уже не
@@ -112,7 +114,7 @@ def delete_resource(resource: str, item_id: str, session: Session) -> dict[str, 
             session.execute(delete(cleanup_model).where(cleanup_model.owner_type == owner_type, cleanup_model.owner_id == item_id))
         session.delete(obj)
         session.flush()
-        audit(session, resource, item_id, AuditAction.DELETE, details)
+        audit(session, resource, item_id, AuditAction.DELETE, details, snapshot=snapshot)
         session.commit()
         return {"status": "deleted", "id": item_id}
     except IntegrityError as exc:
