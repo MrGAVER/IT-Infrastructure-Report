@@ -24,7 +24,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import text
+from pg_locks import lock_waiters
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -216,9 +216,7 @@ class TestConcurrentCreationOnPostgres:
     def _wait_until_blocked(self, observer, thread: threading.Thread, outcome: dict) -> None:
         deadline = time.monotonic() + self.WAIT_SECONDS
         while time.monotonic() < deadline:
-            waiting = observer.execute(
-                text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-            ).scalar()
+            waiting = lock_waiters(observer)
             if waiting:
                 return
             if not thread.is_alive():

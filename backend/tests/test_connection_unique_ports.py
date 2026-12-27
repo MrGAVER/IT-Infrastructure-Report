@@ -21,7 +21,7 @@ import threading
 import time
 
 import pytest
-from sqlalchemy import text
+from pg_locks import lock_waiters
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
@@ -240,9 +240,7 @@ class TestIndexProtectsEvenWithoutTheLockOnPostgres:
             thread.start()
             deadline = time.monotonic() + self.WAIT_SECONDS
             while time.monotonic() < deadline and thread.is_alive():
-                if observer.execute(
-                    text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                ).scalar():
+                if lock_waiters(observer):
                     break
                 time.sleep(0.05)
             assert thread.is_alive(), f"вторая вставка не дождалась первой: {outcome}"
