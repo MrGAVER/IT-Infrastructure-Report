@@ -63,7 +63,7 @@ const cases: Case[] = [
   },
   {
     name: 'другие справочники',
-    file: 'src/views/OtherCatalogsView.vue',
+    file: 'src/components/CatalogRecordsTable.vue',
     label: 'Записи справочника «Тип устройства»',
     async mountWithRows() {
       const catalogs = useCatalogsStore()

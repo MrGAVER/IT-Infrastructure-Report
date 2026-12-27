@@ -63,3 +63,12 @@ export interface ResourceDescriptor {
   key: string
   name: string
 }
+
+/** Объект, использующий запись справочника (GET /catalog-usage/{resource}/{id}). */
+export interface CatalogUsageRecord {
+  kind: string
+  /** Подпись типа для пользователя: «Физическое устройство», «Информационная система» и т. д. */
+  kind_label: string
+  id: string
+  name: string
+}
