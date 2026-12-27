@@ -13,6 +13,7 @@ import { useDeviceStacksList } from '../composables/useDeviceStacksList'
 import { useStackEditor } from '../composables/useStackEditor'
 import type { StackSummary } from '../utils/stackSummary'
 import { deviceCountLabel } from '../utils/plural'
+import CascadeDeleteModal from '../components/CascadeDeleteModal.vue'
 import DeviceStackFormModal from '../components/DeviceStackFormModal.vue'
 import DataLoadNotice from '../components/DataLoadNotice.vue'
 import StatCard from '../components/StatCard.vue'
@@ -75,7 +76,7 @@ function siemTitle(s: StackSummary): string {
 }
 
 // Окно стека, перечитывание и удаление — composables/useStackEditor.ts.
-const { modalStack, modalOpen, deletingId, openCreate, openEdit, refresh, closeModal, onSaved, removeStack } = useStackEditor(() => stackVlans.invalidate())
+const { modalStack, modalOpen, deleteTarget, openCreate, openEdit, refresh, closeModal, onSaved, onDeleted } = useStackEditor(() => stackVlans.invalidate())
 </script>
 
 <template>
@@ -177,14 +178,7 @@ const { modalStack, modalOpen, deletingId, openCreate, openEdit, refresh, closeM
                 <td class="col-actions">
                   <div class="stack-actions">
                     <button type="button" class="btn btn-secondary" @click="openEdit(s.stack)">Открыть</button>
-                    <button
-                      v-if="auth.canWrite"
-                      type="button"
-                      class="icon-btn danger"
-                      :disabled="deletingId === s.stack.id"
-                      aria-label="Удалить стек"
-                      @click="removeStack(s.stack)"
-                    >
+                    <button v-if="auth.canWrite" type="button" class="icon-btn danger" aria-label="Удалить стек" @click="deleteTarget = s.stack">
                       <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
                     </button>
                   </div>
@@ -223,6 +217,14 @@ const { modalStack, modalOpen, deletingId, openCreate, openEdit, refresh, closeM
       />
     </div>
 
+    <CascadeDeleteModal
+      v-if="deleteTarget"
+      resource="device-stacks"
+      :record-id="deleteTarget.id"
+      :record-name="deleteTarget.name"
+      @close="deleteTarget = null"
+      @deleted="onDeleted"
+    />
     <DeviceStackFormModal v-if="modalOpen" :stack="modalStack" @close="closeModal" @saved="onSaved" />
   </div>
 </template>

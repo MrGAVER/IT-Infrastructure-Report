@@ -1,7 +1,7 @@
-// Окно стека и удаление на дашборде «Стеки устройств»: открыть для создания/правки, закрыть с перечиткой, удалить с подтверждением.
+// Окно стека и удаление на дашборде «Стеки устройств»: открыть для создания/правки, закрыть с перечиткой; удаление — через
+// окно с предпросмотром (CascadeDeleteModal).
 // Вынесено из DeviceStacksView.vue без изменения поведения.
 import { ref } from 'vue'
-import { deleteResource } from '../api/client'
 import type { DeviceStack } from '../api/types'
 import { useDeviceStacksStore } from '../stores/deviceStacks'
 import { useToast } from './useToast'
@@ -9,11 +9,11 @@ import { useToast } from './useToast'
 /** `refreshVlans` — сбросить кэш общих VLAN раскрытых строк (их меняют в окне стека). */
 export function useStackEditor(refreshVlans: () => void) {
   const stacks = useDeviceStacksStore()
-  const { notify, notifyError } = useToast()
+  const { notify } = useToast()
 
   const modalStack = ref<DeviceStack | null>(null)
   const modalOpen = ref(false)
-  const deletingId = ref<string | null>(null)
+  const deleteTarget = ref<DeviceStack | null>(null)
 
   function openCreate() {
     modalStack.value = null
@@ -41,21 +41,11 @@ export function useStackEditor(refreshVlans: () => void) {
     notify(wasEdit ? 'Стек обновлён' : 'Стек добавлен', 'success')
   }
 
-  async function removeStack(s: DeviceStack) {
-    if (!confirm(`Удалить стек «${s.name}»?`)) return
-    deletingId.value = s.id
-    try {
-      await deleteResource('device-stacks', s.id)
-      await stacks.reload()
-      notify('Стек удалён', 'success')
-    } catch (err) {
-      // Стек с участниками delete_resource не удалит (REFERENCED_BY_OTHER_RECORDS) — сообщение с
-      // бэкенда уже объясняет, что сперва нужно убрать устройства из стека.
-      notifyError(err)
-    } finally {
-      deletingId.value = null
-    }
+  function onDeleted() {
+    deleteTarget.value = null
+    refresh()
+    notify('Стек удалён', 'success')
   }
 
-  return { modalStack, modalOpen, deletingId, openCreate, openEdit, refresh, closeModal, onSaved, removeStack }
+  return { modalStack, modalOpen, deleteTarget, openCreate, openEdit, refresh, closeModal, onSaved, onDeleted }
 }

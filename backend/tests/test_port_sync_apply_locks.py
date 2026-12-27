@@ -17,6 +17,7 @@ import time
 
 import pytest
 from fastapi import HTTPException
+from pg_locks import lock_waiters
 from sqlalchemy import text
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import sessionmaker
@@ -147,9 +148,7 @@ class TestConcurrentEditOnPostgres:
         ошибка: порт, который правит другой пользователь, не заблокирован, и его правка будет перезаписана."""
         deadline = time.monotonic() + TestConcurrentEditOnPostgres.LOCK_WAIT_SECONDS
         while time.monotonic() < deadline:
-            waiting = observer.execute(
-                text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-            ).scalar()
+            waiting = lock_waiters(observer)
             if waiting:
                 return
             if not thread.is_alive():

@@ -13,6 +13,8 @@ export interface AuditLogEntry {
   actor_id: string | null
   actor_username: string | null
   actor_ip: string | null
+  /** У записи об удалении сохранено всё удалённое (GET /audit-log/{id}/snapshot). */
+  has_snapshot?: boolean
 }
 
 /** Счётчики журнала по ВСЕМУ журналу — не зависят от поиска и фильтров. by_action: число записей

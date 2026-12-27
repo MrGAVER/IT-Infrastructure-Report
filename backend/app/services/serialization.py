@@ -47,6 +47,8 @@ from .timeutil import iso_utc
 def serialize(obj: Any) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for col in inspect(obj).mapper.column_attrs:
+        if col.deferred:  # тяжёлые колонки (AuditLog.snapshot) читаются отдельным запросом, а не в каждом списке
+            continue
         value = getattr(obj, col.key)
         # iso_utc покрывает и DateTime-колонки (created_at/updated_at — ISO 8601 с явным «+00:00», в БД лежит naive UTC),
         # и обычные Date-колонки (например, PhysicalDevice.oac_certificate_registry_date — «YYYY-MM-DD» как раньше).

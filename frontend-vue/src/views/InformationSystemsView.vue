@@ -6,7 +6,6 @@ import { useDevicesStore } from '../stores/devices'
 import { useVMsStore } from '../stores/vms'
 import { useContainersStore } from '../stores/containers'
 import { useAuthStore } from '../stores/auth'
-import { deleteResource } from '../api/client'
 import { useToast } from '../composables/useToast'
 import type { InformationSystem } from '../api/types'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
@@ -16,6 +15,7 @@ import { isUnboundSystem } from '../utils/unbound'
 import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
 import YesNoStatus from '../components/YesNoStatus.vue'
+import InformationSystemDeleteModal from '../components/InformationSystemDeleteModal.vue'
 import InformationSystemFormModal from '../components/InformationSystemFormModal.vue'
 // Общая панель фильтров (поиск, селекты, кнопки действий).
 import '../styles/list-toolbar.css'
@@ -26,13 +26,14 @@ const devices = useDevicesStore()
 const vms = useVMsStore()
 const containers = useContainersStore()
 const auth = useAuthStore()
-const { notify, notifyError } = useToast()
+const { notify } = useToast()
 
 const modalSystem = ref<InformationSystem | null>(null)
 // Фикс п.2: "копировать информационную систему для создания на её основе новой".
 const copyFromSystem = ref<InformationSystem | null>(null)
 const modalOpen = ref(false)
-const deletingId = ref<string | null>(null)
+// ИС, для которой открыто окно удаления (InformationSystemDeleteModal: предпросмотр удаляемого и подтверждение).
+const deleteTarget = ref<InformationSystem | null>(null)
 
 onMounted(async () => {
   // devices/vms/containers — не для собственной таблицы этого экрана, а для выпадающих списков
@@ -73,18 +74,12 @@ async function onSaved() {
   notify(wasEdit ? 'Информационная система обновлена' : 'Информационная система добавлена', 'success')
 }
 
-async function removeSystem(s: InformationSystem) {
-  if (!confirm(`Удалить информационную систему «${s.name}»?`)) return
-  deletingId.value = s.id
-  try {
-    await deleteResource('information-systems', s.id)
-    await systems.reload()
-    notify('Информационная система удалена', 'success')
-  } catch (err) {
-    notifyError(err)
-  } finally {
-    deletingId.value = null
-  }
+async function onDeleted() {
+  deleteTarget.value = null
+  await systems.reload()
+  // Удалили единственную строку последней страницы — номер страницы возвращается в допустимые пределы.
+  systems.setPage(systems.page)
+  notify('Информационная система удалена', 'success')
 }
 
 const unboundCount = computed(() => systems.all.filter(isUnboundSystem).length)
@@ -187,7 +182,7 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
                   <button v-if="auth.canWrite" type="button" aria-label="Копировать" @click="openCopy(s)">
                     <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
                   </button>
-                  <button v-if="auth.canWrite" type="button" aria-label="Удалить" :disabled="deletingId === s.id" @click="removeSystem(s)">
+                  <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="deleteTarget = s">
                     <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
                   </button>
                 </div>
@@ -222,6 +217,7 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
     </div>
 
     <InformationSystemFormModal v-if="modalOpen" :system="modalSystem" :copy-from="copyFromSystem" @close="closeModal" @saved="onSaved" />
+    <InformationSystemDeleteModal v-if="deleteTarget" :system="deleteTarget" @close="deleteTarget = null" @deleted="onDeleted" />
   </div>
 </template>
 

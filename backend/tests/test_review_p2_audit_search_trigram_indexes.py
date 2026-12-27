@@ -233,12 +233,16 @@ def test_search_uses_the_trigram_indexes_and_is_much_faster_than_a_full_scan(pg_
         indexed_plan
     )
 
-    migrate(url, PREVIOUS_REVISION, downgrade=True)  # те же данные без индексов
+    # Те же данные без индексов. Только индексы, а не откат миграций: приложению нужна схема последней ревизии (колонки audit_log,
+    # добавленные позже, на старой ревизии отсутствуют).
+    with engine.begin() as connection:
+        for name in sorted(INDEXES):
+            connection.execute(sa.text(f"DROP INDEX {name}"))
+        connection.execute(sa.text("ANALYZE audit_log"))
     try:
-        with engine.begin() as connection:
-            connection.execute(sa.text("ANALYZE audit_log"))
         scan_seconds, scan_plan, found_without_index = _timed_search(engine)
-    finally:
+    finally:  # база общая на модуль: индексы возвращаются той же парой «откат — накат», что и раньше
+        migrate(url, PREVIOUS_REVISION, downgrade=True)
         migrate(url, "head")
     assert "Seq Scan" in scan_plan and found_without_index == found, "индексы ускоряют поиск, но не меняют его результат"
     print(f"\nпоиск по журналу аудита (200 000 записей): с индексами {indexed_seconds * 1000:.1f} мс, без — {scan_seconds * 1000:.1f} мс")

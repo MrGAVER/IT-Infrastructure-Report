@@ -22,6 +22,7 @@ ADMIN_ONLY_GET_PATHS = frozenset(
     {
         "/api/v1/audit-log",
         "/api/v1/audit-log/settings",
+        "/api/v1/audit-log/{entry_id}/snapshot",
         "/api/v1/auth/users",
         "/api/v1/backup/settings",
         "/api/v1/reports/audit-log/download/{filename}",

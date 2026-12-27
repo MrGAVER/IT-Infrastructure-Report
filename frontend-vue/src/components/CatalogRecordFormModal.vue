@@ -15,6 +15,7 @@ import { useDevicesStore } from '../stores/devices'
 import { QUICK_ADD_FIELDS, QUICK_ADD_LABELS } from '../quickAdd/schema'
 import type { QuickField } from '../quickAdd/schema'
 import type { CatalogItem } from '../api/types'
+import CascadeDeleteModal from './CascadeDeleteModal.vue'
 import BaseModal from './BaseModal.vue'
 import { useStaleRecordGuard, type Timestamped } from '../composables/useStaleRecordGuard'
 import { vTruncateTooltip } from '../directives/truncateTooltip'
@@ -122,9 +123,21 @@ async function submit() {
   }
 }
 
+// Тип устройства удаляется через окно с предпросмотром: у него есть свои настройки (VLAN типа) и видно, кто им пользуется.
+const cascadeDeleteId = ref('')
+
+function onCascadeDeleted(id: string) {
+  cascadeDeleteId.value = ''
+  emit('deleted', id)
+}
+
 async function removeItem() {
   if (!props.item) return
   const id = String(props.item.id)
+  if (props.resource === 'device-types') {
+    cascadeDeleteId.value = id
+    return
+  }
   if (!confirm(`Удалить запись «${props.item.name ?? id}»? Действие необратимо.`)) return
   deleting.value = true
   errorMessage.value = null
@@ -208,6 +221,14 @@ async function removeItem() {
       </div>
     </div>
   </BaseModal>
+  <CascadeDeleteModal
+    v-if="cascadeDeleteId"
+    resource="device-types"
+    :record-id="cascadeDeleteId"
+    :record-name="String(item?.name ?? cascadeDeleteId)"
+    @close="cascadeDeleteId = ''"
+    @deleted="onCascadeDeleted"
+  />
 </template>
 
 <style scoped>

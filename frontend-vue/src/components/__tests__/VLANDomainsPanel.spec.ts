@@ -102,19 +102,14 @@ describe('VLANDomainsPanel.vue', () => {
     expect(calls.some((c) => c.method === 'POST' && c.url.includes('/vlan-domains/dom-1/sync'))).toBe(true)
   })
 
-  it('удаляет домен после подтверждения', async () => {
+  it('корзина открывает предпросмотр; после подтверждения домен удаляется', async () => {
     seedStores()
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    )
     const calls: Array<{ url: string; method: string }> = []
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
-        const method = init?.method ?? 'GET'
-        calls.push({ url, method })
-        return jsonResponse(EMPTY_PAGE)
+        calls.push({ url, method: init?.method ?? 'GET' })
+        return jsonResponse(url.endsWith('/deletion-preview') ? { delete: [], detach: [], blockers: [], can_delete: true, token: 't1' } : EMPTY_PAGE)
       }),
     )
 
@@ -122,7 +117,13 @@ describe('VLANDomainsPanel.vue', () => {
     await flushPromises()
     await wrapper.findAll('.domain-row')[0].find('.icon-btn.danger').trigger('click')
     await flushPromises()
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await wrapper
+      .findAll('.delete-vlan-domains button')
+      .find((b) => b.text() === 'Удалить домен')!
+      .trigger('click')
+    await flushPromises()
 
-    expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/resources/vlan-domains/dom-1'))).toBe(true)
+    expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/vlan-domains/dom-1?plan_token=t1'))).toBe(true)
   })
 })

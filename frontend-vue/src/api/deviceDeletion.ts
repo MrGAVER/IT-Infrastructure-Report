@@ -9,9 +9,9 @@ export function fetchDeviceDeletionPlan(deviceId: string): Promise<DeviceDeletio
   return api.get<DeviceDeletionPlan>(`/devices/${encodeURIComponent(deviceId)}/deletion-preview`)
 }
 
-/** Удаляет устройство и всё вложенное одной транзакцией; 409, если его занимают ВМ, контейнеры или информационные системы. */
-export function deleteDeviceWithNested(deviceId: string): Promise<{ status: string; id: string }> {
-  return api.delete<{ status: string; id: string }>(`/devices/${encodeURIComponent(deviceId)}`)
+/** Удаляет устройство и всё вложенное одной транзакцией; 409, если его занимают ВМ, контейнеры или ИС либо предпросмотр устарел. */
+export function deleteDeviceWithNested(deviceId: string, planToken: string): Promise<{ status: string; id: string }> {
+  return api.delete<{ status: string; id: string }>(`/devices/${encodeURIComponent(deviceId)}?plan_token=${encodeURIComponent(planToken)}`)
 }
 
 /** Переносит на другое устройство или отвязывает выбранные ВМ, контейнеры и размещения ИС — то, что мешает удалению. Одна транзакция. */

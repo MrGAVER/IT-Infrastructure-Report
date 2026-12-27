@@ -5,13 +5,14 @@ import { useCatalogsStore } from '../stores/catalogs'
 import { useDevicesStore } from '../stores/devices'
 import { useInformationSystemsStore } from '../stores/informationSystems'
 import { useAuthStore } from '../stores/auth'
-import { deleteResource } from '../api/client'
+import { useContainersStore } from '../stores/containers'
 import { useToast } from '../composables/useToast'
 import type { VirtualMachine } from '../api/types'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
 import StatCard from '../components/StatCard.vue'
 import UnboundBadge from '../components/UnboundBadge.vue'
 import { isUnboundVM } from '../utils/unbound'
+import CascadeDeleteModal from '../components/CascadeDeleteModal.vue'
 import VMFormModal from '../components/VMFormModal.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
 import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
@@ -21,13 +22,13 @@ const catalogs = useCatalogsStore()
 const devices = useDevicesStore()
 const informationSystems = useInformationSystemsStore()
 const auth = useAuthStore()
-const { notify, notifyError } = useToast()
+const { notify } = useToast()
 
 const modalVM = ref<VirtualMachine | null>(null)
 // Фикс п.2: "копировать виртуальную машину для создания на его основе новой".
 const copyFromVM = ref<VirtualMachine | null>(null)
 const modalOpen = ref(false)
-const deletingId = ref<string | null>(null)
+const deleteTarget = ref<VirtualMachine | null>(null)
 
 onMounted(async () => {
   await Promise.all([vms.ensureLoaded(), catalogs.ensureLoaded(), devices.ensureLoaded()])
@@ -71,18 +72,17 @@ async function onSaved() {
   notify(wasEdit ? 'Виртуальная машина обновлена' : 'Виртуальная машина добавлена', 'success')
 }
 
-async function removeVM(vm: VirtualMachine) {
-  if (!confirm(`Удалить виртуальную машину «${vm.name}»?`)) return
-  deletingId.value = vm.id
-  try {
-    await deleteResource('vms', vm.id)
-    await vms.reload()
-    notify('Виртуальная машина удалена', 'success')
-  } catch (err) {
-    notifyError(err)
-  } finally {
-    deletingId.value = null
-  }
+/** В окне удаления можно перенести или отвязать контейнеры и ИС — их разделы перечитают данные при следующем открытии. */
+function closeDelete() {
+  deleteTarget.value = null
+  useInformationSystemsStore().$reset()
+  useContainersStore().$reset()
+}
+async function onDeleted() {
+  closeDelete()
+  await vms.reload()
+  vms.setPage(vms.page) // удалили последнюю строку страницы — номер возвращается в допустимые пределы
+  notify('Виртуальная машина удалена', 'success')
 }
 
 const unboundCount = computed(() => vms.all.filter(isUnboundVM).length)
@@ -158,7 +158,7 @@ function hostLabel(id: string | null) {
                   <button v-if="auth.canWrite" type="button" aria-label="Копировать" @click="openCopy(vm)">
                     <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
                   </button>
-                  <button v-if="auth.canWrite" type="button" aria-label="Удалить" :disabled="deletingId === vm.id" @click="removeVM(vm)">
+                  <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="deleteTarget = vm">
                     <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
                   </button>
                 </div>
@@ -190,6 +190,14 @@ function hostLabel(id: string | null) {
       </div>
     </div>
 
+    <CascadeDeleteModal
+      v-if="deleteTarget"
+      resource="vms"
+      :record-id="deleteTarget.id"
+      :record-name="deleteTarget.name"
+      @close="closeDelete"
+      @deleted="onDeleted"
+    />
     <VMFormModal v-if="modalOpen" :vm="modalVM" :copy-from="copyFromVM" @close="closeModal" @saved="onSaved" />
   </div>
 </template>

@@ -75,18 +75,14 @@ describe('ContainersView.vue', () => {
     expect(wrapper.find('.modal-head h2').text()).toContain('Редактировать контейнер')
   })
 
-  it('удаляет контейнер после подтверждения', async () => {
+  it('корзина открывает предпросмотр; после подтверждения контейнер удаляется', async () => {
     seedStores([{ id: 'ct-1', name: 'nginx', virtual_machine_id: null, physical_device_id: null, runtime: null, runtime_version: null, purpose: null }])
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    )
     const calls: Array<{ url: string; method: string }> = []
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
-        const method = init?.method ?? 'GET'
-        calls.push({ url, method })
+        calls.push({ url, method: init?.method ?? 'GET' })
+        if (url.endsWith('/deletion-preview')) return jsonResponse({ delete: [], detach: [], blockers: [], can_delete: true, token: 't1' })
         return jsonResponse({ items: [], total: 0, offset: 0, limit: 1000 })
       }),
     )
@@ -95,8 +91,13 @@ describe('ContainersView.vue', () => {
     await flushPromises()
     await wrapper.find('[aria-label="Удалить"]').trigger('click')
     await flushPromises()
+    await wrapper
+      .findAll('.delete-containers button')
+      .find((b) => b.text() === 'Удалить контейнер')!
+      .trigger('click')
+    await flushPromises()
 
-    expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/resources/containers/ct-1'))).toBe(true)
+    expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/containers/ct-1?plan_token=t1'))).toBe(true)
   })
 
   it('фильтрует по строке поиска', async () => {

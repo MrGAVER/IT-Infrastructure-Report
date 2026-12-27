@@ -2,12 +2,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query
+import json
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..constants import MAX_PAGE_OFFSET, MAX_SEARCH_LENGTH
 from ..db import get_db
-from ..models import AuditSettings
+from ..models import AuditLog, AuditSettings
+from ..services.deletion_restore import restore
+from ..services.deletion_snapshot import load_snapshot
 from ..schemas import AuditSettingsOut, AuditSettingsSaveOut, AuditSettingsUpdate
 from ..services.auth import require_admin_if_auth_enabled
 from ..services.audit_query import AuditQuery, list_audit_log
@@ -60,6 +65,25 @@ def _settings_fields(row: AuditSettings | None) -> dict[str, Any]:
         "known_client_days": known_client_window_days(),
         "shortens_known_client_window": retention_shorter_than_known_client_window(state.retention_days),
     }
+
+
+@router.get("/audit-log/{entry_id}/snapshot")
+def audit_log_snapshot(entry_id: str, session: Session = Depends(get_db)):
+    """Всё удалённое вместе с записью (JSON-файл). 404 — записи нет или у неё нет снимка."""
+    snapshot = session.scalar(select(AuditLog.snapshot).where(AuditLog.id == entry_id))
+    if snapshot is None:
+        raise HTTPException(404, "Снимок не найден")
+    return Response(
+        json.dumps(load_snapshot(snapshot), ensure_ascii=False, indent=1),
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=snapshot.json"},
+    )
+
+
+@router.post("/audit-log/{entry_id}/restore")
+def audit_log_restore(entry_id: str, session: Session = Depends(get_db)):
+    """Возвращает в реестр удалённое по снимку записи журнала. 404 — снимка нет, 409 — восстановить нельзя (причина в тексте)."""
+    return restore(entry_id, session)
 
 
 @router.get("/audit-log/settings", response_model=AuditSettingsOut)

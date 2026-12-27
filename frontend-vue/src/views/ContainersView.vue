@@ -4,7 +4,7 @@ import { useContainersStore } from '../stores/containers'
 import { useDevicesStore } from '../stores/devices'
 import { useVMsStore } from '../stores/vms'
 import { useAuthStore } from '../stores/auth'
-import { deleteResource } from '../api/client'
+import { useInformationSystemsStore } from '../stores/informationSystems'
 import { useToast } from '../composables/useToast'
 import type { Container } from '../api/types'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
@@ -12,6 +12,7 @@ import StatCard from '../components/StatCard.vue'
 import UnboundBadge from '../components/UnboundBadge.vue'
 import { isUnboundContainer } from '../utils/unbound'
 import DataLoadNotice from '../components/DataLoadNotice.vue'
+import CascadeDeleteModal from '../components/CascadeDeleteModal.vue'
 import ContainerFormModal from '../components/ContainerFormModal.vue'
 import ListEmptyRow from '../components/ListEmptyRow.vue'
 import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
@@ -20,13 +21,13 @@ const containers = useContainersStore()
 const devices = useDevicesStore()
 const vms = useVMsStore()
 const auth = useAuthStore()
-const { notify, notifyError } = useToast()
+const { notify } = useToast()
 
 const modalContainer = ref<Container | null>(null)
 // Фикс п.2: "копировать контейнер для создания на его основе нового".
 const copyFromContainer = ref<Container | null>(null)
 const modalOpen = ref(false)
-const deletingId = ref<string | null>(null)
+const deleteTarget = ref<Container | null>(null)
 
 onMounted(async () => {
   await Promise.all([containers.ensureLoaded(), devices.ensureLoaded(), vms.ensureLoaded()])
@@ -66,18 +67,16 @@ async function onSaved() {
   notify(wasEdit ? 'Контейнер обновлён' : 'Контейнер добавлен', 'success')
 }
 
-async function removeContainer(c: Container) {
-  if (!confirm(`Удалить контейнер «${c.name}»?`)) return
-  deletingId.value = c.id
-  try {
-    await deleteResource('containers', c.id)
-    await containers.reload()
-    notify('Контейнер удалён', 'success')
-  } catch (err) {
-    notifyError(err)
-  } finally {
-    deletingId.value = null
-  }
+/** В окне удаления можно перенести или отвязать контейнеры и ИС — их разделы перечитают данные при следующем открытии. */
+function closeDelete() {
+  deleteTarget.value = null
+  useInformationSystemsStore().$reset()
+}
+async function onDeleted() {
+  closeDelete()
+  await containers.reload()
+  containers.setPage(containers.page) // удалили последнюю строку страницы — номер возвращается в допустимые пределы
+  notify('Контейнер удалён', 'success')
 }
 
 const unboundCount = computed(() => containers.all.filter(isUnboundContainer).length)
@@ -167,7 +166,7 @@ function hostLabel(c: Container): string {
                   <button v-if="auth.canWrite" type="button" aria-label="Копировать" @click="openCopy(c)">
                     <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
                   </button>
-                  <button v-if="auth.canWrite" type="button" aria-label="Удалить" :disabled="deletingId === c.id" @click="removeContainer(c)">
+                  <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="deleteTarget = c">
                     <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
                   </button>
                 </div>
@@ -201,6 +200,14 @@ function hostLabel(c: Container): string {
       </div>
     </div>
 
+    <CascadeDeleteModal
+      v-if="deleteTarget"
+      resource="containers"
+      :record-id="deleteTarget.id"
+      :record-name="deleteTarget.name"
+      @close="closeDelete"
+      @deleted="onDeleted"
+    />
     <ContainerFormModal v-if="modalOpen" :container="modalContainer" :copy-from="copyFromContainer" @close="closeModal" @saved="onSaved" />
   </div>
 </template>

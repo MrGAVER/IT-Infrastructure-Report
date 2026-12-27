@@ -363,6 +363,15 @@ class DeviceDependentsResolve(_StrictBody):
     information_system_ids: list[str] = Field(default_factory=list, max_length=2000)
 
 
+class WorkloadDependentsResolve(_StrictBody):
+    """POST /vms/{id}/dependents и /containers/{id}/dependents. target_id (ВМ или контейнер) обязателен только при move."""
+
+    action: Literal["move", "unbind"]
+    target_id: Optional[str] = None
+    container_ids: list[str] = Field(default_factory=list, max_length=2000)
+    information_system_ids: list[str] = Field(default_factory=list, max_length=2000)
+
+
 class DeployedSoftwareSync(_StrictBody):
     """PUT /devices/{id}/deployed-software и /vms/{id}/deployed-software — полный список ПО."""
 

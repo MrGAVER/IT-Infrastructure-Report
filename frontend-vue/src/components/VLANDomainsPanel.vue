@@ -4,12 +4,14 @@
 // карточная панель, консистентная с остальным разделом VLAN, а не копия generic-списка.
 import { onMounted, ref } from 'vue'
 import { useVLANDomainsStore } from '../stores/vlanDomains'
+import { useVLANsStore } from '../stores/vlans'
 import { useDevicesStore } from '../stores/devices'
 import { useAuthStore } from '../stores/auth'
-import { api, deleteResource, listAllResource } from '../api/client'
+import { api, listAllResource } from '../api/client'
 import { warnIfTruncated } from '../composables/useTruncationWarning'
 import { useToast } from '../composables/useToast'
 import type { VLANDomain, VLANDomainDeviceLink } from '../api/types'
+import CascadeDeleteModal from './CascadeDeleteModal.vue'
 import VLANDomainFormModal from './VLANDomainFormModal.vue'
 import DataLoadNotice from './DataLoadNotice.vue'
 
@@ -22,7 +24,6 @@ const memberCounts = ref<Record<string, number>>({})
 const modalDomain = ref<VLANDomain | null>(null)
 const modalOpen = ref(false)
 const syncingId = ref<string | null>(null)
-const deletingId = ref<string | null>(null)
 
 async function loadMemberCounts() {
   const links = await listAllResource<VLANDomainDeviceLink>('vlan-domain-devices')
@@ -61,18 +62,14 @@ async function onSaved() {
   notify(wasEdit ? 'Домен обновлён' : 'Домен добавлен', 'success')
 }
 
-async function removeDomain(d: VLANDomain) {
-  if (!confirm(`Удалить VLAN-домен «${d.name}»?`)) return
-  deletingId.value = d.id
-  try {
-    await deleteResource('vlan-domains', d.id)
-    await domains.reload()
-    notify('Домен удалён', 'success')
-  } catch (err) {
-    notifyError(err)
-  } finally {
-    deletingId.value = null
-  }
+// Удаление — через окно с предпросмотром: участники домена выходят из него, VLAN домена становятся локальными.
+const deleteTarget = ref<VLANDomain | null>(null)
+
+async function onDeleted() {
+  deleteTarget.value = null
+  useVLANsStore().$reset() // VLAN домена стали локальными
+  await Promise.all([domains.reload(), loadMemberCounts(), useVLANsStore().ensureLoaded()])
+  notify('Домен удалён', 'success')
 }
 
 // Синхронизирует набор VLAN устройства-источника со всеми остальными участниками домена —
@@ -119,13 +116,21 @@ async function syncDomain(d: VLANDomain) {
         <button v-if="auth.canWrite && d.source_device_id" type="button" class="btn btn-secondary" :disabled="syncingId === d.id" @click="syncDomain(d)">
           {{ syncingId === d.id ? 'Синхронизация…' : 'Синхронизировать' }}
         </button>
-        <button v-if="auth.canWrite" type="button" class="icon-btn danger" :disabled="deletingId === d.id" aria-label="Удалить домен" @click="removeDomain(d)">
+        <button v-if="auth.canWrite" type="button" class="icon-btn danger" aria-label="Удалить домен" @click="deleteTarget = d">
           <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
         </button>
       </div>
     </div>
 
     <VLANDomainFormModal v-if="modalOpen" :domain="modalDomain" @close="closeModal" @saved="onSaved" />
+    <CascadeDeleteModal
+      v-if="deleteTarget"
+      resource="vlan-domains"
+      :record-id="deleteTarget.id"
+      :record-name="deleteTarget.name"
+      @close="deleteTarget = null"
+      @deleted="onDeleted"
+    />
   </div>
 </template>
 
