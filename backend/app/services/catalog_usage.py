@@ -137,9 +137,7 @@ def _join(*parts: str | None) -> str:
 
 
 def _model_names(session: Session, ids: set[str]) -> dict[str, str]:
-    rows = session.execute(
-        select(DeviceModel.id, Manufacturer.name, DeviceModel.model).join(Manufacturer).where(DeviceModel.id.in_(ids))
-    )
+    rows = session.execute(select(DeviceModel.id, Manufacturer.name, DeviceModel.model).join(Manufacturer).where(DeviceModel.id.in_(ids)))
     return {r.id: _join(r.name, r.model) for r in rows}
 
 

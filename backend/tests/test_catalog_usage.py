@@ -78,7 +78,10 @@ def test_one_owner_is_counted_once_and_group_templates_are_included(db_session):
     device = _device(db_session, "SN-1", system_name="sw-1")
     port = _add(db_session, DeviceInterface(physical_device_id=device.id, name="Gi0/1"))
     for transport in ("TCP", "UDP"):
-        _add(db_session, OpenPort(owner_type="device_interface", owner_id=port.id, protocol_catalog_id=protocol.id, transport_protocol=transport))
+        _add(
+            db_session,
+            OpenPort(owner_type="device_interface", owner_id=port.id, protocol_catalog_id=protocol.id, transport_protocol=transport),
+        )
     group = _add(db_session, InterfaceGroup(physical_device_id=device.id, name="Uplinks"))
     vlan = _add(db_session, VLAN(vlan_id=10, name="users"))
     template = _add(db_session, InterfaceGroupSubinterface(group_id=group.id, vlan_id=vlan.id))
