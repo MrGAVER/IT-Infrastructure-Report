@@ -162,16 +162,21 @@ describe('OtherCatalogsView.vue: использование записей', () 
     ])
   })
 
-  it('по названию порта открывает форму его устройства и передаёт, какой порт раскрыть', async () => {
-    const port = { ...DEVICE, kind: 'device_interface', kind_label: 'Порт устройства', id: 'p-1', name: 'srv-205 / eth0', target_port_id: 'p-1' }
-    const { wrapper, modal } = await openUsageWith([port])
+  it.each([
+    ['порта', 'device_interface', 'p-1', { portId: 'p-1', subinterfaceId: null, groupId: null }],
+    ['подинтерфейса', 'device_subinterface', 'p-1', { portId: 'p-1', subinterfaceId: 'obj-1', groupId: null }],
+    ['группы портов', 'interface_group', null, { portId: null, subinterfaceId: null, groupId: 'obj-1' }],
+  ])('по названию %s открывает форму устройства и передаёт, что в ней показать', async (_title, kind, portId, focus) => {
+    const id = kind === 'device_interface' ? 'p-1' : 'obj-1'
+    const record = { ...DEVICE, kind, id, name: 'srv-205 / x', target_port_id: portId }
+    const { wrapper, modal } = await openUsageWith([record])
 
     await modal.find('.record-link').trigger('click')
     await flushPromises()
 
     const form = wrapper.findComponent(DeviceFormModal)
     expect(form.props('device')).toMatchObject({ id: 'd-1' })
-    expect(form.props('focusPortId')).toBe('p-1')
+    expect(form.props('focus')).toEqual(focus)
   })
 
   it('по названию записи справочника открывает форму справочника', async () => {

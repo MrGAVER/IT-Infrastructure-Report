@@ -28,7 +28,8 @@ export function useRevealRows(deps: {
   function revealPort(portId: string) {
     const index = deps.rows().findIndex((row) => row.id === portId)
     // Строка порта — по порядку среди .iface-row: порядок в таблице тот же, что в списке.
-    return reveal(index < 0 ? [] : [index], (root) => root.querySelectorAll('.iface-row')[index])
+    // Если переходят к подинтерфейсу, его строка (внутри раскрытого порта) важнее строки самого порта.
+    return reveal(index < 0 ? [] : [index], (root) => root.querySelector('.sub-row.is-focus') ?? root.querySelectorAll('.iface-row')[index])
   }
 
   return { revealStaleSubinterfaces, revealPort }

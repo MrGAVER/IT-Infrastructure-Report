@@ -59,6 +59,7 @@ const {
   ownerWord,
   hint,
   expanded,
+  focusKey,
   toggleExpand,
   updateRow,
   freeVlans,
@@ -110,7 +111,7 @@ const {
         </thead>
         <tbody>
           <template v-for="(sub, i) in modelValue" :key="sub.key">
-            <tr class="sub-row">
+            <tr class="sub-row" :class="{ 'is-focus': sub.key === focusKey }">
               <td>
                 <span v-if="isGroup" class="name-pattern">{{ groupNamePattern(sub) }}</span>
                 <input
@@ -211,6 +212,9 @@ const {
 </template>
 
 <style scoped>
+.sub-row.is-focus > td {
+  background: var(--surface-2);
+}
 .sub-block {
   display: flex;
   flex-direction: column;

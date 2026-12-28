@@ -14,7 +14,7 @@ defineProps<{ editor: ReturnType<typeof useFindingEditor> }>()
   <DeviceFormModal
     v-if="editor.device.value"
     :device="editor.device.value"
-    :focus-port-id="editor.portId.value"
+    :focus="editor.focus.value"
     @close="editor.close()"
     @saved="editor.saved('physical_device')"
   />

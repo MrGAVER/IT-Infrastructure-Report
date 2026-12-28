@@ -3,7 +3,7 @@
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import { fetchCatalogUsage } from '../api/catalogUsage'
 import { isEditableEntity } from '../api/consistency'
-import type { CatalogUsageRecord } from '../api/types'
+import type { CatalogUsageRecord, DeviceFocus } from '../api/types'
 import { useFindingEditor } from '../composables/useFindingEditor'
 import { usePagedList } from '../composables/usePagedList'
 import { useToast } from '../composables/useToast'
@@ -72,9 +72,15 @@ const catalogs = useCatalogsStore()
 const { notify, notifyError } = useToast()
 const catalogRecord = ref<{ resource: string; item: Record<string, unknown> } | null>(null)
 
-async function openRecord({ target_type: type, target_id: id, target_port_id: portId, name }: CatalogUsageRecord) {
+/** Куда смотреть в форме устройства: порт, его подинтерфейс или группа портов. */
+function deviceFocus({ kind, id, target_port_id: portId }: CatalogUsageRecord): DeviceFocus {
+  return { portId, subinterfaceId: kind === 'device_subinterface' ? id : null, groupId: kind === 'interface_group' ? id : null }
+}
+
+async function openRecord(record: CatalogUsageRecord) {
+  const { target_type: type, target_id: id, name } = record
   if (!type || !id) return
-  if (isEditableEntity(type)) return editor.open({ type, id, name, portId })
+  if (isEditableEntity(type)) return editor.open({ type, id, name, focus: deviceFocus(record) })
   try {
     await catalogs.ensureLoaded()
     const list = (catalogs.items[type as keyof typeof catalogs.items] ?? []) as unknown as Record<string, unknown>[]

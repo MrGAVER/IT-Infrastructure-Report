@@ -4,7 +4,7 @@
 // Состояние формы — useDeviceDraft; загрузка (редактирование или копия донора) — useDeviceLoader; сохранение с подтверждением
 // конфликтов 409 — useDeviceSave; домены VLAN, VLAN портов и общие настройки VLAN стека — useDeviceDomains, useDevicePortVlans,
 // useDeviceStackVlans. Основные поля формы и их справочники — DeviceMainFields (useDeviceFormFields).
-import { computed, ref, useId, watch } from 'vue'
+import { computed, provide, ref, useId, watch } from 'vue'
 import { useCatalogsStore } from '../stores/catalogs'
 import { useVLANsStore } from '../stores/vlans'
 import { useFormPreferencesStore } from '../stores/formPreferences'
@@ -16,18 +16,19 @@ import { useDeviceLoader } from '../composables/useDeviceLoader'
 import { useDevicePortVlans } from '../composables/useDevicePortVlans'
 import { useDeviceSave } from '../composables/useDeviceSave'
 import { useDeviceStackVlans } from '../composables/useDeviceStackVlans'
-import type { Device } from '../api/types'
+import type { Device, DeviceFocus } from '../api/types'
 import SoftwareAssetListEditor from './SoftwareAssetListEditor.vue'
 import DeviceInterfacesEditor from './DeviceInterfacesEditor.vue'
 import DeviceVlanListEditor from './DeviceVlanListEditor.vue'
 import DeviceStackVlanIpEditor from './DeviceStackVlanIpEditor.vue'
 import DeviceMainFields from './DeviceMainFields.vue'
 import DataLoadNotice from './DataLoadNotice.vue'
+import { DEVICE_FOCUS } from '../composables/deviceFocus'
 
 // Роль без права записи (viewer) видит карточку в режиме просмотра: поля отключены, кнопки «Сохранить» нет.
 const { readOnly } = useReadOnlyForm()
 
-const props = defineProps<{ device: Device | null; copyFrom?: Device | null; focusPortId?: string | null }>()
+const props = defineProps<{ device: Device | null; copyFrom?: Device | null; focus?: DeviceFocus | null }>()
 const emit = defineEmits<{ close: []; saved: [device: Device] }>()
 // Доступное имя диалога — его заголовок: скринридер озвучивает название при открытии окна.
 const titleId = useId()
@@ -53,8 +54,10 @@ const {
 
 // Редактор портов: перед записью проверяет расхождения с соседями (reviewNeighborMismatches).
 const interfacesEditor = ref<InstanceType<typeof DeviceInterfacesEditor> | null>(null)
-// Переход к конкретному порту: раскрываем его, как только таблица портов появилась (после загрузки вложенных данных).
-watch(interfacesEditor, (editor) => void (props.focusPortId && editor?.revealPort(props.focusPortId)), { flush: 'post' })
+// Переход из окна использования справочника. Порт раскрывается, когда появилась таблица портов (после загрузки вложенных
+// данных); подинтерфейс и окно группы открывают сами блоки, получив цель через provide.
+provide(DEVICE_FOCUS, props.focus ?? null)
+watch(interfacesEditor, (editor) => void (props.focus?.portId && editor?.revealPort(props.focus.portId)), { flush: 'post' })
 // Блок «VLAN устройства»: форма раскрывает его, когда ошибка сохранения относится к строке, скрытой сворачиванием.
 const vlanEditor = ref<InstanceType<typeof DeviceVlanListEditor> | null>(null)
 

@@ -113,3 +113,10 @@ export interface WorkloadDependentsRequest {
   container_ids: string[]
   information_system_ids: string[]
 }
+
+/** Что показать в форме устройства при переходе к нему из другого экрана: порт, его подинтерфейс или группу портов. */
+export interface DeviceFocus {
+  portId?: string | null
+  subinterfaceId?: string | null
+  groupId?: string | null
+}

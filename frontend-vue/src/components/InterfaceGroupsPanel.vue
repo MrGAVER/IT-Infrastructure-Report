@@ -6,8 +6,9 @@
 // своих портов (правка формы устройства, п.4). Компонент сам ничего не сохраняет и не обращается к API: любое
 // изменение он отдаёт родителю событием change одним объектом { rows, groups } — состав портов и
 // значения в них меняются согласованно вместе с группой (см. utils/interfaceGroups.ts).
-import { ref } from 'vue'
+import { inject, onMounted, ref } from 'vue'
 import type { InterfaceDraftRow, InterfaceGroupDraft, ProtocolPortCatalogEntry, VLANDefinition } from '../api/types'
+import { DEVICE_FOCUS } from '../composables/deviceFocus'
 import { useToast } from '../composables/useToast'
 import { normalizeGroupSubinterfaces } from '../utils/groupDraftEdit'
 import { vlanLabel } from '../utils/vlan'
@@ -57,6 +58,13 @@ function openCreate() {
 function openEdit(group: InterfaceGroupDraft) {
   editing.value = { group, isNew: false, members: new Set(memberIndices(props.rows, group.key)) }
 }
+
+// Переход из окна использования справочника: сразу открываем окно нужной группы (ключ сохранённой группы равен её id).
+const focusGroupId = inject(DEVICE_FOCUS, null)?.groupId
+onMounted(() => {
+  const group = props.groups.find((g) => g.key === focusGroupId)
+  if (group) openEdit(group)
+})
 
 function saveGroup({ group, members }: { group: InterfaceGroupDraft; members: ReadonlySet<number> }) {
   const session = editing.value

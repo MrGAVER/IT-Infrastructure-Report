@@ -1,6 +1,7 @@
 // Проверки согласованности и полноты данных — GET /api/v1/integrity/consistency (backend/app/services/consistency/engine.py: run_checks).
 // Находка — либо противоречие между записями реестра (category=consistency), либо пробел, из-за которого лист отчёта будет неполным
 // (category=completeness, sheet — номер листа 1–4). Проверки только читают: исправляет данные человек в нужном разделе.
+import type { DeviceFocus } from './types'
 import type { RouteLocationRaw } from 'vue-router'
 import { api } from './client'
 
@@ -195,8 +196,8 @@ export interface EntityTarget {
   type: string
   id: string
   name: string
-  /** Порт, который раскрыть в форме устройства. */
-  portId?: string | null
+  /** Что показать в форме устройства после открытия. */
+  focus?: DeviceFocus | null
 }
 
 /**

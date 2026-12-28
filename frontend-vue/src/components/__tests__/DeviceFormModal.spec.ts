@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import GroupEditModal from '../GroupEditModal.vue'
 import DeviceFormModal from '../DeviceFormModal.vue'
 import { useCatalogsStore } from '../../stores/catalogs'
 import { useVLANsStore } from '../../stores/vlans'
@@ -4254,8 +4255,8 @@ describe('DeviceFormModal.vue — незагруженные вложенные 
   })
 })
 
-describe('переход к порту из окна использования справочника', () => {
-  const port = (id: string, name: string) => ({
+describe('переход в форму устройства из окна использования справочника', () => {
+  const port = (id: string, name: string, groupId: string | null = null) => ({
     id,
     name,
     physical_device_id: 'dev-1',
@@ -4266,33 +4267,89 @@ describe('переход к порту из окна использования 
     is_data_transfer: false,
     description: null,
     vlan_mode: 'access',
+    group_id: groupId,
+  })
+  const subinterface = (id: string, name: string) => ({
+    id,
+    parent_interface_id: 'if-2',
+    name,
+    vlan_id: 'v-1',
+    is_management: false,
+    is_data_transfer: false,
+    description: null,
+    ips: [],
+    open_ports: [],
+  })
+  const group = {
+    id: 'g-1',
+    physical_device_id: 'dev-1',
+    name: 'Uplinks',
+    vlan_mode: null,
+    vlan_ids: [],
+    ips: [],
+    manage_open_ports: false,
+    open_ports: [],
+  }
+  const scrolled: Element[] = []
+
+  beforeEach(() => {
+    scrolled.length = 0
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this)
+    }
+  })
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
   })
 
-  it('раскрывает только указанный порт и прокручивает к нему, когда таблица портов загрузилась', async () => {
+  async function mountWithFocus(focus: { portId?: string; subinterfaceId?: string; groupId?: string }) {
     stubCatalogsFetch()
     await useCatalogsStore().ensureLoaded()
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
-        const items = url.includes('/resources/interfaces') ? [port('if-1', 'eth0'), port('if-2', 'eth1')] : []
+        let items: unknown[] = []
+        if (url.includes('/resources/interfaces')) items = [port('if-1', 'eth0', 'g-1'), port('if-2', 'eth1')]
+        else if (url.includes('/subinterfaces')) items = [subinterface('sub-1', 'eth1.10'), subinterface('sub-2', 'eth1.20')]
+        else if (url.includes('/interface-groups')) items = [group]
         return new Response(JSON.stringify({ items, total: items.length, offset: 0, limit: 1000 }))
       }),
     )
-    const scrolled: Element[] = []
-    Element.prototype.scrollIntoView = function () {
-      scrolled.push(this)
-    }
     const device = { id: 'dev-1', device_type_id: 'dt-server', serial_number: 'SN-9' } as never
+    const wrapper = mount(DeviceFormModal, { props: { device, focus } })
+    await flushPromises()
+    await flushPromises()
+    return wrapper
+  }
 
-    const wrapper = mount(DeviceFormModal, { props: { device, focusPortId: 'if-2' } })
-    await flushPromises()
-    await flushPromises()
+  it('раскрывает только указанный порт и прокручивает к нему, когда таблица портов загрузилась', async () => {
+    const wrapper = await mountWithFocus({ portId: 'if-2' })
 
     const rows = wrapper.findAll('.iface-row').map((row) => row.element)
     expect(rows).toHaveLength(2)
     expect(wrapper.findAll('.iface-detail-row')).toHaveLength(1)
     expect(rows[1].nextElementSibling?.classList.contains('iface-detail-row')).toBe(true)
     expect(scrolled).toContain(rows[1])
-    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    expect(wrapper.findComponent(GroupEditModal).exists()).toBe(false)
+  })
+
+  it('внутри порта раскрывает нужный подинтерфейс и прокручивает именно к нему', async () => {
+    const wrapper = await mountWithFocus({ portId: 'if-2', subinterfaceId: 'sub-2' })
+
+    const rows = wrapper.findAll('.sub-row')
+    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.classes('is-focus'))).toEqual([false, true])
+    expect(wrapper.findAll('.sub-detail-row')).toHaveLength(1)
+    // Раскрыта именно вторая (последняя) строка: её раскрытая часть замыкает таблицу.
+    expect(rows[1].element.parentElement?.lastElementChild?.classList.contains('sub-detail-row')).toBe(true)
+    expect(scrolled).toEqual([rows[1].element])
+  })
+
+  it('открывает окно указанной группы портов', async () => {
+    const wrapper = await mountWithFocus({ groupId: 'g-1' })
+
+    const modal = wrapper.findComponent(GroupEditModal)
+    expect(modal.exists()).toBe(true)
+    expect(modal.props('group')).toMatchObject({ id: 'g-1', name: 'Uplinks' })
   })
 })
