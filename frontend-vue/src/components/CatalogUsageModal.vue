@@ -73,8 +73,8 @@ const { notify, notifyError } = useToast()
 const catalogRecord = ref<{ resource: string; item: Record<string, unknown> } | null>(null)
 
 /** Куда смотреть в форме устройства: порт, его подинтерфейс или группа портов. */
-function deviceFocus({ kind, id, target_port_id: portId }: CatalogUsageRecord): DeviceFocus {
-  return { portId, subinterfaceId: kind === 'device_subinterface' ? id : null, groupId: kind === 'interface_group' ? id : null }
+function deviceFocus({ kind, id, target_port_id: portId, target_subinterface_ids: subinterfaceIds }: CatalogUsageRecord): DeviceFocus {
+  return { portId, subinterfaceIds, groupId: kind === 'interface_group' ? id : null }
 }
 
 async function openRecord(record: CatalogUsageRecord) {

@@ -44,6 +44,7 @@ from ..models import (
     PhysicalDevice,
     SupportMethod,
     VirtualMachine,
+    VLAN,
 )
 from .device_connectivity import natural_key
 from .device_label import device_label
@@ -253,6 +254,14 @@ class UsageRecord:
     target_type: str | None
     target_id: str | None
     target_port_id: str | None = None
+    # Подинтерфейсы, которые раскрыть: сам подинтерфейс порта или подинтерфейсы шаблона группы с этим протоколом.
+    target_subinterface_ids: tuple[str, ...] = ()
+
+
+def _subinterfaces_to_expand(kind: str, record_id: str, templates: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
+    if kind == OwnerType.DEVICE_SUBINTERFACE:
+        return (record_id,)
+    return templates.get(record_id, ()) if kind == INTERFACE_GROUP_OWNER else ()
 
 
 def _usage_pairs(resource: str) -> Subquery:
@@ -276,7 +285,23 @@ def _load_names(session: Session, loader: _NameLoader, ids: list[str]) -> dict[s
     return names
 
 
-def _records_of_kind(session: Session, kind: str, ids: list[str]) -> list[UsageRecord]:
+def _group_templates(session: Session, protocol_id: str) -> dict[str, tuple[str, ...]]:
+    """Группа портов → подинтерфейсы её шаблона, открывающие этот протокол (в порядке номеров VLAN)."""
+    query = (
+        select(InterfaceGroupSubinterface.group_id, InterfaceGroupSubinterface.id)
+        .join(InterfaceGroupSubinterfaceOpenPort, InterfaceGroupSubinterfaceOpenPort.subinterface_id == InterfaceGroupSubinterface.id)
+        .join(VLAN, VLAN.id == InterfaceGroupSubinterface.vlan_id)
+        .where(InterfaceGroupSubinterfaceOpenPort.protocol_catalog_id == protocol_id)
+        .order_by(VLAN.vlan_id)
+    )
+    templates: dict[str, dict[str, None]] = {}
+    # TCP и UDP одного подинтерфейса — две строки открытых портов: id в наборе не повторяется.
+    for group_id, template_id in session.execute(query):
+        templates.setdefault(group_id, {})[template_id] = None
+    return {group_id: tuple(ids) for group_id, ids in templates.items()}
+
+
+def _records_of_kind(session: Session, kind: str, ids: list[str], templates: dict[str, tuple[str, ...]]) -> list[UsageRecord]:
     info = USER_KINDS.get(kind)
     if info is None:
         return [UsageRecord(kind, "Неизвестный тип записи", i, f"Запись не найдена ({i})", None, None) for i in ids]
@@ -296,6 +321,7 @@ def _records_of_kind(session: Session, kind: str, ids: list[str]) -> list[UsageR
                 info.target if openable else None,
                 target_id if openable else None,
                 ports.get(i) if openable else None,
+                _subinterfaces_to_expand(kind, i, templates) if openable else (),
             )
         )
     return records
@@ -308,8 +334,11 @@ def usage_records(session: Session, resource: str, item_id: str) -> list[UsageRe
     for kind, user_id in session.execute(select(pairs.c.kind, pairs.c.user_id).where(pairs.c.item_id == item_id)):
         ids_by_kind.setdefault(kind, []).append(user_id)
 
+    # Группа портов попадает в список только как пользователь протокола — для других справочников шаблоны не читаются.
+    templates = _group_templates(session, item_id) if INTERFACE_GROUP_OWNER in ids_by_kind else {}
+
     records: list[UsageRecord] = []
     for kind, ids in ids_by_kind.items():
         # Неизвестный owner_type и удалённый владелец («грязные» данные) не выбрасываются: иначе список был бы короче числа.
-        records.extend(_records_of_kind(session, kind, ids))
+        records.extend(_records_of_kind(session, kind, ids, templates))
     return sorted(records, key=lambda r: (r.kind_label, natural_key(r.name), r.id))

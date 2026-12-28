@@ -4302,7 +4302,7 @@ describe('переход в форму устройства из окна исп
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
   })
 
-  async function mountWithFocus(focus: { portId?: string; subinterfaceId?: string; groupId?: string }) {
+  async function mountWithFocus(focus: { portId?: string; subinterfaceIds?: string[]; groupId?: string }, groupOverrides = {}) {
     stubCatalogsFetch()
     await useCatalogsStore().ensureLoaded()
     vi.stubGlobal(
@@ -4311,7 +4311,7 @@ describe('переход в форму устройства из окна исп
         let items: unknown[] = []
         if (url.includes('/resources/interfaces')) items = [port('if-1', 'eth0', 'g-1'), port('if-2', 'eth1')]
         else if (url.includes('/subinterfaces')) items = [subinterface('sub-1', 'eth1.10'), subinterface('sub-2', 'eth1.20')]
-        else if (url.includes('/interface-groups')) items = [group]
+        else if (url.includes('/interface-groups')) items = [{ ...group, ...groupOverrides }]
         return new Response(JSON.stringify({ items, total: items.length, offset: 0, limit: 1000 }))
       }),
     )
@@ -4334,7 +4334,7 @@ describe('переход в форму устройства из окна исп
   })
 
   it('внутри порта раскрывает нужный подинтерфейс и прокручивает именно к нему', async () => {
-    const wrapper = await mountWithFocus({ portId: 'if-2', subinterfaceId: 'sub-2' })
+    const wrapper = await mountWithFocus({ portId: 'if-2', subinterfaceIds: ['sub-2'] })
 
     const rows = wrapper.findAll('.sub-row')
     expect(rows).toHaveLength(2)
@@ -4351,5 +4351,28 @@ describe('переход в форму устройства из окна исп
     const modal = wrapper.findComponent(GroupEditModal)
     expect(modal.exists()).toBe(true)
     expect(modal.props('group')).toMatchObject({ id: 'g-1', name: 'Uplinks' })
+  })
+
+  it('в окне группы раскрывает указанные подинтерфейсы и прокручивает к первому', async () => {
+    const template = (id: string, vlanId: string) => ({
+      id,
+      group_id: 'g-1',
+      vlan_id: vlanId,
+      is_management: false,
+      is_data_transfer: false,
+      description: null,
+      ips: [],
+      open_ports: [],
+    })
+    const wrapper = await mountWithFocus(
+      { groupId: 'g-1', subinterfaceIds: ['t-2', 't-3'] },
+      { manage_subinterfaces: true, subinterfaces: [template('t-1', 'v-1'), template('t-2', 'v-2'), template('t-3', 'v-3')] },
+    )
+
+    const modal = wrapper.findComponent(GroupEditModal)
+    const rows = modal.findAll('.sub-row')
+    expect(rows.map((row) => row.classes('is-focus'))).toEqual([false, true, true])
+    expect(modal.findAll('.sub-detail-row')).toHaveLength(2)
+    expect(scrolled).toEqual([rows[1].element])
   })
 })

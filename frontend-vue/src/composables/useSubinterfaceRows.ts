@@ -38,10 +38,10 @@ export function useSubinterfaceRows(props: SubinterfaceRowsProps, emit: (event: 
   // Номер и подпись VLAN, в том числе уже недоступного (его нет в vlanOptions, но он есть в справочнике).
   const knownVlanById = computed(() => new Map([...props.vlanCatalog, ...props.vlanOptions].map((v) => [v.id, v])))
 
-  // Какие строки раскрыты (по ключу строки): по умолчанию все свёрнуты, кроме той, к которой переходят из другого экрана
-  // (у сохранённого подинтерфейса ключ строки равен его id).
-  const focusKey = inject(DEVICE_FOCUS, null)?.subinterfaceId ?? null
-  const expanded = ref<Set<string>>(new Set(focusKey ? [focusKey] : []))
+  // Какие строки раскрыты (по ключу строки): по умолчанию все свёрнуты, кроме тех, к которым переходят из другого экрана
+  // (у сохранённого подинтерфейса — порта или шаблона группы — ключ строки равен его id).
+  const focusKeys: ReadonlySet<string> = new Set(inject(DEVICE_FOCUS, null)?.subinterfaceIds ?? [])
+  const expanded = ref<Set<string>>(new Set(focusKeys))
   function toggleExpand(key: string) {
     const next = new Set(expanded.value)
     if (!next.delete(key)) next.add(key)
@@ -162,7 +162,7 @@ export function useSubinterfaceRows(props: SubinterfaceRowsProps, emit: (event: 
     ownerWord,
     hint,
     expanded,
-    focusKey,
+    focusKeys,
     toggleExpand,
     updateRow,
     freeVlans,

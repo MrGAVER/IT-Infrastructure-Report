@@ -76,4 +76,6 @@ export interface CatalogUsageRecord {
   target_id: string | null
   /** Порт устройства, который раскрыть в открытой форме; null — запись не про порт. */
   target_port_id: string | null
+  /** Подинтерфейсы, которые раскрыть: порта или шаблона группы портов; пусто — раскрывать нечего. */
+  target_subinterface_ids: string[]
 }

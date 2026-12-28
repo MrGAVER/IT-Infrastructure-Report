@@ -117,6 +117,6 @@ export interface WorkloadDependentsRequest {
 /** Что показать в форме устройства при переходе к нему из другого экрана: порт, его подинтерфейс или группу портов. */
 export interface DeviceFocus {
   portId?: string | null
-  subinterfaceId?: string | null
+  subinterfaceIds?: readonly string[]
   groupId?: string | null
 }

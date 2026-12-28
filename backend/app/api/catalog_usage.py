@@ -28,6 +28,7 @@ class CatalogUsageRecord(BaseModel):
     target_type: str | None
     target_id: str | None
     target_port_id: str | None
+    target_subinterface_ids: list[str]
 
 
 class CatalogUsageList(BaseModel):

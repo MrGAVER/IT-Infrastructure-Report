@@ -163,12 +163,12 @@ describe('OtherCatalogsView.vue: использование записей', () 
   })
 
   it.each([
-    ['порта', 'device_interface', 'p-1', { portId: 'p-1', subinterfaceId: null, groupId: null }],
-    ['подинтерфейса', 'device_subinterface', 'p-1', { portId: 'p-1', subinterfaceId: 'obj-1', groupId: null }],
-    ['группы портов', 'interface_group', null, { portId: null, subinterfaceId: null, groupId: 'obj-1' }],
-  ])('по названию %s открывает форму устройства и передаёт, что в ней показать', async (_title, kind, portId, focus) => {
+    ['порта', 'device_interface', 'p-1', [], { portId: 'p-1', subinterfaceIds: [], groupId: null }],
+    ['подинтерфейса', 'device_subinterface', 'p-1', ['obj-1'], { portId: 'p-1', subinterfaceIds: ['obj-1'], groupId: null }],
+    ['группы портов', 'interface_group', null, ['t-1'], { portId: null, subinterfaceIds: ['t-1'], groupId: 'obj-1' }],
+  ])('по названию %s открывает форму устройства и передаёт, что в ней показать', async (_title, kind, portId, subinterfaceIds, focus) => {
     const id = kind === 'device_interface' ? 'p-1' : 'obj-1'
-    const record = { ...DEVICE, kind, id, name: 'srv-205 / x', target_port_id: portId }
+    const record = { ...DEVICE, kind, id, name: 'srv-205 / x', target_port_id: portId, target_subinterface_ids: subinterfaceIds }
     const { wrapper, modal } = await openUsageWith([record])
 
     await modal.find('.record-link').trigger('click')

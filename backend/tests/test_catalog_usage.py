@@ -162,6 +162,30 @@ def test_database_itself_refuses_to_delete_a_protocol_used_by_a_port_group(db_se
         db_session.execute(delete(ProtocolPortCatalog).where(ProtocolPortCatalog.id == protocol.id))
 
 
+def test_group_record_lists_template_subinterfaces_using_the_protocol(db_session):
+    """В окне группы раскрываются только подинтерфейсы с этим протоколом — по номерам VLAN и без повторов."""
+    protocol = _add(db_session, ProtocolPortCatalog(port=64027, protocol_type="TEST"))
+    other = _add(db_session, ProtocolPortCatalog(port=64028, protocol_type="TEST"))
+    device = _device(db_session, "SN-1", system_name="sw-1")
+    group = _add(db_session, InterfaceGroup(physical_device_id=device.id, name="Uplinks"))
+    templates = {}
+    for number, catalog_id in ((30, protocol.id), (20, other.id), (10, protocol.id)):
+        vlan = _add(db_session, VLAN(vlan_id=number, name=f"v{number}"))
+        templates[number] = _add(db_session, InterfaceGroupSubinterface(group_id=group.id, vlan_id=vlan.id)).id
+        for transport in ("TCP", "UDP"):
+            _add(
+                db_session,
+                InterfaceGroupSubinterfaceOpenPort(
+                    subinterface_id=templates[number], protocol_catalog_id=catalog_id, transport_protocol=transport
+                ),
+            )
+
+    (record,) = usage_records(db_session, "protocol-port-catalog", protocol.id)
+
+    assert record.kind == "interface_group"
+    assert record.target_subinterface_ids == (templates[10], templates[30])
+
+
 def test_names_are_loaded_in_batches(db_session, monkeypatch):
     monkeypatch.setattr(catalog_usage, "_BATCH", 2)
     interface_type = _add(db_session, InterfaceType(name="Test-type"))
