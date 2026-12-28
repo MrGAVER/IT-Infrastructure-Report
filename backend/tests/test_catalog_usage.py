@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import (
     Base,
@@ -29,6 +29,7 @@ from app.models import (
 from app.registry import MODEL_MAP
 from app.services import catalog_usage
 from app.services.catalog_usage import CATALOG_REFS, USER_KINDS, usage_counts, usage_records
+from app.services.crud.deletion import GROUP_PORT_REFERENCES
 
 API = "/api/v1/catalog-usage"
 
@@ -93,6 +94,63 @@ def test_one_owner_is_counted_once_and_group_templates_are_included(db_session):
         ("interface_group", "sw-1 / Uplinks"),
         ("device_interface", "sw-1 / Gi0/1"),
     ]
+
+
+def test_record_leads_to_the_object_that_can_be_opened(db_session):
+    """Порт и группа открываются через своё устройство; висячий владелец — без ссылки."""
+    protocol = _add(db_session, ProtocolPortCatalog(port=64024, protocol_type="TEST"))
+    device = _device(db_session, "SN-1", system_name="sw-1")
+    port = _add(db_session, DeviceInterface(physical_device_id=device.id, name="Gi0/1"))
+    group = _add(db_session, InterfaceGroup(physical_device_id=device.id, name="Uplinks"))
+    for owner_type, owner_id in (("device_interface", port.id), ("virtual_machine", "00000000-dead")):
+        _add(db_session, OpenPort(owner_type=owner_type, owner_id=owner_id, protocol_catalog_id=protocol.id, transport_protocol="TCP"))
+    _add(db_session, InterfaceGroupOpenPort(group_id=group.id, protocol_catalog_id=protocol.id))
+
+    records = usage_records(db_session, "protocol-port-catalog", protocol.id)
+
+    assert {r.kind: (r.target_type, r.target_id) for r in records} == {
+        "device_interface": ("physical_device", device.id),
+        "interface_group": ("physical_device", device.id),
+        "virtual_machine": (None, None),
+    }
+
+
+@pytest.mark.parametrize("through_subinterface", [False, True])
+def test_protocol_used_only_by_port_group_cannot_be_deleted(client, db_session, through_subinterface):
+    protocol = _add(db_session, ProtocolPortCatalog(port=64025, protocol_type="TEST"))
+    device = _device(db_session, "SN-1", system_name="sw-1")
+    group = _add(db_session, InterfaceGroup(physical_device_id=device.id, name="Uplinks"))
+    if through_subinterface:
+        vlan = _add(db_session, VLAN(vlan_id=11, name="users"))
+        template = _add(db_session, InterfaceGroupSubinterface(group_id=group.id, vlan_id=vlan.id))
+        model, owner = InterfaceGroupSubinterfaceOpenPort, {"subinterface_id": template.id}
+    else:
+        model, owner = InterfaceGroupOpenPort, {"group_id": group.id}
+    _add(db_session, model(protocol_catalog_id=protocol.id, **owner))
+    db_session.commit()
+
+    response = client.delete(f"/api/v1/resources/protocol-port-catalog/{protocol.id}")
+
+    assert response.status_code == 409
+    assert "групп портов: 1" in response.text
+    db_session.expire_all()
+    assert db_session.scalar(select(func.count()).select_from(model)) == 1
+    assert db_session.get(ProtocolPortCatalog, protocol.id) is not None
+
+
+def test_cascading_foreign_keys_to_catalogs_are_guarded_before_delete():
+    """Страж: ON DELETE CASCADE на справочник без прикладной проверки молча удаляет чужие данные."""
+    catalogs = {MODEL_MAP[resource].__tablename__ for resource in CATALOG_REFS}
+    cascading = {
+        (table.name, column.name)
+        for table in Base.metadata.sorted_tables
+        for column in table.columns
+        for fk in column.foreign_keys
+        if fk.column.table.name in catalogs and fk.ondelete == "CASCADE"
+    }
+    guarded = {(model.__tablename__, "protocol_catalog_id") for _, model in GROUP_PORT_REFERENCES}
+    # VLAN типа устройства — его собственная настройка, она и должна удаляться вместе с типом.
+    assert cascading - {(DeviceTypeVLAN.__tablename__, "device_type_id")} == guarded
 
 
 def test_names_are_loaded_in_batches(db_session, monkeypatch):

@@ -71,4 +71,7 @@ export interface CatalogUsageRecord {
   kind_label: string
   id: string
   name: string
+  /** Что открыть по клику: тип объекта реестра или ресурс справочника; null — открывать нечего. */
+  target_type: string | null
+  target_id: string | null
 }

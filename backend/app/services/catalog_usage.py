@@ -29,6 +29,7 @@ from ..models import (
     Department,
     DeviceInterface,
     DeviceModel,
+    DeviceSubinterface,
     InformationSystem,
     InterfaceGroup,
     InterfaceGroupOpenPort,
@@ -178,19 +179,53 @@ def _connection_names(session: Session, ids: set[str]) -> dict[str, str]:
     }
 
 
-# Тип использующего объекта → (подпись для пользователя, загрузчик имён).
-USER_KINDS: dict[str, tuple[str, _NameLoader]] = {
-    OwnerType.PHYSICAL_DEVICE: ("Физическое устройство", OWNER_NAME_LOADERS[OwnerType.PHYSICAL_DEVICE]),
-    DEVICE_MODEL: ("Модель оборудования", _model_names),
-    OwnerType.DEVICE_INTERFACE: ("Порт устройства", OWNER_NAME_LOADERS[OwnerType.DEVICE_INTERFACE]),
-    OwnerType.DEVICE_SUBINTERFACE: ("Подинтерфейс", OWNER_NAME_LOADERS[OwnerType.DEVICE_SUBINTERFACE]),
-    INTERFACE_GROUP_OWNER: ("Группа портов", _group_names),
-    OwnerType.VIRTUAL_MACHINE: ("Виртуальная машина", OWNER_NAME_LOADERS[OwnerType.VIRTUAL_MACHINE]),
-    INFORMATION_SYSTEM_OWNER: ("Информационная система", OWNER_NAME_LOADERS[INFORMATION_SYSTEM_OWNER]),
-    OPERATING_SYSTEM: ("ОС / гипервизор", _os_names),
-    CONNECTION: ("Подключение", _connection_names),
-    SUPPORT_METHOD: ("Способ техподдержки", _named(SupportMethod)),
-    DEPARTMENT: ("Подразделение", _named(Department)),
+def _pairs(session: Session, query: Select[Any]) -> dict[str, str]:
+    return {key: value for key, value in session.execute(query)}
+
+
+def _interface_devices(session: Session, ids: set[str]) -> dict[str, str]:
+    return _pairs(session, select(DeviceInterface.id, DeviceInterface.physical_device_id).where(DeviceInterface.id.in_(ids)))
+
+
+def _subinterface_devices(session: Session, ids: set[str]) -> dict[str, str]:
+    query = select(DeviceSubinterface.id, DeviceInterface.physical_device_id).join(
+        DeviceInterface, DeviceInterface.id == DeviceSubinterface.parent_interface_id
+    )
+    return _pairs(session, query.where(DeviceSubinterface.id.in_(ids)))
+
+
+def _group_devices(session: Session, ids: set[str]) -> dict[str, str]:
+    return _pairs(session, select(InterfaceGroup.id, InterfaceGroup.physical_device_id).where(InterfaceGroup.id.in_(ids)))
+
+
+@dataclass(frozen=True)
+class UserKind:
+    """Как показать использующий объект и что открыть по клику на его название."""
+
+    label: str
+    names: _NameLoader
+    # Тип объекта реестра (physical_device, connection…) или ресурс справочника (device-models, departments…).
+    target: str
+    # Если открывается не сам объект, а его владелец (порт → устройство): id объекта → id владельца.
+    target_ids: _NameLoader | None = None
+
+
+USER_KINDS: dict[str, UserKind] = {
+    OwnerType.PHYSICAL_DEVICE: UserKind("Физическое устройство", OWNER_NAME_LOADERS[OwnerType.PHYSICAL_DEVICE], OwnerType.PHYSICAL_DEVICE),
+    DEVICE_MODEL: UserKind("Модель оборудования", _model_names, "device-models"),
+    OwnerType.DEVICE_INTERFACE: UserKind(
+        "Порт устройства", OWNER_NAME_LOADERS[OwnerType.DEVICE_INTERFACE], OwnerType.PHYSICAL_DEVICE, _interface_devices
+    ),
+    OwnerType.DEVICE_SUBINTERFACE: UserKind(
+        "Подинтерфейс", OWNER_NAME_LOADERS[OwnerType.DEVICE_SUBINTERFACE], OwnerType.PHYSICAL_DEVICE, _subinterface_devices
+    ),
+    INTERFACE_GROUP_OWNER: UserKind("Группа портов", _group_names, OwnerType.PHYSICAL_DEVICE, _group_devices),
+    OwnerType.VIRTUAL_MACHINE: UserKind("Виртуальная машина", OWNER_NAME_LOADERS[OwnerType.VIRTUAL_MACHINE], OwnerType.VIRTUAL_MACHINE),
+    INFORMATION_SYSTEM_OWNER: UserKind("Информационная система", OWNER_NAME_LOADERS[INFORMATION_SYSTEM_OWNER], INFORMATION_SYSTEM_OWNER),
+    OPERATING_SYSTEM: UserKind("ОС / гипервизор", _os_names, "operating-systems"),
+    CONNECTION: UserKind("Подключение", _connection_names, CONNECTION),
+    SUPPORT_METHOD: UserKind("Способ техподдержки", _named(SupportMethod), "support-methods"),
+    DEPARTMENT: UserKind("Подразделение", _named(Department), "departments"),
 }
 
 
@@ -200,6 +235,9 @@ class UsageRecord:
     kind_label: str
     id: str
     name: str
+    # Что открыть по клику; None у «грязных» данных (владелец удалён или неизвестного типа) — открывать нечего.
+    target_type: str | None
+    target_id: str | None
 
 
 def _usage_pairs(resource: str) -> Subquery:
@@ -223,6 +261,29 @@ def _load_names(session: Session, loader: _NameLoader, ids: list[str]) -> dict[s
     return names
 
 
+def _records_of_kind(session: Session, kind: str, ids: list[str]) -> list[UsageRecord]:
+    info = USER_KINDS.get(kind)
+    if info is None:
+        return [UsageRecord(kind, "Неизвестный тип записи", i, f"Запись не найдена ({i})", None, None) for i in ids]
+    names = _load_names(session, info.names, ids)
+    targets = _load_names(session, info.target_ids, ids) if info.target_ids else {i: i for i in ids}
+    records = []
+    for i in ids:
+        name, target_id = names.get(i), targets.get(i)
+        openable = bool(name) and target_id is not None
+        records.append(
+            UsageRecord(
+                kind,
+                info.label,
+                i,
+                name or f"Запись не найдена ({i})",
+                info.target if openable else None,
+                target_id if openable else None,
+            )
+        )
+    return records
+
+
 def usage_records(session: Session, resource: str, item_id: str) -> list[UsageRecord]:
     """Объекты, использующие запись справочника: по типу, внутри типа — естественный порядок имён (Gi0/2 раньше Gi0/10)."""
     pairs = _usage_pairs(resource)
@@ -233,7 +294,5 @@ def usage_records(session: Session, resource: str, item_id: str) -> list[UsageRe
     records: list[UsageRecord] = []
     for kind, ids in ids_by_kind.items():
         # Неизвестный owner_type и удалённый владелец («грязные» данные) не выбрасываются: иначе список был бы короче числа.
-        label, loader = USER_KINDS.get(kind, ("Неизвестный тип записи", None))
-        names = _load_names(session, loader, ids) if loader else {}
-        records.extend(UsageRecord(kind, label, i, names.get(i) or f"Запись не найдена ({i})") for i in ids)
+        records.extend(_records_of_kind(session, kind, ids))
     return sorted(records, key=lambda r: (r.kind_label, natural_key(r.name), r.id))

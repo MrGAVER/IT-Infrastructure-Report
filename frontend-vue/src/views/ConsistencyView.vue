@@ -8,17 +8,13 @@ import { CATEGORY_LABELS, SEVERITY_LABELS, SHEET_LABELS } from '../api/consisten
 import type { ConsistencyFinding } from '../api/consistency'
 import ApproveFindingModal from '../components/ApproveFindingModal.vue'
 import ConfirmActionModal from '../components/ConfirmActionModal.vue'
-import ConnectionFormModal from '../components/ConnectionFormModal.vue'
 import ConsistencyFindingsTable from '../components/ConsistencyFindingsTable.vue'
-import ContainerFormModal from '../components/ContainerFormModal.vue'
 import DataLoadNotice from '../components/DataLoadNotice.vue'
-import DeviceFormModal from '../components/DeviceFormModal.vue'
-import InformationSystemFormModal from '../components/InformationSystemFormModal.vue'
 import PageSizeSelect from '../components/PageSizeSelect.vue'
 import PagerNav from '../components/PagerNav.vue'
 import StatCard from '../components/StatCard.vue'
-import VMFormModal from '../components/VMFormModal.vue'
 import { useConsistencyReport } from '../composables/useConsistencyReport'
+import EntityEditorModals from '../components/EntityEditorModals.vue'
 import { useFindingEditor } from '../composables/useFindingEditor'
 import { pluralRu } from '../utils/plural'
 import { useAuthStore } from '../stores/auth'
@@ -209,11 +205,7 @@ const lastShown = computed(() => (state.page.value - 1) * state.pageSize.value +
       @confirm="confirmAction"
     />
     <ApproveFindingModal v-if="approving" :findings="approving" :busy="state.busy.value !== null" @close="approving = null" @confirm="confirmApproval" />
-    <DeviceFormModal v-if="editor.device.value" :device="editor.device.value" @close="editor.close()" @saved="editor.saved('physical_device')" />
-    <VMFormModal v-if="editor.vm.value" :vm="editor.vm.value" @close="editor.close()" @saved="editor.saved('virtual_machine')" />
-    <ContainerFormModal v-if="editor.container.value" :container="editor.container.value" @close="editor.close()" @saved="editor.saved('container')" />
-    <ConnectionFormModal v-if="editor.connection.value" :connection="editor.connection.value" @close="editor.close()" @saved="editor.saved('connection')" />
-    <InformationSystemFormModal v-if="editor.system.value" :system="editor.system.value" @close="editor.close()" @saved="editor.saved('information_system')" />
+    <EntityEditorModals :editor="editor" />
   </div>
 </template>
 

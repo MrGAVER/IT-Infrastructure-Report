@@ -25,6 +25,8 @@ class CatalogUsageRecord(BaseModel):
     kind_label: str
     id: str
     name: str
+    target_type: str | None
+    target_id: str | None
 
 
 class CatalogUsageList(BaseModel):

@@ -248,7 +248,14 @@ async function onDeleted() {
       </section>
     </div>
 
-    <CatalogUsageModal v-if="usageTarget" :resource="selected" :item-id="usageTarget.id" :item-label="usageTarget.label" @close="usageTarget = null" />
+    <CatalogUsageModal
+      v-if="usageTarget"
+      :resource="selected"
+      :item-id="usageTarget.id"
+      :item-label="usageTarget.label"
+      @close="usageTarget = null"
+      @changed="reloadUsage"
+    />
     <CatalogRecordFormModal v-if="modalOpen" :resource="selected" :item="editingItem" @close="closeModal" @saved="onSaved" @deleted="onDeleted" />
   </div>
 </template>
