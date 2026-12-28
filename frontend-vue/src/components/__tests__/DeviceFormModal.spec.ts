@@ -4253,3 +4253,46 @@ describe('DeviceFormModal.vue — незагруженные вложенные 
     wrapper.unmount()
   })
 })
+
+describe('переход к порту из окна использования справочника', () => {
+  const port = (id: string, name: string) => ({
+    id,
+    name,
+    physical_device_id: 'dev-1',
+    interface_type_id: null,
+    mac_address: null,
+    speed_id: null,
+    is_management: false,
+    is_data_transfer: false,
+    description: null,
+    vlan_mode: 'access',
+  })
+
+  it('раскрывает только указанный порт и прокручивает к нему, когда таблица портов загрузилась', async () => {
+    stubCatalogsFetch()
+    await useCatalogsStore().ensureLoaded()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const items = url.includes('/resources/interfaces') ? [port('if-1', 'eth0'), port('if-2', 'eth1')] : []
+        return new Response(JSON.stringify({ items, total: items.length, offset: 0, limit: 1000 }))
+      }),
+    )
+    const scrolled: Element[] = []
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this)
+    }
+    const device = { id: 'dev-1', device_type_id: 'dt-server', serial_number: 'SN-9' } as never
+
+    const wrapper = mount(DeviceFormModal, { props: { device, focusPortId: 'if-2' } })
+    await flushPromises()
+    await flushPromises()
+
+    const rows = wrapper.findAll('.iface-row').map((row) => row.element)
+    expect(rows).toHaveLength(2)
+    expect(wrapper.findAll('.iface-detail-row')).toHaveLength(1)
+    expect(rows[1].nextElementSibling?.classList.contains('iface-detail-row')).toBe(true)
+    expect(scrolled).toContain(rows[1])
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  })
+})

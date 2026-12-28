@@ -73,8 +73,8 @@ _POLYMORPHIC_OWNER_CLEANUP: dict[str, list[tuple[Any, str]]] = {
 }
 
 
-# Открытые порты групп портов и их подинтерфейсов ссылаются на протокол с ON DELETE CASCADE и не входят в MODEL_MAP, поэтому
-# структурный поиск ссылок их не видит: без явной проверки удаление протокола проходило и молча забирало порты групп.
+# Открытые порты групп портов и их подинтерфейсов не входят в MODEL_MAP, поэтому структурный поиск ссылок их не видит. БД сама
+# не даст удалить занятый протокол (внешний ключ без каскада), но понятное сообщение с числом ссылок даёт только эта проверка.
 _GROUP_PORT_REFERENCES: tuple[tuple[str, type[InterfaceGroupOpenPort] | type[InterfaceGroupSubinterfaceOpenPort]], ...] = (
     ("Открытые порты групп портов", InterfaceGroupOpenPort),
     ("Открытые порты подинтерфейсов групп портов", InterfaceGroupSubinterfaceOpenPort),

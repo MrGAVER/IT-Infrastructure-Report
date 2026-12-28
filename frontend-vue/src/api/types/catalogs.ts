@@ -74,4 +74,6 @@ export interface CatalogUsageRecord {
   /** Что открыть по клику: тип объекта реестра или ресурс справочника; null — открывать нечего. */
   target_type: string | null
   target_id: string | null
+  /** Порт устройства, который раскрыть в открытой форме; null — запись не про порт. */
+  target_port_id: string | null
 }

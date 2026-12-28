@@ -194,6 +194,14 @@ def _subinterface_devices(session: Session, ids: set[str]) -> dict[str, str]:
     return _pairs(session, query.where(DeviceSubinterface.id.in_(ids)))
 
 
+def _interface_ports(session: Session, ids: set[str]) -> dict[str, str]:
+    return {i: i for i in ids}
+
+
+def _subinterface_ports(session: Session, ids: set[str]) -> dict[str, str]:
+    return _pairs(session, select(DeviceSubinterface.id, DeviceSubinterface.parent_interface_id).where(DeviceSubinterface.id.in_(ids)))
+
+
 def _group_devices(session: Session, ids: set[str]) -> dict[str, str]:
     return _pairs(session, select(InterfaceGroup.id, InterfaceGroup.physical_device_id).where(InterfaceGroup.id.in_(ids)))
 
@@ -208,16 +216,22 @@ class UserKind:
     target: str
     # Если открывается не сам объект, а его владелец (порт → устройство): id объекта → id владельца.
     target_ids: _NameLoader | None = None
+    # Порт, который раскрыть в форме устройства: id объекта → id порта.
+    port_ids: _NameLoader | None = None
 
 
 USER_KINDS: dict[str, UserKind] = {
     OwnerType.PHYSICAL_DEVICE: UserKind("Физическое устройство", OWNER_NAME_LOADERS[OwnerType.PHYSICAL_DEVICE], OwnerType.PHYSICAL_DEVICE),
     DEVICE_MODEL: UserKind("Модель оборудования", _model_names, "device-models"),
     OwnerType.DEVICE_INTERFACE: UserKind(
-        "Порт устройства", OWNER_NAME_LOADERS[OwnerType.DEVICE_INTERFACE], OwnerType.PHYSICAL_DEVICE, _interface_devices
+        "Порт устройства", OWNER_NAME_LOADERS[OwnerType.DEVICE_INTERFACE], OwnerType.PHYSICAL_DEVICE, _interface_devices, _interface_ports
     ),
     OwnerType.DEVICE_SUBINTERFACE: UserKind(
-        "Подинтерфейс", OWNER_NAME_LOADERS[OwnerType.DEVICE_SUBINTERFACE], OwnerType.PHYSICAL_DEVICE, _subinterface_devices
+        "Подинтерфейс",
+        OWNER_NAME_LOADERS[OwnerType.DEVICE_SUBINTERFACE],
+        OwnerType.PHYSICAL_DEVICE,
+        _subinterface_devices,
+        _subinterface_ports,
     ),
     INTERFACE_GROUP_OWNER: UserKind("Группа портов", _group_names, OwnerType.PHYSICAL_DEVICE, _group_devices),
     OwnerType.VIRTUAL_MACHINE: UserKind("Виртуальная машина", OWNER_NAME_LOADERS[OwnerType.VIRTUAL_MACHINE], OwnerType.VIRTUAL_MACHINE),
@@ -238,6 +252,7 @@ class UsageRecord:
     # Что открыть по клику; None у «грязных» данных (владелец удалён или неизвестного типа) — открывать нечего.
     target_type: str | None
     target_id: str | None
+    target_port_id: str | None = None
 
 
 def _usage_pairs(resource: str) -> Subquery:
@@ -267,6 +282,7 @@ def _records_of_kind(session: Session, kind: str, ids: list[str]) -> list[UsageR
         return [UsageRecord(kind, "Неизвестный тип записи", i, f"Запись не найдена ({i})", None, None) for i in ids]
     names = _load_names(session, info.names, ids)
     targets = _load_names(session, info.target_ids, ids) if info.target_ids else {i: i for i in ids}
+    ports = _load_names(session, info.port_ids, ids) if info.port_ids else {}
     records = []
     for i in ids:
         name, target_id = names.get(i), targets.get(i)
@@ -279,6 +295,7 @@ def _records_of_kind(session: Session, kind: str, ids: list[str]) -> list[UsageR
                 name or f"Запись не найдена ({i})",
                 info.target if openable else None,
                 target_id if openable else None,
+                ports.get(i) if openable else None,
             )
         )
     return records

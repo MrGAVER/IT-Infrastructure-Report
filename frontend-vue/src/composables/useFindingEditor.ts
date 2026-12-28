@@ -39,6 +39,7 @@ export function useFindingEditor(onSaved: () => Promise<void> | void, texts: typ
 
   // Открыто не больше одного окна: у каждого типа своя форма, поэтому и ссылка своя.
   const device = ref<Device | null>(null)
+  const portId = ref<string | null>(null)
   const vm = ref<VirtualMachine | null>(null)
   const container = ref<Container | null>(null)
   const system = ref<InformationSystem | null>(null)
@@ -71,6 +72,7 @@ export function useFindingEditor(onSaved: () => Promise<void> | void, texts: typ
 
   function close(): void {
     device.value = vm.value = container.value = system.value = connection.value = null
+    portId.value = null
   }
 
   async function open(target: EntityTarget): Promise<void> {
@@ -105,6 +107,7 @@ export function useFindingEditor(onSaved: () => Promise<void> | void, texts: typ
         return
       }
       close()
+      portId.value = target.portId ?? null
       if (target.type === 'physical_device') device.value = record as Device
       else if (target.type === 'virtual_machine') vm.value = record as VirtualMachine
       else if (target.type === 'container') container.value = record as Container
@@ -128,5 +131,5 @@ export function useFindingEditor(onSaved: () => Promise<void> | void, texts: typ
     }
   }
 
-  return { device, vm, container, system, connection, opening, open, close, saved }
+  return { device, portId, vm, container, system, connection, opening, open, close, saved }
 }

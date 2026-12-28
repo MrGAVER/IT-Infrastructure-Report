@@ -195,6 +195,8 @@ export interface EntityTarget {
   type: string
   id: string
   name: string
+  /** Порт, который раскрыть в форме устройства. */
+  portId?: string | null
 }
 
 /**

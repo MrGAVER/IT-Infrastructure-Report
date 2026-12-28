@@ -72,9 +72,9 @@ const catalogs = useCatalogsStore()
 const { notify, notifyError } = useToast()
 const catalogRecord = ref<{ resource: string; item: Record<string, unknown> } | null>(null)
 
-async function openRecord({ target_type: type, target_id: id, name }: CatalogUsageRecord) {
+async function openRecord({ target_type: type, target_id: id, target_port_id: portId, name }: CatalogUsageRecord) {
   if (!type || !id) return
-  if (isEditableEntity(type)) return editor.open({ type, id, name })
+  if (isEditableEntity(type)) return editor.open({ type, id, name, portId })
   try {
     await catalogs.ensureLoaded()
     const list = (catalogs.items[type as keyof typeof catalogs.items] ?? []) as unknown as Record<string, unknown>[]

@@ -162,6 +162,18 @@ describe('OtherCatalogsView.vue: использование записей', () 
     ])
   })
 
+  it('по названию порта открывает форму его устройства и передаёт, какой порт раскрыть', async () => {
+    const port = { ...DEVICE, kind: 'device_interface', kind_label: 'Порт устройства', id: 'p-1', name: 'srv-205 / eth0', target_port_id: 'p-1' }
+    const { wrapper, modal } = await openUsageWith([port])
+
+    await modal.find('.record-link').trigger('click')
+    await flushPromises()
+
+    const form = wrapper.findComponent(DeviceFormModal)
+    expect(form.props('device')).toMatchObject({ id: 'd-1' })
+    expect(form.props('focusPortId')).toBe('p-1')
+  })
+
   it('по названию записи справочника открывает форму справочника', async () => {
     const { wrapper, modal } = await openUsageWith([MODEL])
 

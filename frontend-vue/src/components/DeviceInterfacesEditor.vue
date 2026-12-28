@@ -27,7 +27,7 @@
 //   умолчанию для любой строки, включая только что добавленную;
 // 1.4.3.2) InterfaceDraftRow.vlan_mode — access (один VLAN, select) / trunk (чекбоксы, в т.ч.
 //   "Все VLAN" одним кликом).
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useFormPreferencesStore } from '../stores/formPreferences'
 import type { CatalogItem, InterfaceDraftRow, InterfaceGroupDraft, PortConflictInfo, ProtocolPortCatalogEntry, VLANDefinition } from '../api/types'
 import { useToast } from '../composables/useToast'
@@ -37,6 +37,7 @@ import { useInterfaceRows } from '../composables/useInterfaceRows'
 import { useNeighborSync } from '../composables/useNeighborSync'
 import { usePortGenerator } from '../composables/usePortGenerator'
 import { usePreSaveReview } from '../composables/usePreSaveReview'
+import { useRevealRows } from '../composables/useRevealRows'
 import { useRowUiState } from '../composables/useRowUiState'
 import { useVlanSelection } from '../composables/useVlanSelection'
 import { freedPeerIds as computeFreedPeerIds } from '../utils/interfacePeers'
@@ -247,20 +248,15 @@ const { reviewOpen, reviewItems, finishReview, reviewApplyNeighbor, reviewApplyC
   applyPortConfigToPeer,
 })
 
-// «Показать» в уведомлении о подинтерфейсах на снятом VLAN: раскрывает порты с такими подинтерфейсами (остальные
-// раскрытые не сворачивает) и прокручивает к первому предупреждению. Возвращает число найденных портов.
 const rootEl = ref<HTMLElement | null>(null)
+const { revealStaleSubinterfaces, revealPort } = useRevealRows({
+  root: rootEl,
+  rows: () => props.modelValue,
+  allowedVlanIds: () => allowedVlanIds.value,
+  expandedIndices,
+})
 
-async function revealStaleSubinterfaces(): Promise<number> {
-  const indices = props.modelValue.flatMap((row, i) => (staleSubinterfaces(row.subinterfaces, allowedVlanIds.value).length ? [i] : []))
-  if (!indices.length) return 0
-  expandedIndices.value = new Set([...expandedIndices.value, ...indices])
-  await nextTick()
-  rootEl.value?.querySelector('.sub-warn')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-  return indices.length
-}
-
-defineExpose({ reviewNeighborMismatches, revealStaleSubinterfaces })
+defineExpose({ reviewNeighborMismatches, revealStaleSubinterfaces, revealPort })
 </script>
 
 <template>

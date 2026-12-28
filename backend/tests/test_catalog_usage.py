@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.models import (
     Base,
@@ -29,7 +30,6 @@ from app.models import (
 from app.registry import MODEL_MAP
 from app.services import catalog_usage
 from app.services.catalog_usage import CATALOG_REFS, USER_KINDS, usage_counts, usage_records
-from app.services.crud.deletion import _GROUP_PORT_REFERENCES
 
 API = "/api/v1/catalog-usage"
 
@@ -108,10 +108,10 @@ def test_record_leads_to_the_object_that_can_be_opened(db_session):
 
     records = usage_records(db_session, "protocol-port-catalog", protocol.id)
 
-    assert {r.kind: (r.target_type, r.target_id) for r in records} == {
-        "device_interface": ("physical_device", device.id),
-        "interface_group": ("physical_device", device.id),
-        "virtual_machine": (None, None),
+    assert {r.kind: (r.target_type, r.target_id, r.target_port_id) for r in records} == {
+        "device_interface": ("physical_device", device.id, port.id),
+        "interface_group": ("physical_device", device.id, None),
+        "virtual_machine": (None, None, None),
     }
 
 
@@ -138,8 +138,8 @@ def test_protocol_used_only_by_port_group_cannot_be_deleted(client, db_session, 
     assert db_session.get(ProtocolPortCatalog, protocol.id) is not None
 
 
-def test_cascading_foreign_keys_to_catalogs_are_guarded_before_delete():
-    """Страж: ON DELETE CASCADE на справочник без прикладной проверки молча удаляет чужие данные."""
+def test_no_foreign_key_to_a_catalog_cascades():
+    """Страж: ON DELETE CASCADE на справочник молча удаляет чужие данные вместе с его записью."""
     catalogs = {MODEL_MAP[resource].__tablename__ for resource in CATALOG_REFS}
     cascading = {
         (table.name, column.name)
@@ -148,9 +148,18 @@ def test_cascading_foreign_keys_to_catalogs_are_guarded_before_delete():
         for fk in column.foreign_keys
         if fk.column.table.name in catalogs and fk.ondelete == "CASCADE"
     }
-    guarded = {(model.__tablename__, "protocol_catalog_id") for _, model in _GROUP_PORT_REFERENCES}
-    # VLAN типа устройства — его собственная настройка, она и должна удаляться вместе с типом.
-    assert cascading - {(DeviceTypeVLAN.__tablename__, "device_type_id")} == guarded
+    assert cascading == set()
+
+
+def test_database_itself_refuses_to_delete_a_protocol_used_by_a_port_group(db_session):
+    """Второй рубеж после прикладной проверки: прямой DELETE в обход неё тоже отклоняется."""
+    protocol = _add(db_session, ProtocolPortCatalog(port=64026, protocol_type="TEST"))
+    device = _device(db_session, "SN-1", system_name="sw-1")
+    group = _add(db_session, InterfaceGroup(physical_device_id=device.id, name="Uplinks"))
+    _add(db_session, InterfaceGroupOpenPort(group_id=group.id, protocol_catalog_id=protocol.id))
+
+    with pytest.raises(IntegrityError):
+        db_session.execute(delete(ProtocolPortCatalog).where(ProtocolPortCatalog.id == protocol.id))
 
 
 def test_names_are_loaded_in_batches(db_session, monkeypatch):

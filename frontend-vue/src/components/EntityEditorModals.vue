@@ -11,7 +11,13 @@ defineProps<{ editor: ReturnType<typeof useFindingEditor> }>()
 </script>
 
 <template>
-  <DeviceFormModal v-if="editor.device.value" :device="editor.device.value" @close="editor.close()" @saved="editor.saved('physical_device')" />
+  <DeviceFormModal
+    v-if="editor.device.value"
+    :device="editor.device.value"
+    :focus-port-id="editor.portId.value"
+    @close="editor.close()"
+    @saved="editor.saved('physical_device')"
+  />
   <VMFormModal v-if="editor.vm.value" :vm="editor.vm.value" @close="editor.close()" @saved="editor.saved('virtual_machine')" />
   <ContainerFormModal v-if="editor.container.value" :container="editor.container.value" @close="editor.close()" @saved="editor.saved('container')" />
   <ConnectionFormModal v-if="editor.connection.value" :connection="editor.connection.value" @close="editor.close()" @saved="editor.saved('connection')" />
