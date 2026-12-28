@@ -75,7 +75,7 @@ _POLYMORPHIC_OWNER_CLEANUP: dict[str, list[tuple[Any, str]]] = {
 
 # Открытые порты групп портов и их подинтерфейсов ссылаются на протокол с ON DELETE CASCADE и не входят в MODEL_MAP, поэтому
 # структурный поиск ссылок их не видит: без явной проверки удаление протокола проходило и молча забирало порты групп.
-GROUP_PORT_REFERENCES: tuple[tuple[str, type[InterfaceGroupOpenPort] | type[InterfaceGroupSubinterfaceOpenPort]], ...] = (
+_GROUP_PORT_REFERENCES: tuple[tuple[str, type[InterfaceGroupOpenPort] | type[InterfaceGroupSubinterfaceOpenPort]], ...] = (
     ("Открытые порты групп портов", InterfaceGroupOpenPort),
     ("Открытые порты подинтерфейсов групп портов", InterfaceGroupSubinterfaceOpenPort),
 )
@@ -87,7 +87,7 @@ def _group_port_references(resource: str, item_id: str, session: Session) -> lis
         return []
     counts = [
         (title, session.scalar(select(func.count()).select_from(model).where(model.protocol_catalog_id == item_id)) or 0)
-        for title, model in GROUP_PORT_REFERENCES
+        for title, model in _GROUP_PORT_REFERENCES
     ]
     return [(title, count) for title, count in counts if count]
 

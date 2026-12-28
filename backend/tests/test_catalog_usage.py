@@ -29,7 +29,7 @@ from app.models import (
 from app.registry import MODEL_MAP
 from app.services import catalog_usage
 from app.services.catalog_usage import CATALOG_REFS, USER_KINDS, usage_counts, usage_records
-from app.services.crud.deletion import GROUP_PORT_REFERENCES
+from app.services.crud.deletion import _GROUP_PORT_REFERENCES
 
 API = "/api/v1/catalog-usage"
 
@@ -148,7 +148,7 @@ def test_cascading_foreign_keys_to_catalogs_are_guarded_before_delete():
         for fk in column.foreign_keys
         if fk.column.table.name in catalogs and fk.ondelete == "CASCADE"
     }
-    guarded = {(model.__tablename__, "protocol_catalog_id") for _, model in GROUP_PORT_REFERENCES}
+    guarded = {(model.__tablename__, "protocol_catalog_id") for _, model in _GROUP_PORT_REFERENCES}
     # VLAN типа устройства — его собственная настройка, она и должна удаляться вместе с типом.
     assert cascading - {(DeviceTypeVLAN.__tablename__, "device_type_id")} == guarded
 
