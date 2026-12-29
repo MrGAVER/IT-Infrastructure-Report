@@ -139,6 +139,8 @@ ALLOWED_DELETIONS = {
     # Открытые порты, IP-адреса и ПО — листовые записи (на них никто не ссылается), удаляются diff'ом по
     # id общей _sync_owned_rows: у порта устройства (sync_owner_open_ports) и у ВМ (sync_vm_*)
     ("app/services/crud/owned_rows.py", "_sync_owned_rows", "stale_row"),
+    # Связи удаляемого порта с VLAN — листовые записи: без их удаления внешний ключ не даёт убрать сам порт
+    ("app/services/crud/interfaces.py", "_remove_stale_interfaces", "InterfaceVLAN"),
     ("app/services/crud/interfaces.py", "_remove_stale_interfaces", "IPAddress"),
     ("app/services/crud/interfaces.py", "_remove_stale_interfaces", "OpenPort"),
     ("app/services/crud/interfaces.py", "_remove_stale_interfaces", "obj"),
