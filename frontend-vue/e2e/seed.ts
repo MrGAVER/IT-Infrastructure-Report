@@ -265,14 +265,12 @@ export async function seedProtocolUsage(request: APIRequestContext): Promise<Pro
   const run = `${Date.now().toString(36)}-${counter++}`
   // Номера VLAN и порта протокола уникальны в общей базе прогона: тест может выполняться повторно и параллельно с другими.
   const unique = Math.floor(Math.random() * 500)
-  const categories = await request.get(`${API}/resources/device-categories`)
-  const category = ((await categories.json()) as Catalog).items?.[0]
-  if (!category) throw new Error('справочник категорий устройств пуст')
-  const type = await postJson<{ id: string }>(request, '/resources/device-types', { name: `e2e-тип-${run}`, category_id: category.id })
+  // Тип устройства — штатный, а не временный: другие фикстуры берут любой тип из общей базы и при параллельном прогоне
+  // получали бы 409 на типе, который этот тест как раз удаляет.
+  const [typeId] = await deviceTypeIds(request)
   const vlans: string[] = []
   for (const number of [3000 + unique * 2, 3001 + unique * 2]) {
     const vlan = await postJson<{ id: string }>(request, '/resources/vlans', { vlan_id: number, name: `e2e-${run}-${number}` })
-    await postJson(request, '/resources/device-type-vlans', { device_type_id: type.id, vlan_id: vlan.id })
     vlans.push(vlan.id)
   }
   const protocolPort = 40000 + unique
@@ -282,10 +280,15 @@ export async function seedProtocolUsage(request: APIRequestContext): Promise<Pro
   })
   const deviceName = `e2e-usage-${run}`
   const device = await postJson<{ id: string }>(request, '/resources/devices', {
-    device_type_id: type.id,
+    device_type_id: typeId,
     system_name: deviceName,
     serial_number: `E2E-${run}`,
   })
+  const assigned = await request.put(`${API}/devices/${device.id}/vlans`, {
+    data: { vlans: vlans.map((id) => ({ vlan_id: id })) },
+    headers: { Origin: ORIGIN },
+  })
+  if (!assigned.ok()) throw new Error(`PUT vlans → ${assigned.status()}: ${(await assigned.text()).slice(0, 300)}`)
 
   const openPorts = [{ protocol_catalog_id: protocol.id, transport_protocol: 'TCP' }]
   const [vlanId, groupVlanId] = vlans
@@ -334,4 +337,6 @@ export async function releaseProtocolUsage(request: APIRequestContext, usage: Pr
     })
     if (!response.ok()) throw new Error(`уборка портов → ${response.status()}: ${(await response.text()).slice(0, 300)}`)
   }
+  const response = await request.put(`${API}/devices/${usage.deviceId}/vlans`, { data: { vlans: [] }, headers: { Origin: ORIGIN } })
+  if (!response.ok()) throw new Error(`уборка VLAN → ${response.status()}: ${(await response.text()).slice(0, 300)}`)
 }
