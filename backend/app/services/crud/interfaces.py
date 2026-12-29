@@ -240,11 +240,14 @@ def _allowed_vlans_for_device(device: PhysicalDevice, session: Session) -> set[s
 
 
 def _remove_stale_interfaces(existing: Sequence[DeviceInterface], incoming_ids: set[str], session: Session) -> None:
-    """Удаляет порты, которых нет в payload, вместе с их подинтерфейсами, IP и открытыми портами (если порт не подключён)."""
+    """Удаляет порты, которых нет в payload, вместе с их подинтерфейсами, связями с VLAN, IP и открытыми портами
+    (если порт не подключён)."""
     stale = [obj for obj in existing if obj.id not in incoming_ids]
     assert_interfaces_not_connected(stale, session)
     purge_subinterfaces_of_interfaces([obj.id for obj in stale], session)
     for obj in stale:
+        # Внешний ключ на порт здесь без каскада: оставшиеся связи отклоняли всё сохранение устройства (409).
+        session.execute(delete(InterfaceVLAN).where(InterfaceVLAN.interface_id == obj.id))
         session.execute(delete(IPAddress).where(IPAddress.owner_type == OwnerType.DEVICE_INTERFACE, IPAddress.owner_id == obj.id))
         # Открытые порты полиморфны (нет FK/каскада на уровне БД, см. models.OpenPort) —
         # без явного удаления здесь они осиротели бы при удалении своего интерфейса.

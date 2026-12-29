@@ -246,8 +246,6 @@ export async function seedMismatchedConnection(request: APIRequestContext): Prom
 
 export interface ProtocolUsage {
   deviceId: string
-  /** Порты устройства (id и имя) — для уборки. */
-  ports: { id: string; name: string }[]
   /** Номер порта записи справочника «Протоколы и порты», по нему запись находится поиском. */
   protocolPort: number
   deviceName: string
@@ -320,23 +318,17 @@ export async function seedProtocolUsage(request: APIRequestContext): Promise<Pro
   ]
   const saved = await request.put(`${API}/devices/${device.id}/interfaces`, { data: { interfaces, groups }, headers: { Origin: ORIGIN } })
   if (!saved.ok()) throw new Error(`PUT interfaces → ${saved.status()}: ${(await saved.text()).slice(0, 300)}`)
-  const ports = ((await saved.json()) as { items: { id: string; name: string }[] }).items.map(({ id, name }) => ({ id, name }))
-  return { deviceId: device.id, ports, protocolPort, deviceName, portName, subinterfaceName, groupName }
+  return { deviceId: device.id, protocolPort, deviceName, portName, subinterfaceName, groupName }
 }
 
-/**
- * Убирает порты и группы устройства перед cleanupSeeded(). В два шага: порт с назначенным VLAN сервер пока не даёт удалить
- * (его связи с VLAN не убираются вместе с ним), поэтому сначала снимаются VLAN, подинтерфейсы и группы, затем порты.
- */
+/** Убирает порты, группы и VLAN устройства перед cleanupSeeded(): сам он группы и VLAN не снимает. */
 export async function releaseProtocolUsage(request: APIRequestContext, usage: ProtocolUsage): Promise<void> {
-  const cleared = usage.ports.map((port) => ({ ...port, vlan_mode: 'access', vlan_ids: [], open_ports: [], subinterfaces: [] }))
-  for (const interfaces of [cleared, []]) {
-    const response = await request.put(`${API}/devices/${usage.deviceId}/interfaces`, {
-      data: { interfaces, groups: [] },
-      headers: { Origin: ORIGIN },
-    })
-    if (!response.ok()) throw new Error(`уборка портов → ${response.status()}: ${(await response.text()).slice(0, 300)}`)
+  const steps: [string, object][] = [
+    ['interfaces', { interfaces: [], groups: [] }],
+    ['vlans', { vlans: [] }],
+  ]
+  for (const [part, data] of steps) {
+    const response = await request.put(`${API}/devices/${usage.deviceId}/${part}`, { data, headers: { Origin: ORIGIN } })
+    if (!response.ok()) throw new Error(`уборка ${part} → ${response.status()}: ${(await response.text()).slice(0, 300)}`)
   }
-  const response = await request.put(`${API}/devices/${usage.deviceId}/vlans`, { data: { vlans: [] }, headers: { Origin: ORIGIN } })
-  if (!response.ok()) throw new Error(`уборка VLAN → ${response.status()}: ${(await response.text()).slice(0, 300)}`)
 }
