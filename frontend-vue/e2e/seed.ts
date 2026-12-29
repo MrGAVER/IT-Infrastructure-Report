@@ -243,3 +243,95 @@ export async function seedMismatchedConnection(request: APIRequestContext): Prom
   })
   return { sourceName: devices[0].system_name }
 }
+
+export interface ProtocolUsage {
+  deviceId: string
+  /** Порты устройства (id и имя) — для уборки. */
+  ports: { id: string; name: string }[]
+  /** Номер порта записи справочника «Протоколы и порты», по нему запись находится поиском. */
+  protocolPort: number
+  deviceName: string
+  /** Имя последнего из портов: без прокрутки формы он на экране не виден. */
+  portName: string
+  subinterfaceName: string
+  groupName: string
+}
+
+/**
+ * Протокол, занятый открытым портом последнего из 30 портов устройства, его подинтерфейсом и подинтерфейсом группы портов —
+ * чтобы из окна использования справочника было к чему перейти по всем трём видам ссылок.
+ */
+export async function seedProtocolUsage(request: APIRequestContext): Promise<ProtocolUsage> {
+  const run = `${Date.now().toString(36)}-${counter++}`
+  // Номера VLAN и порта протокола уникальны в общей базе прогона: тест может выполняться повторно и параллельно с другими.
+  const unique = Math.floor(Math.random() * 500)
+  const categories = await request.get(`${API}/resources/device-categories`)
+  const category = ((await categories.json()) as Catalog).items?.[0]
+  if (!category) throw new Error('справочник категорий устройств пуст')
+  const type = await postJson<{ id: string }>(request, '/resources/device-types', { name: `e2e-тип-${run}`, category_id: category.id })
+  const vlans: string[] = []
+  for (const number of [3000 + unique * 2, 3001 + unique * 2]) {
+    const vlan = await postJson<{ id: string }>(request, '/resources/vlans', { vlan_id: number, name: `e2e-${run}-${number}` })
+    await postJson(request, '/resources/device-type-vlans', { device_type_id: type.id, vlan_id: vlan.id })
+    vlans.push(vlan.id)
+  }
+  const protocolPort = 40000 + unique
+  const protocol = await postJson<{ id: string }>(request, '/resources/protocol-port-catalog', {
+    port: protocolPort,
+    protocol_type: `E2E-${run}`,
+  })
+  const deviceName = `e2e-usage-${run}`
+  const device = await postJson<{ id: string }>(request, '/resources/devices', {
+    device_type_id: type.id,
+    system_name: deviceName,
+    serial_number: `E2E-${run}`,
+  })
+
+  const openPorts = [{ protocol_catalog_id: protocol.id, transport_protocol: 'TCP' }]
+  const [vlanId, groupVlanId] = vlans
+  const groupName = 'Uplinks'
+  const names = Array.from({ length: 30 }, (_, i) => `eth${String(i).padStart(2, '0')}`)
+  const portName = names[names.length - 1]
+  const subinterfaceName = `${portName}.${3000 + unique * 2}`
+  const interfaces = names.map((name, index) => ({
+    name,
+    ...(index === 0 ? { group_key: 'g1' } : {}),
+    ...(name === portName
+      ? {
+          vlan_mode: 'trunk',
+          vlan_ids: [vlanId],
+          open_ports: openPorts,
+          subinterfaces: [{ name: subinterfaceName, vlan_id: vlanId, open_ports: openPorts }],
+        }
+      : {}),
+  }))
+  const groups = [
+    {
+      key: 'g1',
+      name: groupName,
+      vlan_mode: 'trunk',
+      vlan_ids: [groupVlanId],
+      manage_subinterfaces: true,
+      subinterfaces: [{ vlan_id: groupVlanId, open_ports: openPorts }],
+    },
+  ]
+  const saved = await request.put(`${API}/devices/${device.id}/interfaces`, { data: { interfaces, groups }, headers: { Origin: ORIGIN } })
+  if (!saved.ok()) throw new Error(`PUT interfaces → ${saved.status()}: ${(await saved.text()).slice(0, 300)}`)
+  const ports = ((await saved.json()) as { items: { id: string; name: string }[] }).items.map(({ id, name }) => ({ id, name }))
+  return { deviceId: device.id, ports, protocolPort, deviceName, portName, subinterfaceName, groupName }
+}
+
+/**
+ * Убирает порты и группы устройства перед cleanupSeeded(). В два шага: порт с назначенным VLAN сервер пока не даёт удалить
+ * (его связи с VLAN не убираются вместе с ним), поэтому сначала снимаются VLAN, подинтерфейсы и группы, затем порты.
+ */
+export async function releaseProtocolUsage(request: APIRequestContext, usage: ProtocolUsage): Promise<void> {
+  const cleared = usage.ports.map((port) => ({ ...port, vlan_mode: 'access', vlan_ids: [], open_ports: [], subinterfaces: [] }))
+  for (const interfaces of [cleared, []]) {
+    const response = await request.put(`${API}/devices/${usage.deviceId}/interfaces`, {
+      data: { interfaces, groups: [] },
+      headers: { Origin: ORIGIN },
+    })
+    if (!response.ok()) throw new Error(`уборка портов → ${response.status()}: ${(await response.text()).slice(0, 300)}`)
+  }
+}
