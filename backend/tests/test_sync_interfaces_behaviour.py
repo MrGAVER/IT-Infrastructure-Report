@@ -195,3 +195,51 @@ class TestPortSet:
         _put(client, device["id"], [{"name": "a"}, {"name": "b"}])
         entries = client.get(f"{API}/audit-log", params={"entity_type": "interfaces"}).json()["items"]
         assert any("Синхронизация интерфейсов: 2" in (e["details"] or "") for e in entries)
+
+
+class TestRemovingPortsWithVlans:
+    """Связи порта с VLAN удаляются вместе с портом: иначе внешний ключ отклонял всё сохранение устройства (409)."""
+
+    def test_removed_port_takes_its_vlan_links_and_the_others_keep_theirs(self, client, db_session):
+        device = _device(client)
+        (vlan,) = _vlans_on_device(client, device, 10)
+        trunk = {"vlan_mode": "trunk", "vlan_ids": [vlan["id"]]}
+        subinterface = {"name": "eth1.10", "vlan_id": vlan["id"]}
+        rows = [{"name": "eth0", **trunk}, {"name": "eth1", **trunk, "subinterfaces": [subinterface]}]
+        saved = _put(client, device["id"], rows)["items"]
+        kept = next(p for p in saved if p["name"] == "eth0")
+
+        _put(client, device["id"], [{"id": kept["id"], "name": "eth0", **trunk}])
+
+        assert [p.id for p in _ports(db_session, device["id"])] == [kept["id"]]
+        assert db_session.scalars(select(InterfaceVLAN.interface_id)).all() == [kept["id"]]
+
+    def test_every_port_with_an_access_vlan_can_be_removed(self, client, db_session):
+        device = _device(client)
+        (vlan,) = _vlans_on_device(client, device, 10)
+        _put(client, device["id"], [{"name": "eth0", "vlan_mode": "access", "vlan_ids": [vlan["id"]]}])
+
+        _put(client, device["id"], [])
+
+        assert _ports(db_session, device["id"]) == []
+        assert db_session.scalars(select(InterfaceVLAN)).all() == []
+
+    def test_connected_port_is_still_refused_and_keeps_its_vlan(self, client, db_session):
+        device = _device(client)
+        (vlan,) = _vlans_on_device(client, device, 10)
+        rows = [{"name": "eth0", "vlan_mode": "access", "vlan_ids": [vlan["id"]]}, {"name": "eth1"}]
+        first, second = _put(client, device["id"], rows)["items"]
+        connection_type = client.post(f"{API}/resources/connection-types", json={"name": "Тест-линия"}).json()
+        connection = {
+            "source_interface_id": first["id"],
+            "destination_interface_id": second["id"],
+            "connection_type_id": connection_type["id"],
+        }
+        created = client.post(f"{API}/resources/connections", json=connection)
+        assert created.status_code in (200, 201), created.text
+
+        refused = client.put(f"{API}/devices/{device['id']}/interfaces", json={"interfaces": []})
+
+        assert refused.status_code == 409
+        assert len(_ports(db_session, device["id"])) == 2
+        assert db_session.scalars(select(InterfaceVLAN.interface_id)).all() == [first["id"]]

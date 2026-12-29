@@ -20,6 +20,7 @@ function stubCatalogsReload() {
     'fetch',
     vi.fn(async (url: string) => {
       if (url.endsWith('/resources')) return jsonResponse([])
+      if (url.includes('/catalog-usage/')) return jsonResponse({ counts: {} })
       return jsonResponse({ items: [], total: 0, offset: 0, limit: 1000 })
     }),
   )
@@ -27,6 +28,11 @@ function stubCatalogsReload() {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  // Экран при открытии запрашивает счётчики использования (catalog-usage): по умолчанию они пустые.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => jsonResponse({ counts: {} })),
+  )
 })
 
 function seedCatalogs() {
@@ -221,10 +227,11 @@ describe('OtherCatalogsView.vue', () => {
 
   it('закрытие модалки без сохранения не перезагружает каталоги', async () => {
     seedCatalogs()
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn(async () => jsonResponse({ counts: {} }))
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = mount(OtherCatalogsView)
     await flushPromises()
+    fetchMock.mockClear()
     await wrapper.find('.content-head button').trigger('click')
 
     await wrapper.findComponent(CatalogRecordFormModal).vm.$emit('close')

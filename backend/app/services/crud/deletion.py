@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, literal, select, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.inspection import inspect
 from sqlalchemy.orm import Session
-from ...models import DeployedSoftware, IPAddress, OpenPort
+from ...models import DeployedSoftware, InterfaceGroupOpenPort, InterfaceGroupSubinterfaceOpenPort, IPAddress, OpenPort
 from ...registry import MODEL_MAP, DISPLAY_NAMES
 from ...constants import ErrorCode, AuditAction, OwnerType
 from ..integrity import format_referenced_message, integrity_error_response, source_reference_refs
@@ -73,6 +73,25 @@ _POLYMORPHIC_OWNER_CLEANUP: dict[str, list[tuple[Any, str]]] = {
 }
 
 
+# Открытые порты групп портов и их подинтерфейсов не входят в MODEL_MAP, поэтому структурный поиск ссылок их не видит. БД сама
+# не даст удалить занятый протокол (внешний ключ без каскада), но понятное сообщение с числом ссылок даёт только эта проверка.
+_GROUP_PORT_REFERENCES: tuple[tuple[str, type[InterfaceGroupOpenPort] | type[InterfaceGroupSubinterfaceOpenPort]], ...] = (
+    ("Открытые порты групп портов", InterfaceGroupOpenPort),
+    ("Открытые порты подинтерфейсов групп портов", InterfaceGroupSubinterfaceOpenPort),
+)
+
+
+def _group_port_references(resource: str, item_id: str, session: Session) -> list[tuple[str, int]]:
+    """Ссылки групп портов на удаляемый протокол в формате (название, количество), как у _find_referencing_counts()."""
+    if resource != "protocol-port-catalog":
+        return []
+    counts = [
+        (title, session.scalar(select(func.count()).select_from(model).where(model.protocol_catalog_id == item_id)) or 0)
+        for title, model in _GROUP_PORT_REFERENCES
+    ]
+    return [(title, count) for title, count in counts if count]
+
+
 def assert_deletable(resource: str, item_id: str, session: Session) -> None:
     """Единая точка проверки «можно ли удалить запись»: настоящие FK-ссылки (reflection-based
     _find_referencing_counts) + owner_id-ссылки источников ИС на устройство/ВМ/контейнер
@@ -85,6 +104,7 @@ def assert_deletable(resource: str, item_id: str, session: Session) -> None:
         _find_referencing_counts(model, item_id, session)
         + source_reference_refs(resource, item_id, session)
         + subinterface_references(resource, item_id, session)
+        + _group_port_references(resource, item_id, session)
     )
     if refs:
         raise HTTPException(409, detail={"code": ErrorCode.REFERENCED_BY_OTHER_RECORDS, "message": format_referenced_message(refs)})

@@ -1,11 +1,12 @@
 // Состояние и правила редактора подинтерфейсов (InterfaceSubinterfacesEditor.vue): выбор VLAN только из свободных VLAN порта/группы,
 // автоимя при смене VLAN, предупреждение о недоступном VLAN, раскрытие строк и подсказки. Редактор ничего не знает про API: получает строки и
 // отдаёт новый список через `update:modelValue`. Вынесено из компонента без изменения поведения.
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import type { SubinterfaceDraftRow, VLANDefinition } from '../api/types'
 import type { SearchableSelectOption } from '../components/SearchableSelect.vue'
 import { emptySubinterface, reassignSubinterfaceVlan } from '../utils/subinterfaces'
 import { vlanLabel } from '../utils/vlan'
+import { DEVICE_FOCUS } from './deviceFocus'
 
 /** Что редактору подинтерфейсов нужно от своих входных данных (структурно совпадает с props компонента). */
 export interface SubinterfaceRowsProps {
@@ -37,8 +38,10 @@ export function useSubinterfaceRows(props: SubinterfaceRowsProps, emit: (event: 
   // Номер и подпись VLAN, в том числе уже недоступного (его нет в vlanOptions, но он есть в справочнике).
   const knownVlanById = computed(() => new Map([...props.vlanCatalog, ...props.vlanOptions].map((v) => [v.id, v])))
 
-  // Какие строки раскрыты (по ключу строки): по умолчанию все свёрнуты.
-  const expanded = ref<Set<string>>(new Set())
+  // Какие строки раскрыты (по ключу строки): по умолчанию все свёрнуты, кроме тех, к которым переходят из другого экрана
+  // (у сохранённого подинтерфейса — порта или шаблона группы — ключ строки равен его id).
+  const focusKeys: ReadonlySet<string> = new Set(inject(DEVICE_FOCUS, null)?.subinterfaceIds ?? [])
+  const expanded = ref<Set<string>>(new Set(focusKeys))
   function toggleExpand(key: string) {
     const next = new Set(expanded.value)
     if (!next.delete(key)) next.add(key)
@@ -159,6 +162,7 @@ export function useSubinterfaceRows(props: SubinterfaceRowsProps, emit: (event: 
     ownerWord,
     hint,
     expanded,
+    focusKeys,
     toggleExpand,
     updateRow,
     freeVlans,

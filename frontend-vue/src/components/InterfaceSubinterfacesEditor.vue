@@ -20,6 +20,7 @@
 //
 // mode='group': подинтерфейс группы — шаблон, который записывается в каждый порт группы с именем `<порт>.<номер VLAN>`, поэтому
 // своего имени у шаблона нет (в столбце «Имя» — образец). readonly — подинтерфейсы заданы группой портов, здесь только просмотр.
+import { onMounted, ref } from 'vue'
 import { vTruncateTooltip } from '../directives/truncateTooltip'
 import { useSubinterfaceRows } from '../composables/useSubinterfaceRows'
 import ScrollableTableWrap from './ScrollableTableWrap.vue'
@@ -59,6 +60,7 @@ const {
   ownerWord,
   hint,
   expanded,
+  focusKeys,
   toggleExpand,
   updateRow,
   freeVlans,
@@ -75,10 +77,16 @@ const {
   emptyText,
   addTitle,
 } = useSubinterfaceRows(props, emit)
+
+// В окне группы к нужной строке прокрутить некому, кроме самого редактора; в таблице портов это делает useRevealRows.
+const rootEl = ref<HTMLElement | null>(null)
+onMounted(() => {
+  if (props.mode === 'group') rootEl.value?.querySelector('.sub-row.is-focus')?.scrollIntoView?.({ block: 'center' })
+})
 </script>
 
 <template>
-  <div class="sub-block">
+  <div ref="rootEl" class="sub-block">
     <div class="sub-head">
       <div class="sub-title">
         <b>Подинтерфейсы</b>
@@ -110,7 +118,7 @@ const {
         </thead>
         <tbody>
           <template v-for="(sub, i) in modelValue" :key="sub.key">
-            <tr class="sub-row">
+            <tr class="sub-row" :class="{ 'is-focus': focusKeys.has(sub.key) }">
               <td>
                 <span v-if="isGroup" class="name-pattern">{{ groupNamePattern(sub) }}</span>
                 <input
@@ -211,6 +219,9 @@ const {
 </template>
 
 <style scoped>
+.sub-row.is-focus > td {
+  background: var(--surface-2);
+}
 .sub-block {
   display: flex;
   flex-direction: column;

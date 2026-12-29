@@ -21,7 +21,6 @@ const FROZEN_OVER_LIMIT: Record<string, number> = {
   'components/InterfaceConnectionEditor.vue': 434,
   'components/DeviceStackVlanIpEditor.vue': 431,
   'components/SearchableSelect.vue': 429,
-  'views/OtherCatalogsView.vue': 426,
 }
 
 const SRC = join(__dirname, '..')

@@ -17,11 +17,13 @@ import { QUICK_ADD_FIELDS, QUICK_ADD_LABELS } from '../quickAdd/schema'
 import type { QuickField } from '../quickAdd/schema'
 import { useToast } from '../composables/useToast'
 import { usePagedList } from '../composables/usePagedList'
+import { useCatalogUsageCounts } from '../composables/useCatalogUsageCounts'
 import { vTruncateTooltip } from '../directives/truncateTooltip'
 import { filterBySearch } from '../utils/textSearch'
 import CatalogRecordFormModal from '../components/CatalogRecordFormModal.vue'
+import CatalogUsageModal from '../components/CatalogUsageModal.vue'
+import CatalogRecordsTable from '../components/CatalogRecordsTable.vue'
 import PagedListFooter from '../components/PagedListFooter.vue'
-import ScrollableTableWrap from '../components/ScrollableTableWrap.vue'
 // Общая панель фильтров (поле поиска) — та же, что у «Устройств», «VLAN», «Подключений».
 import '../styles/list-toolbar.css'
 
@@ -131,6 +133,18 @@ watch(selected, () => {
 })
 watch(search, () => resetPage())
 
+// Столбец «Используется»: сколько объектов реестра выбрали это значение; по числу открывается их список.
+const { counts: usageCounts, failed: usageFailed, reload: reloadUsage } = useCatalogUsageCounts(selected)
+const usageTarget = ref<{ id: string; label: string } | null>(null)
+watch(selected, () => (usageTarget.value = null))
+
+function openUsage(record: Record<string, unknown>) {
+  const id = String(record.id)
+  const label =
+    selected.value === 'protocol-port-catalog' ? `${record.port} ${record.protocol_type}` : catalogs.label(selected.value as keyof typeof catalogs.items, id)
+  usageTarget.value = { id, label }
+}
+
 const modalOpen = ref(false)
 const editingItem = ref<Record<string, unknown> | null>(null)
 
@@ -149,12 +163,12 @@ function closeModal() {
 async function onSaved() {
   const wasEdit = editingItem.value !== null
   closeModal()
-  await catalogs.reload()
+  await Promise.all([catalogs.reload(), reloadUsage()])
   notify(wasEdit ? 'Запись обновлена' : 'Запись добавлена', 'success')
 }
 async function onDeleted() {
   closeModal()
-  await catalogs.reload()
+  await Promise.all([catalogs.reload(), reloadUsage()])
   notify('Запись удалена', 'success')
 }
 </script>
@@ -206,28 +220,18 @@ async function onDeleted() {
           По запросу «{{ search.trim() }}» ничего не найдено.
           <button type="button" class="btn btn-secondary reset-search" @click="search = ''">Сбросить поиск</button>
         </div>
-        <ScrollableTableWrap v-else :label="`Записи справочника «${QUICK_ADD_LABELS[selected] ?? selected}»`">
-          <table>
-            <thead>
-              <tr>
-                <th v-for="f in fields" :key="f.name">{{ f.label }}</th>
-                <th class="col-actions"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="record in pageItems" :key="String(record.id)">
-                <td v-for="f in fields" :key="f.name">
-                  <span class="cell-text" v-truncate-tooltip>{{ cellValue(record, f) }}</span>
-                </td>
-                <td class="col-actions">
-                  <button type="button" class="icon-btn" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="openEdit(record)">
-                    <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </ScrollableTableWrap>
+        <CatalogRecordsTable
+          v-else
+          :label="`Записи справочника «${QUICK_ADD_LABELS[selected] ?? selected}»`"
+          :fields="fields"
+          :records="pageItems"
+          :cell-value="cellValue"
+          :can-write="auth.canWrite"
+          :usage-counts="usageCounts"
+          :usage-failed="usageFailed"
+          @edit="openEdit"
+          @usage="openUsage"
+        />
         <PagedListFooter
           v-if="fields.length && filteredRecords.length"
           class="catalog-foot"
@@ -244,6 +248,14 @@ async function onDeleted() {
       </section>
     </div>
 
+    <CatalogUsageModal
+      v-if="usageTarget"
+      :resource="selected"
+      :item-id="usageTarget.id"
+      :item-label="usageTarget.label"
+      @close="usageTarget = null"
+      @changed="reloadUsage"
+    />
     <CatalogRecordFormModal v-if="modalOpen" :resource="selected" :item="editingItem" @close="closeModal" @saved="onSaved" @deleted="onDeleted" />
   </div>
 </template>
@@ -362,52 +374,6 @@ async function onDeleted() {
 }
 .reset-search {
   margin-left: 10px;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-thead th {
-  text-align: left;
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ink-muted);
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--border);
-}
-tbody td {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12.5px;
-  vertical-align: middle;
-  /* max-width: 0 делает колонки «гибкими»: ширина делится между ними по содержимому, а длинный текст обрезается
-   * многоточием (.cell-text) с подсказкой v-truncate-tooltip. Раньше стояло 260px на каждую колонку: у справочников
-   * с 4–5 колонками сумма превышала ширину .table-wrap, и кнопка «Редактировать» уезжала за край. min-width не даёт
-   * колонкам схлопнуться до нечитаемой ширины на узких экранах — там таблица прокручивается по горизонтали. */
-  min-width: 96px;
-  max-width: 0;
-}
-tbody tr:last-child td {
-  border-bottom: none;
-}
-.cell-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Колонка действий закреплена у правого края: если таблица всё же шире экрана (узкое окно), кнопка остаётся
- * видимой без горизонтальной прокрутки. Фон нужен, чтобы под закреплённой ячейкой не просвечивал прокручиваемый текст. */
-.col-actions {
-  width: 1%;
-  min-width: 0;
-  max-width: none;
-  text-align: right;
-  position: sticky;
-  right: 0;
-  background: var(--surface);
 }
 
 @media (max-width: 860px) {

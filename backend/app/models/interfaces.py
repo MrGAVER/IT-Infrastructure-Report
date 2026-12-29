@@ -178,7 +178,8 @@ class InterfaceGroupOpenPort(TimestampMixin, Base):
     __tablename__ = "interface_group_open_ports"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     group_id: Mapped[str] = mapped_column(ForeignKey("interface_groups.id", ondelete="CASCADE"), index=True)
-    protocol_catalog_id: Mapped[str] = mapped_column(ForeignKey("protocol_port_catalogs.id", ondelete="CASCADE"), index=True)
+    # Без каскада: протокол, занятый портом группы, удалить нельзя.
+    protocol_catalog_id: Mapped[str] = mapped_column(ForeignKey("protocol_port_catalogs.id"), index=True)
     transport_protocol: Mapped[str] = mapped_column(String(10), default="TCP", server_default="TCP")
     description: Mapped[Optional[str]] = mapped_column(Text)
 
@@ -222,7 +223,8 @@ class InterfaceGroupSubinterfaceOpenPort(TimestampMixin, Base):
     __tablename__ = "interface_group_subinterface_open_ports"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     subinterface_id: Mapped[str] = mapped_column(ForeignKey("interface_group_subinterfaces.id", ondelete="CASCADE"), index=True)
-    protocol_catalog_id: Mapped[str] = mapped_column(ForeignKey("protocol_port_catalogs.id", ondelete="CASCADE"), index=True)
+    # Без каскада: протокол, занятый портом группы, удалить нельзя.
+    protocol_catalog_id: Mapped[str] = mapped_column(ForeignKey("protocol_port_catalogs.id"), index=True)
     transport_protocol: Mapped[str] = mapped_column(String(10), default="TCP", server_default="TCP")
     description: Mapped[Optional[str]] = mapped_column(Text)
 

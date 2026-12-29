@@ -243,3 +243,92 @@ export async function seedMismatchedConnection(request: APIRequestContext): Prom
   })
   return { sourceName: devices[0].system_name }
 }
+
+export interface ProtocolUsage {
+  deviceId: string
+  /** Номер порта записи справочника «Протоколы и порты», по нему запись находится поиском. */
+  protocolPort: number
+  deviceName: string
+  /** Имя последнего из портов: без прокрутки формы он на экране не виден. */
+  portName: string
+  subinterfaceName: string
+  groupName: string
+}
+
+/**
+ * Протокол, занятый открытым портом последнего из 30 портов устройства, его подинтерфейсом и подинтерфейсом группы портов —
+ * чтобы из окна использования справочника было к чему перейти по всем трём видам ссылок.
+ */
+export async function seedProtocolUsage(request: APIRequestContext): Promise<ProtocolUsage> {
+  const run = `${Date.now().toString(36)}-${counter++}`
+  // Номера VLAN и порта протокола уникальны в общей базе прогона: тест может выполняться повторно и параллельно с другими.
+  const unique = Math.floor(Math.random() * 500)
+  // Тип устройства — штатный, а не временный: другие фикстуры берут любой тип из общей базы и при параллельном прогоне
+  // получали бы 409 на типе, который этот тест как раз удаляет.
+  const [typeId] = await deviceTypeIds(request)
+  const vlans: string[] = []
+  for (const number of [3000 + unique * 2, 3001 + unique * 2]) {
+    const vlan = await postJson<{ id: string }>(request, '/resources/vlans', { vlan_id: number, name: `e2e-${run}-${number}` })
+    vlans.push(vlan.id)
+  }
+  const protocolPort = 40000 + unique
+  const protocol = await postJson<{ id: string }>(request, '/resources/protocol-port-catalog', {
+    port: protocolPort,
+    protocol_type: `E2E-${run}`,
+  })
+  const deviceName = `e2e-usage-${run}`
+  const device = await postJson<{ id: string }>(request, '/resources/devices', {
+    device_type_id: typeId,
+    system_name: deviceName,
+    serial_number: `E2E-${run}`,
+  })
+  const assigned = await request.put(`${API}/devices/${device.id}/vlans`, {
+    data: { vlans: vlans.map((id) => ({ vlan_id: id })) },
+    headers: { Origin: ORIGIN },
+  })
+  if (!assigned.ok()) throw new Error(`PUT vlans → ${assigned.status()}: ${(await assigned.text()).slice(0, 300)}`)
+
+  const openPorts = [{ protocol_catalog_id: protocol.id, transport_protocol: 'TCP' }]
+  const [vlanId, groupVlanId] = vlans
+  const groupName = 'Uplinks'
+  const names = Array.from({ length: 30 }, (_, i) => `eth${String(i).padStart(2, '0')}`)
+  const portName = names[names.length - 1]
+  const subinterfaceName = `${portName}.${3000 + unique * 2}`
+  const interfaces = names.map((name, index) => ({
+    name,
+    ...(index === 0 ? { group_key: 'g1' } : {}),
+    ...(name === portName
+      ? {
+          vlan_mode: 'trunk',
+          vlan_ids: [vlanId],
+          open_ports: openPorts,
+          subinterfaces: [{ name: subinterfaceName, vlan_id: vlanId, open_ports: openPorts }],
+        }
+      : {}),
+  }))
+  const groups = [
+    {
+      key: 'g1',
+      name: groupName,
+      vlan_mode: 'trunk',
+      vlan_ids: [groupVlanId],
+      manage_subinterfaces: true,
+      subinterfaces: [{ vlan_id: groupVlanId, open_ports: openPorts }],
+    },
+  ]
+  const saved = await request.put(`${API}/devices/${device.id}/interfaces`, { data: { interfaces, groups }, headers: { Origin: ORIGIN } })
+  if (!saved.ok()) throw new Error(`PUT interfaces → ${saved.status()}: ${(await saved.text()).slice(0, 300)}`)
+  return { deviceId: device.id, protocolPort, deviceName, portName, subinterfaceName, groupName }
+}
+
+/** Убирает порты, группы и VLAN устройства перед cleanupSeeded(): сам он группы и VLAN не снимает. */
+export async function releaseProtocolUsage(request: APIRequestContext, usage: ProtocolUsage): Promise<void> {
+  const steps: [string, object][] = [
+    ['interfaces', { interfaces: [], groups: [] }],
+    ['vlans', { vlans: [] }],
+  ]
+  for (const [part, data] of steps) {
+    const response = await request.put(`${API}/devices/${usage.deviceId}/${part}`, { data, headers: { Origin: ORIGIN } })
+    if (!response.ok()) throw new Error(`уборка ${part} → ${response.status()}: ${(await response.text()).slice(0, 300)}`)
+  }
+}

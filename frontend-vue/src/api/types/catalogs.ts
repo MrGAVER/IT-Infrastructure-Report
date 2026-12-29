@@ -63,3 +63,19 @@ export interface ResourceDescriptor {
   key: string
   name: string
 }
+
+/** Объект, использующий запись справочника (GET /catalog-usage/{resource}/{id}). */
+export interface CatalogUsageRecord {
+  kind: string
+  /** Подпись типа для пользователя: «Физическое устройство», «Информационная система» и т. д. */
+  kind_label: string
+  id: string
+  name: string
+  /** Что открыть по клику: тип объекта реестра или ресурс справочника; null — открывать нечего. */
+  target_type: string | null
+  target_id: string | null
+  /** Порт устройства, который раскрыть в открытой форме; null — запись не про порт. */
+  target_port_id: string | null
+  /** Подинтерфейсы, которые раскрыть: порта или шаблона группы портов; пусто — раскрывать нечего. */
+  target_subinterface_ids: string[]
+}

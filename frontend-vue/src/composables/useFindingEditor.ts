@@ -4,7 +4,7 @@
 import { ref } from 'vue'
 import type { EntityTarget } from '../api/consistency'
 import { isEditableEntity } from '../api/consistency'
-import type { Connection, Container, Device, InformationSystem, VirtualMachine } from '../api/types'
+import type { Connection, Container, Device, DeviceFocus, InformationSystem, VirtualMachine } from '../api/types'
 import { useCatalogsStore } from '../stores/catalogs'
 import { useConnectionsStore } from '../stores/connections'
 import { useContainersStore } from '../stores/containers'
@@ -21,7 +21,13 @@ interface EnsureStore {
   ensureLoaded(): Promise<void>
 }
 
-export function useFindingEditor(onSaved: () => Promise<void> | void) {
+/** Сообщения зависят от экрана, открывшего окно; по умолчанию — «Проверка данных». */
+const CHECK_TEXTS = {
+  missing: (name: string) => `«${name}» не найден — запустите проверку заново`,
+  saved: 'Сохранено. Проверка обновлена',
+}
+
+export function useFindingEditor(onSaved: () => Promise<void> | void, texts: typeof CHECK_TEXTS = CHECK_TEXTS) {
   const { notify, notifyError } = useToast()
   const devices = useDevicesStore()
   const vms = useVMsStore()
@@ -33,6 +39,7 @@ export function useFindingEditor(onSaved: () => Promise<void> | void) {
 
   // Открыто не больше одного окна: у каждого типа своя форма, поэтому и ссылка своя.
   const device = ref<Device | null>(null)
+  const focus = ref<DeviceFocus | null>(null)
   const vm = ref<VirtualMachine | null>(null)
   const container = ref<Container | null>(null)
   const system = ref<InformationSystem | null>(null)
@@ -65,6 +72,7 @@ export function useFindingEditor(onSaved: () => Promise<void> | void) {
 
   function close(): void {
     device.value = vm.value = container.value = system.value = connection.value = null
+    focus.value = null
   }
 
   async function open(target: EntityTarget): Promise<void> {
@@ -86,13 +94,20 @@ export function useFindingEditor(onSaved: () => Promise<void> | void) {
         notify(`Не удалось загрузить данные для формы: ${brokenRelated.error}`, 'error')
         return
       }
-      const record = (section.all as { id: string }[]).find((item) => item.id === target.id)
+      const find = () => (section.all as { id: string }[]).find((item) => item.id === target.id)
+      let record = find()
+      if (!record) {
+        // Стор мог быть загружен раньше, чем объект появился (его добавил другой пользователь): перечитываем один раз.
+        await section.reload()
+        record = find()
+      }
       if (!record) {
         // Объект удалили или переименовали после проверки: окно открывать не на чем.
-        notify(`«${target.name}» не найден — запустите проверку заново`, 'error')
+        notify(texts.missing(target.name), 'error')
         return
       }
       close()
+      focus.value = target.focus ?? null
       if (target.type === 'physical_device') device.value = record as Device
       else if (target.type === 'virtual_machine') vm.value = record as VirtualMachine
       else if (target.type === 'container') container.value = record as Container
@@ -110,11 +125,11 @@ export function useFindingEditor(onSaved: () => Promise<void> | void) {
     try {
       await sectionOf(type)?.reload()
       await onSaved()
-      notify('Сохранено. Проверка обновлена', 'success')
+      notify(texts.saved, 'success')
     } catch (err) {
       notifyError(err)
     }
   }
 
-  return { device, vm, container, system, connection, opening, open, close, saved }
+  return { device, focus, vm, container, system, connection, opening, open, close, saved }
 }
