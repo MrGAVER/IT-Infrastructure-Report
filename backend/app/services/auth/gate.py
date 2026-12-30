@@ -18,6 +18,7 @@ from ... import db as db_module
 from ...constants import UserRole
 from ...models import User
 from ..actor_context import Actor, current_actor
+from ..request_path import route_path
 from ._common import request_client_ip
 from .session_cookie import SESSION_COOKIE_NAME, clear_session_cookie, session_token_from_headers
 from .proxy_headers import warn_once_if_proxy_untrusted
@@ -132,7 +133,7 @@ class AuthGateMiddleware:
             await self.app(scope, receive, send)
             return
         request = Request(scope)
-        path = scope["path"]  # тот же путь, по которому выбирает обработчик маршрутизатор: request.url.path разбирает его повторно
+        path = route_path(scope)
         if not path.startswith("/api/"):
             await self.app(scope, receive, send)
             return

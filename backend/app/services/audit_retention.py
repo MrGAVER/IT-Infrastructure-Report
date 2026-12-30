@@ -43,6 +43,7 @@ from .audit_archive import ARCHIVE_COLUMNS, AuditArchive, AuditArchiveError, aud
 from .crud import audit
 from .timeutil import utcnow_naive
 from .db_locks import lock_for_write
+from .sql_batching import chunked
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,6 @@ SETTINGS_ID = "singleton"
 AUDIT_ENTITY = "audit-settings"  # раздел записей об изменении настроек и об очистке; не 'audit-log' — записи этого раздела audit() не пишет
 BATCH_SIZE = 1000
 MAX_BATCHES_PER_RUN = 100  # 100 000 строк за запуск: страница журнала, открытая на «первой очистке» большого журнала, не зависает надолго
-DELETE_CHUNK = 500  # id в одном DELETE: пакет 1000 строк делится так, чтобы не упереться в предел параметров старых SQLite (999)
 CLEANUP_INTERVAL = timedelta(days=1)
 # Ленивый запуск не принадлежит пользователю, открывшему журнал: запись об очистке подписана «системой», а не его именем.
 SYSTEM_ACTOR = Actor(user_id=None, username="система", ip=None)
@@ -166,10 +166,9 @@ def _has_expired(session: Session, cutoff: datetime) -> bool:
 
 
 def _delete_by_ids(session: Session, ids: Sequence[str]) -> int:
-    """Удаляет ровно перечисленные записи (теми же id, что попали в архив), порциями по DELETE_CHUNK. Возвращает число удалённых строк."""
+    """Удаляет ровно перечисленные записи (теми же id, что попали в архив), порциями. Возвращает число удалённых строк."""
     deleted = 0
-    for start in range(0, len(ids), DELETE_CHUNK):
-        chunk = ids[start : start + DELETE_CHUNK]
+    for chunk in chunked(ids):
         statement = delete(AuditLog).where(AuditLog.id.in_(chunk)).execution_options(synchronize_session=False)
         deleted += session.execute(statement).rowcount or 0
     return deleted

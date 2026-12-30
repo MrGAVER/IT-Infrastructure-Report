@@ -28,7 +28,7 @@ from app.models import (
     VLAN,
 )
 from app.registry import MODEL_MAP
-from app.services import catalog_usage
+from app.services import sql_batching
 from app.services.catalog_usage import CATALOG_REFS, USER_KINDS, usage_counts, usage_records
 
 API = "/api/v1/catalog-usage"
@@ -187,7 +187,7 @@ def test_group_record_lists_template_subinterfaces_using_the_protocol(db_session
 
 
 def test_names_are_loaded_in_batches(db_session, monkeypatch):
-    monkeypatch.setattr(catalog_usage, "_BATCH", 2)
+    monkeypatch.setattr(sql_batching, "IN_CHUNK_SIZE", 2)
     interface_type = _add(db_session, InterfaceType(name="Test-type"))
     device = _device(db_session, "SN-1", system_name="sw-1")
     for number in range(5):

@@ -19,7 +19,7 @@ const entry = {
   has_snapshot: true,
 }
 
-async function mountView(status = 200, busy_addresses: string[] = []) {
+async function mountView(status = 200, busy_addresses: string[] = [], duplicate_name: string | null = null) {
   const page = { items: [entry], total: 1, offset: 0, limit: 10, summary: { total: 1, by_action: {} }, entity_types: [] }
   const calls: string[] = []
   vi.stubGlobal(
@@ -27,7 +27,8 @@ async function mountView(status = 200, busy_addresses: string[] = []) {
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? 'GET'} ${url}`)
       if (url.endsWith('/restore')) {
-        const body = status === 200 ? { rows: 4, skipped_links: 0, busy_addresses } : { detail: { code: 'INTEGRITY_ERROR', message: 'Запись уже есть' } }
+        const body =
+          status === 200 ? { rows: 4, skipped_links: 0, busy_addresses, duplicate_name } : { detail: { code: 'INTEGRITY_ERROR', message: 'Запись уже есть' } }
         return new Response(JSON.stringify(body), { status })
       }
       return new Response(JSON.stringify(url.includes('/audit-log') ? page : { items: [], total: 0 }))
@@ -87,5 +88,18 @@ describe('AuditLogView.vue — восстановление', () => {
     await flushPromises()
 
     expect(useToast().toasts.at(-1)).toMatchObject({ type: 'warning', message: expect.stringContaining('10.6.6.6') })
+  })
+
+  it('занятое за это время системное имя показывается предупреждением', async () => {
+    vi.stubGlobal(
+      'confirm',
+      vi.fn(() => true),
+    )
+    const { wrapper } = await mountView(200, [], 'core-sw')
+
+    await wrapper.find('.restore-btn').trigger('click')
+    await flushPromises()
+
+    expect(useToast().toasts.at(-1)).toMatchObject({ type: 'warning', message: 'Системное имя «core-sw» теперь есть и у другого устройства' })
   })
 })

@@ -276,10 +276,10 @@ def populate_sheet3(ws3: Worksheet, d: ReportData) -> list[Any]:
     spans: list[Any] = []
     previous = object()
     for device_id, row in connection_rows_by_device(d):
-        append_safe_row(ws3, row)
+        row_index = append_safe_row(ws3, row)
         if device_id == previous:
-            spans[-1] = (spans[-1][0], ws3.max_row)
+            spans[-1] = (spans[-1][0], row_index)
         else:
-            spans.append((ws3.max_row, ws3.max_row))
+            spans.append((row_index, row_index))
             previous = device_id
     return spans

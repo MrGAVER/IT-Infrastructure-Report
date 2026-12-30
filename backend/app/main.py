@@ -51,6 +51,7 @@ from .services.network_access import (
 from .services.audit_retention import run_scheduled_cleanup_in_own_session, warn_if_retention_shortens_known_client_window
 from .services.consistency.approvals import rekey_legacy_approvals
 from .services.port_sync_store import ensure_default_rules
+from .services.request_text import CleanRequestTextMiddleware
 from .services.runtime import AppRuntime
 from .services.openapi_errors import install_error_formats
 from .services.request_errors import request_validation_handler
@@ -219,6 +220,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     application.state.allowed_client_networks = allowed_client_networks
     application.state.runtime = AppRuntime()
 
+    # Самый внутренний слой: тело читается и чистится только после всех проверок доступа.
+    application.add_middleware(CleanRequestTextMiddleware)
     application.add_middleware(AuthGateMiddleware)
     install_http_security(
         application,

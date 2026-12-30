@@ -68,8 +68,8 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
 from .computed import local_timestamp_suffix
-from .excel_layout import text_capacity, wrap_lines
-from .excel_safety import guard_text_cell
+from .excel_layout import merge_disjoint, text_capacity, wrap_lines
+from .excel_safety import excel_value, guard_text_cell
 from .report_engine import (
     _FILTER_OPS,
     ReportBuilderError,
@@ -81,6 +81,7 @@ from .report_engine import (
     validate_path,
 )
 from .report_formula import substitute_formula_params
+from .text_safety import clean_text
 
 _CELL_KINDS = {"static", "field", "index", "formula"}
 _ALIGN_H = {"left", "center", "right"}
@@ -468,7 +469,7 @@ def build_xlsx_grid(
     used_titles: set[str] = set()
 
     for sheet in sheets:
-        title = (substitute_params(sheet.get("title", "Лист"), params) or "Лист")[:31]
+        title = (clean_text(substitute_params(sheet.get("title", "Лист"), params)) or "Лист")[:31]
         base, n = title, 2
         while title in used_titles:
             title = f"{base[:28]}({n})"
@@ -485,17 +486,12 @@ def build_xlsx_grid(
             ws.row_dimensions[ri].height = _estimate_row_height(prow["cells"], columns, prow["height"])
             for cell in prow["cells"]:
                 xl_cell = ws.cell(row=ri, column=cell["col"] + 1)
-                xl_cell.value = cell["value"] if cell["value"] != "" else None
+                xl_cell.value = excel_value(cell["value"]) if cell["value"] != "" else None
                 if cell.get("guard_text"):
                     guard_text_cell(xl_cell)
                 _apply_style(xl_cell, cell["style"], is_datetime=cell["is_datetime"])
                 if cell["colspan"] > 1 or cell["rowspan"] > 1:
-                    ws.merge_cells(
-                        start_row=ri,
-                        start_column=cell["col"] + 1,
-                        end_row=ri + cell["rowspan"] - 1,
-                        end_column=cell["col"] + cell["colspan"],
-                    )
+                    merge_disjoint(ws, ri, ri + cell["rowspan"] - 1, cell["col"] + 1, cell["col"] + cell["colspan"])
 
     report_dir.mkdir(parents=True, exist_ok=True)
     path = report_dir / f"{safe_report_filename(template_name)}_{local_timestamp_suffix()}.xlsx"

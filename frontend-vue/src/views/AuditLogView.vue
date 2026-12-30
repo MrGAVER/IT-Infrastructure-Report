@@ -28,10 +28,14 @@ async function restore(entry: AuditLogEntry) {
   if (restoringId.value || !confirm('Восстановить удалённое по этому снимку?')) return
   restoringId.value = entry.id
   try {
-    const done = await api.post<{ rows: number; skipped_links: number; busy_addresses?: string[] }>(`/audit-log/${encodeURIComponent(entry.id)}/restore`, {})
+    const done = await api.post<{ rows: number; skipped_links: number; busy_addresses?: string[]; duplicate_name?: string | null }>(
+      `/audit-log/${encodeURIComponent(entry.id)}/restore`,
+      {},
+    )
     const skipped = done.skipped_links ? `; не возвращено ссылок (уже заняты другими): ${done.skipped_links}` : ''
     notify(`Восстановлено строк: ${done.rows}${skipped}`, 'success')
     if (done.busy_addresses?.length) notify(`Эти адреса теперь заняты и другими записями: ${done.busy_addresses.join(', ')}`, 'warning')
+    if (done.duplicate_name) notify(`Системное имя «${done.duplicate_name}» теперь есть и у другого устройства`, 'warning')
     resetRegistryStores()
     await Promise.all([catalogs.reload(), log.load()])
   } catch (err) {

@@ -44,7 +44,7 @@ from sqlalchemy.orm import Session
 
 from .report_meta import build_entity_metadata
 
-_PARAM_TOKEN_RE = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
+PARAM_TOKEN_RE = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
 _FILENAME_UNSAFE = re.compile(r'[\\/:*?"<>|]+')
 
 
@@ -238,7 +238,7 @@ def substitute_params(text: str | None, params: dict[str, Any]) -> str:
     """Текст с подставленными `{{ключ}}`. Для формул Excel — не эта функция, а `report_formula.substitute_formula_params`."""
     if not text:
         return ""
-    return _PARAM_TOKEN_RE.sub(lambda match: str(param_value(match.group(1).strip(), params)), text)
+    return PARAM_TOKEN_RE.sub(lambda match: str(param_value(match.group(1).strip(), params)), text)
 
 
 # Операторы фильтра: имя -> предикат от (текст поля, значение фильтра), оба уже приведены к нижнему регистру без краёв. Добавить оператор —

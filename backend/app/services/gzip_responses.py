@@ -16,6 +16,8 @@ from __future__ import annotations
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .request_path import route_path
+
 API_PREFIX = "/api/v1/"
 # Сегменты пути, при которых ответ сжимать нельзя или незачем (см. докстринг модуля).
 _EXCLUDED_PREFIXES = ("/api/v1/auth/",)
@@ -38,7 +40,7 @@ class SelectiveGZipMiddleware:
         self._gzip = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=compresslevel)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["method"] == "GET" and is_compressible_path(scope["path"]):
+        if scope["type"] == "http" and scope["method"] == "GET" and is_compressible_path(route_path(scope)):
             await self._gzip(scope, receive, send)
         else:
             await self.app(scope, receive, send)

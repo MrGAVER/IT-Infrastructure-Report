@@ -22,6 +22,7 @@ from .report_engine import (
     safe_report_filename,
     substitute_params,
 )
+from .text_safety import clean_text
 
 
 def _sheet_rows(ctx: ReportContext, sheet: dict[str, Any], params: dict[str, Any]) -> list[list[Any]]:
@@ -50,13 +51,13 @@ def _sheet_rows(ctx: ReportContext, sheet: dict[str, Any], params: dict[str, Any
 
 def _add_heading(doc: Any, ctx: ReportContext, block: dict[str, Any], params: dict[str, Any]) -> None:
     level = max(0, min(int(block.get("level", 1)), 9))
-    doc.add_heading(substitute_params(block.get("text", ""), params), level=level)
+    doc.add_heading(clean_text(substitute_params(block.get("text", ""), params)), level=level)
 
 
 def _add_paragraph(doc: Any, ctx: ReportContext, block: dict[str, Any], params: dict[str, Any]) -> None:
     from docx.enum.text import WD_ALIGN_PARAGRAPH
 
-    paragraph = doc.add_paragraph(substitute_params(block.get("text", ""), params))
+    paragraph = doc.add_paragraph(clean_text(substitute_params(block.get("text", ""), params)))
     if block.get("align") == "center":
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
@@ -74,11 +75,11 @@ def _add_table(doc: Any, ctx: ReportContext, block: dict[str, Any], params: dict
     table.style = "Light Grid Accent 1"
     header_cells = table.rows[0].cells
     for i, column in enumerate(columns):
-        header_cells[i].text = substitute_params(column.get("header", ""), params)
+        header_cells[i].text = clean_text(substitute_params(column.get("header", ""), params))
     for data_row in rows:
         cells = table.add_row().cells
         for i, value in enumerate(data_row):
-            cells[i].text = "" if value is None else str(value)
+            cells[i].text = "" if value is None else clean_text(str(value))
 
 
 # Тип блока docx-шаблона -> функция, дописывающая блок в документ. Новый тип блока — одна строка здесь (и проверка в

@@ -11,9 +11,11 @@ from datetime import datetime, timezone
 import pytest
 from deletion_world import API, RES, WORLDS, create, dump, first_id, rich_device, rich_vm
 
-from app.models import AuditLog
+from app.models import AuditLog, Base
+from app.services import sql_batching
 from app.services.deletion_plan import summarize
 from app.services.audit_archive import ARCHIVE_COLUMNS, AuditArchive
+from app.services.deletion_restore import _busy_addresses
 
 
 def _delete(client, resource: str, item_id: str) -> str:
@@ -133,3 +135,27 @@ def test_restore_warns_about_addresses_taken_meanwhile(client):
 def test_audit_summary_keeps_abbreviations():
     entries = [{"label": label, "count": 1} for label in ("Порты", "VLAN устройства", "Установленное ПО (на ВМ)")]
     assert summarize(entries) == "порты: 1; VLAN устройства: 1; установленное ПО: 1"
+
+
+def test_restore_warns_when_the_system_name_was_taken_meanwhile(client):
+    kind = first_id(client, "device-types")
+    old = create(client, "devices", device_type_id=kind, serial_number="OLD", system_name="core-sw")
+    entry_id = _delete(client, "devices", old["id"])
+    create(client, "devices", device_type_id=kind, serial_number="NEW", system_name="core-sw")
+
+    response = _restore(client, entry_id)
+
+    assert response.status_code == 200 and response.json()["duplicate_name"] == "core-sw"
+    note = client.get(f"{API}/audit-log", params={"action": "CREATE"}).json()["items"][0]["details"]
+    assert "core-sw" in note
+
+
+def test_busy_addresses_are_checked_beyond_the_first_chunk(client, db_session, monkeypatch):
+    monkeypatch.setattr(sql_batching, "IN_CHUNK_SIZE", 2)
+    addresses = ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.9"]
+    table = Base.metadata.tables["ip_addresses"]
+    rows = [{"ip_address": address} for address in addresses]
+    for number, address in enumerate([*addresses, "10.0.0.9"]):
+        db_session.execute(table.insert().values(id=f"ip-{number}", owner_type="interface", owner_id="x", ip_address=address))
+
+    assert _busy_addresses({"ip_addresses": rows}, db_session) == ["10.0.0.9"]

@@ -43,6 +43,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..constants import ErrorCode
+from .request_path import route_path
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +151,7 @@ class SameOriginGuardMiddleware:
         self.trust_forwarded_host = trust_forwarded_host
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["method"] in UNSAFE_METHODS and scope["path"].startswith(PROTECTED_PREFIX):
+        if scope["type"] == "http" and scope["method"] in UNSAFE_METHODS and route_path(scope).startswith(PROTECTED_PREFIX):
             headers = Headers(scope=scope)
             if is_cross_origin_request(
                 headers,

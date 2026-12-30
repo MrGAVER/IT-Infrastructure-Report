@@ -6,8 +6,8 @@ reporting/ (`ws.append(...)` в populate_sheet1..4), services/audit_export.py и
 в имя устройства/ИС/примечание значение вида "=HYPERLINK(...)", а получатель отчёта (часто с более высокими правами)
 выполнит эту формулу, просто открыв файл в Excel.
 
-Защита делается на уровне ячейки, а не правкой значения. Раньше к значению дописывался апостроф, но в файле он обычный
-символ и в Excel ВИДЕН («'+7 495…», «'-core» вместо «+7 495…», «-core»). Теперь значение остаётся как есть, а ячейка
+Защита делается на уровне ячейки, а не правкой значения: дописанный апостроф был бы обычным символом и виден в Excel.
+Значение остаётся как есть, а ячейка
 
   • получает тип «строка» (`data_type = "s"`): значение хранится как текст, формулой <f> оно не станет;
   • получает стилевой признак `quotePrefix` — тот самый «невидимый апостроф» Excel: текст показывается без апострофа, а если
@@ -19,6 +19,8 @@ reporting/ (`ws.append(...)` в populate_sheet1..4), services/audit_export.py и
 from __future__ import annotations
 
 from typing import Any
+
+from .text_safety import clean_text
 
 # «=», «+», «-», «@» — ведущие символы, которые Excel трактует как начало формулы; табуляция и возврат каретки — по
 # рекомендации OWASP: Excel отбрасывает их перед разбором, и "\t=cmd|..." иначе проходил бы мимо проверки.
@@ -46,8 +48,19 @@ def guard_text_cell(cell: Any) -> None:
         cell.quotePrefix = True
 
 
-def append_safe_row(worksheet: Any, row: list[Any]) -> None:
-    """worksheet.append(row) с защитой каждой ячейки строки (обычный лист; для write-only — guard_text_cell на WriteOnlyCell)."""
-    worksheet.append(row)
-    for cell in worksheet[worksheet.max_row]:
-        guard_text_cell(cell)
+def excel_value(value: Any) -> Any:
+    """Значение для ячейки: из строк убраны символы, на которых openpyxl падает (services/text_safety)."""
+    return clean_text(value) if isinstance(value, str) else value
+
+
+def append_safe_row(worksheet: Any, row: list[Any]) -> int:
+    """worksheet.append(row) с очисткой и защитой каждой ячейки; возвращает номер добавленной строки. Только обычный лист
+    (для write-only — excel_value и guard_text_cell на WriteOnlyCell).
+
+    Номер берётся из счётчика листа: ``max_row`` обходит все ячейки, и вызов на каждой строке делал построение квадратичным.
+    Счётчик приватный — версия openpyxl закреплена в requirements.lock, поведение проверяет test_report_build_cost.py."""
+    worksheet.append([excel_value(value) for value in row])
+    row_index: int = worksheet._current_row
+    for column in range(1, len(row) + 1):
+        guard_text_cell(worksheet.cell(row=row_index, column=column))
+    return row_index

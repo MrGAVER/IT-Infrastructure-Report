@@ -86,6 +86,7 @@ from .diagram_icons import MAX_PORT_TICKS, IconLookups, build_device_icon
 from .port_config import DEFAULT_VLAN_MODE, VLAN_MODE_TRUNK
 from .port_vlans import carries_all_vlans, effective_vlan_ids
 from .registry_revision import has_uncommitted_writes, registry_revision
+from .text_safety import clean_tree
 
 GROUP_DIMENSIONS = ("structural_unit", "vlan", "building", "device_category")
 UNASSIGNED_DIMENSION_VALUE = "none"
@@ -664,7 +665,8 @@ def build_graph(session: Session, saved_diagram: SavedDiagram, *, node_positions
             continue  # внутригрупповое ребро — не рисуется (раздел 4.4 ТЗ)
         edges.append(build_edge(connection, ctx, source_node_id, target_node_id))
 
-    return {"nodes": nodes, "edges": edges}
+    # Граф — общий вход трёх экспортёров: записи, сохранённые до чистки входных данных, не должны портить файл.
+    return clean_tree({"nodes": nodes, "edges": edges})
 
 
 # --- Кэш графа для чтения ----------------------------------------------------------------------------------------------

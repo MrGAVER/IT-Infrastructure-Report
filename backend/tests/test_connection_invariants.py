@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.models import Connection
-from app.services import interface_connections, validation
+from app.services import interface_connections, sql_batching, validation
 from app.services.validation import lock_interfaces, validate_connection
 from connection_support import make_world
 
@@ -99,7 +99,7 @@ class TestLockInterfaces:
         assert sql.count("'p-3'") == 1, "повторы и пустые значения отбрасываются"
 
     def test_many_ports_are_locked_in_ascending_chunks(self, monkeypatch):
-        monkeypatch.setattr(validation, "_LOCK_CHUNK", 3)
+        monkeypatch.setattr(sql_batching, "IN_CHUNK_SIZE", 3)
         session = _FakeSession("postgresql")
         lock_interfaces(session, [f"id-{n:02d}" for n in reversed(range(7))])
         locked = [next(iter(statement.compile(dialect=postgresql.dialect()).params.values())) for statement in session.statements]

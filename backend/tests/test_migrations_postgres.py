@@ -598,3 +598,18 @@ class TestMigrationsThatMoveData:
                 connection.execute(sa.text("SELECT operating_system_id FROM physical_devices WHERE id = :d"), {"d": device}).scalar_one()
                 == os_id
             )
+
+    def test_forbidden_characters_are_stripped_and_a_collision_is_numbered(self, scratch):
+        """b7d2f4a9c1e6: после нарушения уникальности PostgreSQL продолжает транзакцию только благодаря savepoint."""
+        revision = "b7d2f4a9c1e6"
+        scratch.upgrade(_down_revision(revision))
+        with scratch.engine.begin() as connection:
+            insert_row(connection, "manufacturers", name="Acme")
+            twin = insert_row(connection, "manufacturers", name="Ac\x01me")
+            other = insert_row(connection, "manufacturers", name="Be\x0bta")
+        scratch.upgrade(revision)
+        with scratch.engine.connect() as connection:
+            names = dict(
+                connection.execute(sa.text("SELECT id, name FROM manufacturers WHERE id IN (:a, :b)"), {"a": twin, "b": other}).all()
+            )
+        assert names == {twin: "Acme (2)", other: "Be ta"}

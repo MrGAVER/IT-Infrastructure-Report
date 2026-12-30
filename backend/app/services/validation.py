@@ -21,6 +21,7 @@ from ..models import (
     DeviceStackMember,
     ProtocolPortCatalog,
 )
+from .sql_batching import chunked
 
 # Формат IPv4/длина префикса проверялись только на клиенте
 # (frontend-vue/src/utils/ipValidation.ts) — прямой запрос к API мимо формы (или старый
@@ -201,9 +202,6 @@ def validate_support_method_organization(data: dict[str, Any], session: Session)
         raise HTTPException(422, "Выбранный способ оказания техподдержки принадлежит другой организации технической поддержки")
 
 
-_LOCK_CHUNK = 500  # число id в одном запросе блокировки: у psycopg число параметров одного запроса ограничено
-
-
 def lock_interfaces(session: Session, interface_ids: Iterable[str | None]) -> None:
     """Блокирует строки портов (``SELECT ... FOR UPDATE``) до конца транзакции — только на PostgreSQL.
 
@@ -219,8 +217,7 @@ def lock_interfaces(session: Session, interface_ids: Iterable[str | None]) -> No
     if session.get_bind().dialect.name != "postgresql":
         return
     ids = sorted({interface_id for interface_id in interface_ids if interface_id})
-    for start in range(0, len(ids), _LOCK_CHUNK):
-        chunk = ids[start : start + _LOCK_CHUNK]
+    for chunk in chunked(ids):
         lock = select(DeviceInterface.id).where(DeviceInterface.id.in_(chunk)).order_by(DeviceInterface.id).with_for_update()
         session.execute(lock)
 
