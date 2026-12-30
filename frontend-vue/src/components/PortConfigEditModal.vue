@@ -76,12 +76,12 @@ const vlanLabel = (o: VLANDefinition) => `VLAN ${o.vlan_id}${o.name ? ` · ${o.n
       <div class="modal-head">
         <h2>Порт «{{ own.name }}» · {{ own.deviceLabel }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" :disabled="saving" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
       <div v-if="errorMessage" class="form-error" role="alert" data-error>
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         <span>{{ errorMessage }}</span>
       </div>
 

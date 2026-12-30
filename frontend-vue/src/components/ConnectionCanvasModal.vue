@@ -285,7 +285,7 @@ const dragLinePath = computed(() => {
       <div class="modal-head">
         <h2 :id="titleId">Визуальный режим подключений</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
@@ -300,7 +300,7 @@ const dragLinePath = computed(() => {
       <div class="canvas-toolbar">
         <SearchableSelect v-model="addDeviceId" :options="availableDeviceOptions" placeholder="Добавить устройство на схему…" />
         <button type="button" class="btn btn-secondary" :disabled="!addDeviceId" @click="addDevice">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           Добавить
         </button>
         <p class="hint-small canvas-hint">Перетащите точку у порта на порт другого устройства, чтобы создать подключение.</p>
@@ -320,7 +320,7 @@ const dragLinePath = computed(() => {
                 deviceById(deviceId) ? deviceLabel(deviceById(deviceId)!) : '—'
               }}</span>
               <button type="button" class="node-remove" aria-label="Убрать устройство со схемы" @click="removeDevice(deviceId)">
-                <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+                <svg class="icon"><use :href="$icon('i-x')" /></svg>
               </button>
             </div>
             <div v-if="!interfacesOf(deviceId).length" class="node-empty">Нет портов</div>

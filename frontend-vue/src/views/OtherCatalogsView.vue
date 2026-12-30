@@ -193,7 +193,7 @@ async function onDeleted() {
         <div class="content-head">
           <h2>{{ QUICK_ADD_LABELS[selected] ?? selected }}</h2>
           <button v-if="auth.canWrite" type="button" class="btn btn-primary" :disabled="!fields.length" @click="openCreate">
-            <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+            <svg class="icon"><use :href="$icon('i-plus')" /></svg>
             Добавить
           </button>
         </div>
@@ -201,7 +201,7 @@ async function onDeleted() {
         <div v-if="fields.length && records.length" class="filter-bar list-toolbar catalog-toolbar">
           <div class="filter-fields">
             <div class="search-box">
-              <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+              <svg class="icon"><use :href="$icon('i-search')" /></svg>
               <input
                 v-model="search"
                 type="text"

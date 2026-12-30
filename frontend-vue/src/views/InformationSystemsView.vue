@@ -100,7 +100,7 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
     <div class="filter-bar list-toolbar">
       <div class="filter-fields">
         <div class="search-box">
-          <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+          <svg class="icon"><use :href="$icon('i-search')" /></svg>
           <input
             v-model="systems.search"
             type="text"
@@ -122,11 +122,11 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
 
       <div class="filter-actions">
         <button class="btn btn-secondary" :disabled="systems.loading" @click="systems.reload()">
-          <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+          <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
           Обновить
         </button>
         <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreate">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           Добавить ИС
         </button>
       </div>
@@ -134,7 +134,7 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
 
     <div class="table-card card">
       <div v-if="systems.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ systems.error }}
       </div>
       <div v-else-if="systems.loading && !systems.loaded" class="loading-banner">Загрузка реестра информационных систем…</div>
@@ -177,13 +177,13 @@ const cryptoCount = () => systems.all.filter((s) => s.crypto_protection_enabled)
               <td>
                 <div class="row-actions">
                   <button type="button" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="openEdit(s)">
-                    <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+                    <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
                   </button>
                   <button v-if="auth.canWrite" type="button" aria-label="Копировать" @click="openCopy(s)">
-                    <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
+                    <svg class="icon"><use :href="$icon('i-copy')" /></svg>
                   </button>
                   <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="deleteTarget = s">
-                    <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                    <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                   </button>
                 </div>
               </td>

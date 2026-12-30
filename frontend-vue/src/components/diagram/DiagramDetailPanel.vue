@@ -23,7 +23,7 @@ function groupKeyFromNodeId(id: string): string {
     <div class="panel-head">
       <span class="panel-title">{{ node ? (node.type === 'group' ? 'Группа' : 'Устройство') : 'Подключение' }}</span>
       <button class="icon-btn" type="button" aria-label="Закрыть" @click="emit('close')">
-        <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+        <svg class="icon"><use :href="$icon('i-x')" /></svg>
       </button>
     </div>
 

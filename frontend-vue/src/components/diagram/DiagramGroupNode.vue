@@ -15,7 +15,7 @@ defineProps<NodeProps<DiagramGroupNodeData>>()
   <div class="diagram-group-node" :class="{ selected }" :style="{ width: `${NODE_WIDTH}px`, height: `${NODE_HEIGHT}px` }" :title="'Развернуть: ' + data.label">
     <Handle type="target" :position="Position.Top" />
     <Handle type="source" :position="Position.Bottom" />
-    <svg class="icon"><use href="/icons.svg#i-layers" /></svg>
+    <svg class="icon"><use :href="$icon('i-layers')" /></svg>
     <div class="label">{{ data.label }}</div>
   </div>
 </template>

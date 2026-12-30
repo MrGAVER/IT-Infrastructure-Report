@@ -148,7 +148,7 @@ async function removeConnection(c: Connection) {
     </div>
 
     <div v-if="dashboard.summary.mismatch > 0" class="mismatch-banner" role="status">
-      <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+      <svg class="icon"><use :href="$icon('i-alert')" /></svg>
       <span>Найдено подключений с различающейся конфигурацией портов-соседей (роль, режим, VLAN): {{ dashboard.summary.mismatch }}.</span>
       <button
         v-if="dashboard.portConfigFilter !== 'mismatch'"
@@ -164,7 +164,7 @@ async function removeConnection(c: Connection) {
     <div class="filter-bar list-toolbar">
       <div class="filter-fields">
         <div class="search-box">
-          <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+          <svg class="icon"><use :href="$icon('i-search')" /></svg>
           <input
             v-model="dashboard.search"
             type="text"
@@ -205,15 +205,15 @@ async function removeConnection(c: Connection) {
       <!-- Кнопка схемы — в группе действий справа, а не отдельным элементом панели: перенос выбрасывал её одну на вторую строку. -->
       <div class="filter-actions">
         <button class="btn btn-secondary" :disabled="dashboard.loading" @click="dashboard.refreshAfterChange()">
-          <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+          <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
           Обновить
         </button>
         <button class="btn btn-secondary" @click="canvasOpen = true">
-          <svg class="icon"><use href="/icons.svg#i-sitemap" /></svg>
+          <svg class="icon"><use :href="$icon('i-sitemap')" /></svg>
           Визуальный режим
         </button>
         <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreate">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           Добавить подключение
         </button>
       </div>
@@ -221,7 +221,7 @@ async function removeConnection(c: Connection) {
 
     <div class="table-card card">
       <div v-if="dashboard.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ dashboard.error }}
       </div>
       <div v-else-if="dashboard.loading && !dashboard.loaded" class="loading-banner">Загрузка реестра подключений…</div>

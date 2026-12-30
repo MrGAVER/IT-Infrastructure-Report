@@ -18,7 +18,7 @@ const open = ref(false)
 <template>
   <template v-if="auth.canViewAuditLog">
     <button type="button" class="btn btn-secondary" data-testid="audit-settings-open" @click="open = true">
-      <svg class="icon"><use href="/icons.svg#i-settings" /></svg>
+      <svg class="icon"><use :href="$icon('i-settings')" /></svg>
       Настройки аудита
     </button>
     <AuditSettingsModal v-if="open" @close="open = false" @saved="(result) => emit('saved', result)" />

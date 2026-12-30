@@ -84,14 +84,14 @@ function onQuickAdded(index: number, record: CatalogItem) {
         @input="updateField(i, { description: ($event.target as HTMLInputElement).value })"
       />
       <button type="button" class="icon-btn danger" aria-label="Удалить протокол" @click="removeRow(i)">
-        <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+        <svg class="icon"><use :href="$icon('i-trash')" /></svg>
       </button>
     </div>
 
     <div v-if="duplicateMessage" class="dup-error" role="alert">{{ duplicateMessage }}</div>
 
     <button type="button" class="btn btn-secondary add-btn" @click="addRow">
-      <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+      <svg class="icon"><use :href="$icon('i-plus')" /></svg>
       Протокол
     </button>
   </div>

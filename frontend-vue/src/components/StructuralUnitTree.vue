@@ -17,7 +17,7 @@ function isSelected(id: string) {
     <li v-for="node in nodes" :key="node.id">
       <details v-if="node.children.length" open>
         <summary>
-          <svg class="icon chev"><use href="/icons.svg#i-chevd" /></svg>
+          <svg class="icon chev"><use :href="$icon('i-chevd')" /></svg>
           <label @click.stop>
             <input type="checkbox" :checked="isSelected(node.id)" @change="emit('toggle', node.id)" />
             {{ node.name }}

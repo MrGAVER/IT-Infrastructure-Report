@@ -118,7 +118,7 @@ async function removeRack(r: Rack) {
     <div class="toolbar">
       <p class="hint">Здания → помещения → стойки. Удаление здания/помещения возможно только когда в нём не осталось вложенных записей.</p>
       <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreateBuilding">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Добавить здание
       </button>
     </div>
@@ -132,9 +132,9 @@ async function removeRack(r: Rack) {
       <div v-for="b in catalogs.items['buildings'] ?? []" :key="b.id" class="building card">
         <div class="row building-row">
           <button type="button" class="expand-btn" @click="toggleBuilding(b.id)">
-            <svg class="icon chev" :class="{ open: expandedBuildings.has(b.id) }"><use href="/icons.svg#i-chevd" /></svg>
+            <svg class="icon chev" :class="{ open: expandedBuildings.has(b.id) }"><use :href="$icon('i-chevd')" /></svg>
           </button>
-          <svg class="icon type-icon"><use href="/icons.svg#i-building" /></svg>
+          <svg class="icon type-icon"><use :href="$icon('i-building')" /></svg>
           <div class="row-main">
             <span class="row-name">{{ b.name }}</span>
             <span v-if="b.address" class="row-sub">{{ b.address }}</span>
@@ -142,13 +142,13 @@ async function removeRack(r: Rack) {
           <span class="count-badge">{{ roomsOf(b.id).length }} помещ.</span>
           <div class="row-actions">
             <button v-if="auth.canWrite" type="button" aria-label="Добавить помещение" @click="openCreateRoom(b.id)">
-              <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+              <svg class="icon"><use :href="$icon('i-plus')" /></svg>
             </button>
             <button type="button" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="openEditBuilding(b)">
-              <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+              <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
             </button>
             <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="removeBuilding(b)">
-              <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+              <svg class="icon"><use :href="$icon('i-trash')" /></svg>
             </button>
           </div>
         </div>
@@ -158,19 +158,19 @@ async function removeRack(r: Rack) {
           <div v-for="r in roomsOf(b.id)" :key="r.id" class="room">
             <div class="row room-row">
               <button type="button" class="expand-btn" @click="toggleRoom(r.id)">
-                <svg class="icon chev" :class="{ open: expandedRooms.has(r.id) }"><use href="/icons.svg#i-chevd" /></svg>
+                <svg class="icon chev" :class="{ open: expandedRooms.has(r.id) }"><use :href="$icon('i-chevd')" /></svg>
               </button>
               <span class="row-name">{{ r.name }}</span>
               <span class="count-badge">{{ racksOf(r.id).length }} стоек</span>
               <div class="row-actions">
                 <button v-if="auth.canWrite" type="button" aria-label="Добавить стойку" @click="openCreateRack(r.id)">
-                  <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+                  <svg class="icon"><use :href="$icon('i-plus')" /></svg>
                 </button>
                 <button type="button" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="openEditRoom(r)">
-                  <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+                  <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
                 </button>
                 <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="removeRoom(r)">
-                  <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                  <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                 </button>
               </div>
             </div>
@@ -182,10 +182,10 @@ async function removeRack(r: Rack) {
                 <span v-if="rack.height_u" class="mono rack-height">{{ rack.height_u }}U</span>
                 <div class="row-actions">
                   <button type="button" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="openEditRack(rack)">
-                    <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+                    <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
                   </button>
                   <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="removeRack(rack)">
-                    <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                    <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                   </button>
                 </div>
               </div>

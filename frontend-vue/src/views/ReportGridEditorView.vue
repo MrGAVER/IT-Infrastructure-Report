@@ -64,7 +64,7 @@ const { previewOpen, previewLoading, previewError, previewResult, runPreview, cl
 
     <template v-else-if="errorMessage && !template">
       <div class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
       <button type="button" class="btn btn-secondary" @click="backToList">← К списку шаблонов</button>
@@ -94,7 +94,7 @@ const { previewOpen, previewLoading, previewError, previewResult, runPreview, cl
       </div>
 
       <div v-if="errorMessage" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
 
@@ -170,7 +170,7 @@ const { previewOpen, previewLoading, previewError, previewResult, runPreview, cl
         <div class="preview-panel-head">
           <b>Предпросмотр (первые записи каждой повторяющейся строки)</b>
           <button type="button" class="icon-btn" aria-label="Закрыть предпросмотр" @click="closePreview">
-            <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+            <svg class="icon"><use :href="$icon('i-x')" /></svg>
           </button>
         </div>
         <p v-if="previewLoading" class="loading-hint">Строим предпросмотр…</p>

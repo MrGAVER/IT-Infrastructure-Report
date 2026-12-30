@@ -5,7 +5,9 @@
 // поведение, что и в проде, где FastAPI отдаёт собранный dist/ со своего же origin
 // (см. backend/app/main.py:spa_fallback: отдаёт index.html из FRONTEND_DIR).
 // Благодаря этому не нужен CORS в dev и не нужно переключать base URL между режимами.
-const API_BASE = '/api/v1'
+import { withBase } from '../appBase'
+
+const API_BASE = withBase('/api/v1')
 
 // --- Сессия входа (см. stores/auth.ts) -------------------------------------------------------
 // Токен сессии интерфейс НЕ хранит и не видит: сервер при входе ставит HttpOnly-cookie `itr_session` (SameSite=Strict, Path=/api),

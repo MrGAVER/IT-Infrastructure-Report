@@ -104,7 +104,7 @@ function hostLabel(id: string | null) {
 
     <div class="filter-bar">
       <div class="search-box">
-        <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+        <svg class="icon"><use :href="$icon('i-search')" /></svg>
         <input v-model="vms.search" type="text" placeholder="Поиск по названию, назначению…" />
       </div>
       <label class="unbound-filter" title="Виртуальные машины без физического устройства-хоста: их отмечает проверка данных">
@@ -113,18 +113,18 @@ function hostLabel(id: string | null) {
       </label>
       <div class="spacer"></div>
       <button class="btn btn-secondary" :disabled="vms.loading" @click="vms.reload()">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Обновить
       </button>
       <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreate">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Добавить ВМ
       </button>
     </div>
 
     <div class="table-card card">
       <div v-if="vms.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ vms.error }}
       </div>
       <div v-else-if="vms.loading && !vms.loaded" class="loading-banner">Загрузка реестра виртуальных машин…</div>
@@ -153,13 +153,13 @@ function hostLabel(id: string | null) {
               <td>
                 <div class="row-actions">
                   <button type="button" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="openEdit(vm)">
-                    <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+                    <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
                   </button>
                   <button v-if="auth.canWrite" type="button" aria-label="Копировать" @click="openCopy(vm)">
-                    <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
+                    <svg class="icon"><use :href="$icon('i-copy')" /></svg>
                   </button>
                   <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="deleteTarget = vm">
-                    <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                    <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                   </button>
                 </div>
               </td>

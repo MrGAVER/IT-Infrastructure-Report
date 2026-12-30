@@ -58,13 +58,13 @@ function modelLabel(d: Device): string {
     <td>
       <div class="row-actions">
         <button type="button" :aria-label="readOnly ? 'Просмотр' : 'Редактировать'" @click="$emit('edit', device)">
-          <svg class="icon"><use :href="readOnly ? '/icons.svg#i-file' : '/icons.svg#i-edit'" /></svg>
+          <svg class="icon"><use :href="readOnly ? $icon('i-file') : $icon('i-edit')" /></svg>
         </button>
         <button v-if="!readOnly" type="button" aria-label="Копировать" @click="$emit('copy', device)">
-          <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
+          <svg class="icon"><use :href="$icon('i-copy')" /></svg>
         </button>
         <button v-if="!readOnly" type="button" aria-label="Удалить" @click="$emit('remove', device)">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </td>

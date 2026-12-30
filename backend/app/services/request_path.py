@@ -18,3 +18,9 @@ from starlette.types import Scope
 def route_path(scope: Scope) -> str:
     """Путь без ``root_path``; пустая строка, если запрошен сам префикс."""
     return get_route_path(scope)
+
+
+def public_prefix(scope: Scope) -> str:
+    """Префикс публикации для ссылок и cookie: "" или "/infra". Ведущая косая черта одна, поэтому «//чужой-хост» не получится."""
+    trimmed = str(scope.get("root_path", "")).strip("/")
+    return f"/{trimmed}" if trimmed else ""

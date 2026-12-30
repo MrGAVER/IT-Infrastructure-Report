@@ -143,7 +143,7 @@ function onQuickAdded(index: number, record: CatalogItem) {
         data-testid="ports-collapse-toggle"
         @click="toggle"
       >
-        <svg class="icon chev" :class="{ open: !collapsed }"><use href="/icons.svg#i-chevd" /></svg>
+        <svg class="icon chev" :class="{ open: !collapsed }"><use :href="$icon('i-chevd')" /></svg>
         {{ collapsed ? `Развернуть (${modelValue.length})` : 'Свернуть' }}
       </button>
     </div>
@@ -189,7 +189,7 @@ function onQuickAdded(index: number, record: CatalogItem) {
           @input="updateField(i, { description: ($event.target as HTMLInputElement).value })"
         />
         <button v-if="!readonly" type="button" class="icon-btn danger" aria-label="Удалить открытый порт" @click="removeRow(i)">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </template>
@@ -197,7 +197,7 @@ function onQuickAdded(index: number, record: CatalogItem) {
     <div v-if="duplicateMessage" class="dup-error" role="alert">{{ duplicateMessage }}</div>
 
     <button v-if="!readonly" type="button" class="btn btn-secondary add-btn" @click="addRow">
-      <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+      <svg class="icon"><use :href="$icon('i-plus')" /></svg>
       Открытый порт
     </button>
   </div>

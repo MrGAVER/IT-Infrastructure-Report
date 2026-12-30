@@ -109,7 +109,7 @@ async function onCatalogRecordChanged() {
       <div class="modal-head">
         <h2 :id="titleId">Где используется «{{ itemLabel }}»</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
@@ -123,7 +123,7 @@ async function onCatalogRecordChanged() {
         <div class="filter-bar list-toolbar">
           <div class="filter-fields">
             <div class="search-box">
-              <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+              <svg class="icon"><use :href="$icon('i-search')" /></svg>
               <input v-model="search" type="text" placeholder="Поиск по типу и названию…" aria-label="Поиск по списку использующих записей" />
             </div>
             <span v-if="search.trim()" class="found-count" role="status">Найдено {{ total }} из {{ records.length }}</span>

@@ -102,12 +102,12 @@ onMounted(load)
       <div class="modal-head">
         <h2>{{ title ?? 'Согласование портов по правилам' }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
       <div v-if="errorMessage" class="form-error" role="alert" data-error>
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         <span>{{ errorMessage }}</span>
         <button v-if="stale" type="button" class="btn btn-secondary btn-sm" data-action="refresh" @click="load">Обновить план</button>
       </div>

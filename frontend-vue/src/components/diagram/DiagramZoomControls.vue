@@ -26,7 +26,7 @@ const atMinZoom = computed(() => viewport.value.zoom <= minZoom.value + ZOOM_EPS
       :disabled="atMaxZoom"
       @click="zoomIn({ duration: ZOOM_ANIMATION_MS })"
     >
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus" /></svg>
+      <svg class="icon" aria-hidden="true"><use :href="$icon('i-plus')" /></svg>
     </button>
     <button
       type="button"
@@ -36,7 +36,7 @@ const atMinZoom = computed(() => viewport.value.zoom <= minZoom.value + ZOOM_EPS
       :disabled="atMinZoom"
       @click="zoomOut({ duration: ZOOM_ANIMATION_MS })"
     >
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-minus" /></svg>
+      <svg class="icon" aria-hidden="true"><use :href="$icon('i-minus')" /></svg>
     </button>
     <button
       type="button"
@@ -45,7 +45,7 @@ const atMinZoom = computed(() => viewport.value.zoom <= minZoom.value + ZOOM_EPS
       title="Показать всю диаграмму"
       @click="fitView({ ...FIT_VIEW_OPTIONS, duration: ZOOM_ANIMATION_MS })"
     >
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-fit" /></svg>
+      <svg class="icon" aria-hidden="true"><use :href="$icon('i-fit')" /></svg>
     </button>
   </Panel>
 </template>

@@ -25,7 +25,7 @@ const emit = defineEmits<{ action: []; reset: [] }>()
     <template v-if="registryEmpty">
       <p class="empty-text" data-empty="registry">{{ emptyText }}</p>
       <button v-if="actionLabel" type="button" class="btn btn-primary" data-action="create" @click="emit('action')">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         {{ actionLabel }}
       </button>
     </template>

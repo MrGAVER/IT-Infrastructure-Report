@@ -170,7 +170,7 @@ async function removeDefinition(d: VLANDefinition) {
     <div class="filter-bar list-toolbar">
       <div class="filter-fields">
         <div class="search-box">
-          <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+          <svg class="icon"><use :href="$icon('i-search')" /></svg>
           <input
             v-model="vlans.search"
             type="text"
@@ -183,7 +183,7 @@ async function removeDefinition(d: VLANDefinition) {
 
       <div class="filter-actions">
         <button class="btn btn-secondary" :disabled="vlans.loading" @click="reloadAll">
-          <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+          <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
           Обновить
         </button>
         <button v-if="auth.canWrite" class="btn btn-secondary" @click="toggleBulkAssign">
@@ -193,7 +193,7 @@ async function removeDefinition(d: VLANDefinition) {
           {{ domainsPanelOpen ? 'Скрыть домены VLAN' : 'Домены VLAN' }}
         </button>
         <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreate">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           Добавить VLAN
         </button>
       </div>
@@ -238,7 +238,7 @@ async function removeDefinition(d: VLANDefinition) {
     </div>
 
     <div v-if="vlans.error" class="error-banner card">
-      <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+      <svg class="icon"><use :href="$icon('i-alert')" /></svg>
       {{ vlans.error }}
     </div>
     <div v-else-if="vlans.loading && !vlans.loaded" class="loading-banner">Загрузка VLAN…</div>
@@ -269,10 +269,10 @@ async function removeDefinition(d: VLANDefinition) {
               </div>
               <div class="row-actions">
                 <button type="button" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="openEdit(d)">
-                  <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+                  <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
                 </button>
                 <button v-if="auth.canWrite" type="button" aria-label="Удалить" :disabled="deletingId === d.id" @click="removeDefinition(d)">
-                  <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                  <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                 </button>
               </div>
             </div>

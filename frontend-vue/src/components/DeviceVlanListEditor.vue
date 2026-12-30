@@ -198,7 +198,7 @@ function onNestedCreated(_fieldName: string, fkResource: string, record: Catalog
         data-testid="vlan-collapse-toggle"
         @click="toggle"
       >
-        <svg class="icon chev" :class="{ open: !collapsed }"><use href="/icons.svg#i-chevd" /></svg>
+        <svg class="icon chev" :class="{ open: !collapsed }"><use :href="$icon('i-chevd')" /></svg>
         {{ collapsed ? `Развернуть (${modelValue.length})` : 'Свернуть' }}
       </button>
     </div>
@@ -292,7 +292,7 @@ function onNestedCreated(_fieldName: string, fkResource: string, record: Catalog
           Управление
         </label>
         <button type="button" class="icon-btn danger" aria-label="Удалить VLAN" :disabled="!!lockReason(row)" @click="removeRow(i)">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </template>
@@ -300,7 +300,7 @@ function onNestedCreated(_fieldName: string, fkResource: string, record: Catalog
     <div v-if="duplicateMessage" class="dup-error" role="alert">{{ duplicateMessage }}</div>
 
     <button type="button" class="btn btn-secondary add-btn" @click="addRow">
-      <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+      <svg class="icon"><use :href="$icon('i-plus')" /></svg>
       VLAN
     </button>
 

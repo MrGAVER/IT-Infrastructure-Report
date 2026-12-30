@@ -26,7 +26,7 @@ const managedText = computed(() => {
       <div class="modal-head">
         <h2>Удалить группу «{{ group.name }}»?</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <p class="delete-desc">В группе портов: {{ membersCount }}. Группа задавала: {{ managedText }}. Что сделать со значениями в этих портах?</p>

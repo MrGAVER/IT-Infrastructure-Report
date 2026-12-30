@@ -143,7 +143,7 @@ function summary(group: InterfaceGroupDraft): string {
         <span class="hint">Режим порта, IP-адрес (с назначением), открытые порты и подинтерфейсы задаются один раз для всех портов группы.</span>
       </div>
       <button type="button" class="btn btn-secondary" @click="openCreate">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Группа
       </button>
     </div>
@@ -157,10 +157,10 @@ function summary(group: InterfaceGroupDraft): string {
           <span class="group-summary">{{ summary(group) }}</span>
         </div>
         <button type="button" class="icon-btn" aria-label="Изменить группу" title="Изменить группу" @click="openEdit(group)">
-          <svg class="icon"><use href="/icons.svg#i-edit" /></svg>
+          <svg class="icon"><use :href="$icon('i-edit')" /></svg>
         </button>
         <button type="button" class="icon-btn danger" aria-label="Удалить группу" title="Удалить группу" @click="requestDelete(group)">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </li>
     </ul>

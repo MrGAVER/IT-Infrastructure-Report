@@ -60,11 +60,11 @@ async function submit() {
       <div class="modal-head">
         <h2 :id="titleId">{{ isEdit ? 'Редактировать помещение' : 'Добавить помещение' }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <div v-if="errorMessage" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
       <fieldset class="readonly-fieldset" :disabled="readOnly">

@@ -20,7 +20,7 @@ function onCreated(record: CatalogItem) {
 
 <template>
   <button type="button" class="quick-add-btn" :aria-label="`Добавить: ${title ?? resource}`" @click="open = true">
-    <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+    <svg class="icon"><use :href="$icon('i-plus')" /></svg>
   </button>
   <QuickAddModal
     v-if="open"

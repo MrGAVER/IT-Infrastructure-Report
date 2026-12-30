@@ -112,7 +112,7 @@ const lastShown = computed(() => (state.page.value - 1) * state.pageSize.value +
 
     <div class="filter-bar">
       <div class="search-box">
-        <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+        <svg class="icon"><use :href="$icon('i-search')" /></svg>
         <input v-model="filters.search" type="text" placeholder="Поиск по объекту и описанию…" aria-label="Поиск по находкам" />
       </div>
       <select v-model="filters.category" class="fbtn" aria-label="Категория">
@@ -162,14 +162,14 @@ const lastShown = computed(() => (state.page.value - 1) * state.pageSize.value +
         Одобрить все найденные ({{ approvable.length }})
       </button>
       <button type="button" class="btn btn-secondary" :disabled="state.loading.value" @click="state.load()">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Проверить заново
       </button>
     </div>
 
     <div class="table-card card">
       <div v-if="state.errorText.value" class="error-banner" role="alert">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         <span>Не удалось выполнить проверку: {{ state.errorText.value }}</span>
         <button type="button" class="btn btn-secondary" :disabled="state.loading.value" @click="state.load()">Повторить</button>
       </div>

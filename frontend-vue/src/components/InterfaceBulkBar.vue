@@ -78,7 +78,7 @@ const vlanMode = defineModel<string>('vlanMode', { required: true })
         aria-label="Применить к выбранным"
         @click="emit('apply')"
       >
-        <svg class="icon"><use href="/icons.svg#i-check" /></svg>
+        <svg class="icon"><use :href="$icon('i-check')" /></svg>
       </button>
     </td>
   </tr>

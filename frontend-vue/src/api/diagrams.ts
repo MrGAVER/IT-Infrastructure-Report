@@ -1,6 +1,7 @@
 // Диаграмма топологии сети — контракт узла/ребра и API-эндпоинты раздела 4.4/7 ТЗ
 // (backend/app/api/diagrams.py, backend/app/services/diagram_graph.py). Типы зафиксированы по
 // ТЗ независимо от того, готов ли в моменте бэкенд (см. раздел 12 ТЗ, "Точка 1 (старт)").
+import { withBase } from '../appBase'
 import { api, apiErrorFromResponse } from './client'
 
 export type DiagramGroupBy = 'structural_unit' | 'vlan' | 'building' | 'device_category'
@@ -202,7 +203,7 @@ export function deleteDiagram(id: string) {
  * браузерную страницу «файл недоступен». Сессия идёт HttpOnly-cookie, которую браузер прикладывает сам.
  */
 export async function exportDiagram(id: string, format: DiagramExportFormat): Promise<{ blob: Blob; filename: string }> {
-  const res = await fetch(`/api/v1/diagrams/${id}/export?format=${format}`) // сессия — в HttpOnly-cookie
+  const res = await fetch(withBase(`/api/v1/diagrams/${id}/export?format=${format}`)) // сессия — в HttpOnly-cookie
   // Текст ошибки берётся из JSON-тела `{detail}` (в том числе 503 «Сервер занят…» с Retry-After при ограничении тяжёлых экспортов),
   // а не выводится сырым телом ответа: `apiErrorFromResponse` — тот же разбор, что у `request()`.
   if (!res.ok) throw await apiErrorFromResponse(res)

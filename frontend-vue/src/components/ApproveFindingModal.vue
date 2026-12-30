@@ -25,7 +25,7 @@ const count = computed(() => `${props.findings.length} ${pluralRu(props.findings
       <div class="modal-head">
         <h2>{{ many ? `Одобрить ${count}?` : 'Одобрить проблему?' }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <p v-if="!many" class="problem">{{ findings[0].message }}</p>

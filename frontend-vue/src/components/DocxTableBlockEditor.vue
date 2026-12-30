@@ -139,7 +139,7 @@ function setColumnSource(ci: number, source: DocxTableColumn['source']) {
           @input="updateFilter(fi, { value: ($event.target as HTMLInputElement).value })"
         />
         <button type="button" class="icon-btn danger" aria-label="Удалить фильтр" @click="removeFilter(fi)">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </div>
@@ -181,7 +181,7 @@ function setColumnSource(ci: number, source: DocxTableColumn['source']) {
           <button type="button" aria-label="Сдвинуть колонку влево" :disabled="ci === 0" @click="moveColumn(ci, -1)">←</button>
           <button type="button" aria-label="Сдвинуть колонку вправо" :disabled="ci === block.columns.length - 1" @click="moveColumn(ci, 1)">→</button>
           <button type="button" class="icon-btn danger" aria-label="Удалить колонку" @click="removeColumn(ci)">
-            <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+            <svg class="icon"><use :href="$icon('i-trash')" /></svg>
           </button>
         </div>
       </div>

@@ -89,7 +89,7 @@ async function revoke(id: string) {
     </form>
     <p v-if="pwdSaved" class="current">Пароль изменён. Другие ваши сессии завершены — эта осталась активной.</p>
     <p v-if="pwdError" class="form-error">
-      <svg class="icon"><use href="/icons.svg#i-alert" /></svg>{{ pwdError }}
+      <svg class="icon"><use :href="$icon('i-alert')" /></svg>{{ pwdError }}
     </p>
 
     <h3>Мои активные сессии</h3>
@@ -118,7 +118,7 @@ async function revoke(id: string) {
     </table>
     <p v-else-if="!auth.sessionsLoading" class="hint">Активных сессий не найдено.</p>
     <p v-if="sessionsError" class="form-error">
-      <svg class="icon"><use href="/icons.svg#i-alert" /></svg>{{ sessionsError }}
+      <svg class="icon"><use :href="$icon('i-alert')" /></svg>{{ sessionsError }}
     </p>
   </section>
 </template>

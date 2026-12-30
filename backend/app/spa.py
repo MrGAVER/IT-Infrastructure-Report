@@ -7,13 +7,16 @@
 from __future__ import annotations
 
 import logging
+import re
+from html import escape
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import config
+from .services.request_path import public_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +35,19 @@ logger = logging.getLogger(__name__)
 _DOCS_PATHS = frozenset({"docs", "redoc", "openapi.json", "docs/oauth2-redirect"})
 
 
-def spa_fallback(full_path: str) -> FileResponse:
+# Атрибуты src/href с путём от корня сайта («//хост» не трогаем) и пустой <meta>, из которого интерфейс узнаёт префикс.
+_ROOT_URL = re.compile(r'(\s(?:src|href)=")/(?!/)')
+_APP_BASE_META = re.compile(r'(<meta name="app-base" content=")(")')
+
+
+def _index_under_prefix(html: str, prefix: str) -> str:
+    """index.html для приложения под префиксом (--root-path): сборка общая, поэтому пути дописываются при отдаче."""
+    safe = escape(prefix, quote=True)
+    html = _ROOT_URL.sub(lambda match: f"{match[1]}{safe}/", html)
+    return _APP_BASE_META.sub(lambda match: f"{match[1]}{safe}{match[2]}", html)
+
+
+def spa_fallback(full_path: str, request: Request) -> Response:
     if full_path == "api" or full_path.startswith("api/"):
         raise HTTPException(404, "Not Found")
     if full_path in _DOCS_PATHS:
@@ -46,6 +61,9 @@ def spa_fallback(full_path: str) -> FileResponse:
         raise HTTPException(
             500, "Интерфейс не собран: отсутствует каталог сборки frontend-vue/dist. Выполните npm run build в каталоге frontend-vue."
         )
+    prefix = public_prefix(request.scope)
+    if prefix:
+        return HTMLResponse(_index_under_prefix(index.read_text(encoding="utf-8"), prefix))
     return FileResponse(index, media_type="text/html; charset=utf-8")
 
 

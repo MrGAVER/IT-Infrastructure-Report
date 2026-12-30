@@ -152,7 +152,7 @@ async function removeUser(id: string, username: string) {
       </button>
     </div>
     <p v-if="toggleError" class="form-error">
-      <svg class="icon"><use href="/icons.svg#i-alert" /></svg>{{ toggleError }}
+      <svg class="icon"><use :href="$icon('i-alert')" /></svg>{{ toggleError }}
     </p>
 
     <template v-if="canManage">
@@ -190,14 +190,14 @@ async function removeUser(id: string, username: string) {
             </td>
             <td>
               <button type="button" class="icon-btn" aria-label="Удалить" :disabled="busyUserId === u.id" @click="removeUser(u.id, u.username)">
-                <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                <svg class="icon"><use :href="$icon('i-trash')" /></svg>
               </button>
             </td>
           </tr>
         </tbody>
       </table>
       <p v-if="userActionError" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>{{ userActionError }}
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>{{ userActionError }}
       </p>
 
       <form class="new-user-row" @submit.prevent="createUser">
@@ -210,7 +210,7 @@ async function removeUser(id: string, username: string) {
         <button type="submit" class="btn btn-primary" :disabled="creating">Добавить</button>
       </form>
       <p v-if="createError" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>{{ createError }}
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>{{ createError }}
       </p>
     </template>
     <p v-else class="hint">

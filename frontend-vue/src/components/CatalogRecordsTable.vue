@@ -56,7 +56,7 @@ function usageCount(record: CatalogRecord): number | null {
           </td>
           <td class="col-actions">
             <button type="button" class="icon-btn" :aria-label="canWrite ? 'Редактировать' : 'Просмотр'" @click="$emit('edit', record)">
-              <svg class="icon"><use :href="canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+              <svg class="icon"><use :href="canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
             </button>
           </td>
         </tr>

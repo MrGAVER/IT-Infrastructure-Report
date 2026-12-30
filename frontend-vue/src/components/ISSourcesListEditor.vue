@@ -214,7 +214,7 @@ function updateIp(rowIndex: number, ipIndex: number, ipAddress: string) {
             <span>Внешнее</span>
           </label>
           <button type="button" class="icon-btn danger" aria-label="Удалить источник" @click="removeRow(i)">
-            <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+            <svg class="icon"><use :href="$icon('i-trash')" /></svg>
           </button>
         </div>
       </div>
@@ -223,14 +223,14 @@ function updateIp(rowIndex: number, ipIndex: number, ipAddress: string) {
         <div v-for="(ip, j) in row.ips" :key="ip.id ?? j" class="manual-ip-row">
           <input placeholder="IP-адрес" :value="ip.ip_address" @input="updateIp(i, j, ($event.target as HTMLInputElement).value)" />
           <button type="button" class="icon-btn danger" aria-label="Удалить IP" @click="removeIp(i, j)">
-            <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+            <svg class="icon"><use :href="$icon('i-x')" /></svg>
           </button>
         </div>
       </div>
     </div>
 
     <button type="button" class="btn btn-secondary add-btn" @click="addRow">
-      <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+      <svg class="icon"><use :href="$icon('i-plus')" /></svg>
       Источник / IP
     </button>
   </div>

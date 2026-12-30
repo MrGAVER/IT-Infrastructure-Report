@@ -3,6 +3,7 @@ import { afterEach } from 'vitest'
 import { assertNoOpenModals } from './modalLeakGuard'
 import { assertNoVueWarnings, installVueWarningCollector } from './vueWarnings'
 import type { ComponentPublicInstance } from 'vue'
+import { iconHref } from '../appBase'
 import { MODAL_TELEPORT_DISABLED } from '../components/baseModalKeys'
 import { RouterLinkTestStub, RouterViewTestStub } from './routerLinkStub'
 
@@ -29,6 +30,7 @@ const TELEPORTED_BEFORE_BASE_MODAL = new Set([
   'StackVlanRemoveDialog',
 ])
 config.global.provide = { ...config.global.provide, [MODAL_TELEPORT_DISABLED]: true }
+config.global.mocks = { ...config.global.mocks, $icon: iconHref }
 config.global.mixins = [
   ...(config.global.mixins ?? []),
   {

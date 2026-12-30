@@ -88,7 +88,7 @@ onBeforeUnmount(() => searchDebounced.cancel())
 
     <div class="filter-bar">
       <div class="search-box">
-        <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+        <svg class="icon"><use :href="$icon('i-search')" /></svg>
         <input v-model="log.search" type="text" placeholder="Поиск по деталям, id записи…" />
       </div>
       <select v-model="log.entityTypeFilter" class="fbtn">
@@ -110,14 +110,14 @@ onBeforeUnmount(() => searchDebounced.cancel())
       <!-- Сохранение настроек пишет запись в журнал, а новый срок сразу очищает его: страница и счётчики устарели — перечитываем. -->
       <AuditSettingsButton @saved="log.reload()" />
       <button class="btn btn-secondary" :disabled="log.loading" @click="log.reload()">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Обновить
       </button>
     </div>
 
     <div class="table-card card">
       <div v-if="log.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ log.error }}
       </div>
       <div v-else-if="log.loading && !log.loaded" class="loading-banner">Загрузка журнала аудита…</div>

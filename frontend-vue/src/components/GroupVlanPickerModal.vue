@@ -28,11 +28,11 @@ const selectedCount = computed(() => countSelectedVlans(props.vlanIds, props.vla
       <div class="modal-head">
         <h2>Выбор VLAN группы</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <div class="picker-search">
-        <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+        <svg class="icon"><use :href="$icon('i-search')" /></svg>
         <input v-model="search" type="text" placeholder="Поиск по номеру, имени, домену…" aria-label="Поиск VLAN" />
       </div>
       <div class="vlan-summary picker-summary">Выбрано VLAN: {{ selectedCount }} из {{ vlanOptions.length }}</div>

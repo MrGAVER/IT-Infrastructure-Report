@@ -96,20 +96,20 @@ function showPlan(scope: PortSyncScope, title?: string) {
 
     <div class="toolbar">
       <button v-if="auth.canWrite" class="btn btn-primary" data-action="create" @click="openCreate">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Новое правило
       </button>
       <button class="btn btn-secondary" data-action="plan-all" @click="showPlan({}, 'Согласование портов по правилам')">Согласовать по правилам…</button>
       <div class="spacer"></div>
       <button class="btn btn-secondary" :disabled="store.loading" @click="store.load()">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Обновить
       </button>
     </div>
 
     <div class="table-card card">
       <div v-if="store.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ store.error }}
       </div>
       <div v-else-if="store.loading && !store.loaded" class="loading-banner">Загрузка правил…</div>

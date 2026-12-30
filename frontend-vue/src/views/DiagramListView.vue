@@ -85,17 +85,17 @@ function onCreated(id: string) {
       <h1 class="sr-only">Диаграммы топологии сети</h1>
       <div class="spacer"></div>
       <button class="btn btn-secondary" :disabled="loading" @click="reload">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Обновить
       </button>
       <button v-if="auth.canWrite" class="btn btn-primary" @click="createOpen = true">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Новая диаграмма
       </button>
     </div>
 
     <div v-if="error" class="error-banner card">
-      <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+      <svg class="icon"><use :href="$icon('i-alert')" /></svg>
       {{ error }}
     </div>
     <div v-else-if="loading && !items.length" class="loading-banner">Загрузка…</div>
@@ -111,7 +111,7 @@ function onCreated(id: string) {
           <button class="btn btn-secondary" type="button" @click="open(d)">Открыть</button>
           <button v-if="auth.canWrite" class="btn btn-secondary" type="button" :disabled="busyId === d.id" @click="duplicate(d)">Дублировать</button>
           <button v-if="auth.canWrite" class="icon-btn" type="button" aria-label="Удалить" :disabled="busyId === d.id" @click="remove(d)">
-            <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+            <svg class="icon"><use :href="$icon('i-trash')" /></svg>
           </button>
         </div>
       </div>

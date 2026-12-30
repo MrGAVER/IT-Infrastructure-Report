@@ -99,12 +99,12 @@ function submit() {
       <div class="modal-head">
         <h2 id="audit-settings-title">Настройки аудита</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
       <div v-if="store.error && !settings" class="form-error" role="alert" data-testid="audit-settings-load-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ store.error }}
       </div>
       <p v-else-if="!settings" class="loading" data-testid="audit-settings-loading">Загрузка настроек…</p>
@@ -151,7 +151,7 @@ function submit() {
         </dl>
 
         <div v-if="errorMessage" class="form-error" role="alert" data-testid="audit-settings-save-error">
-          <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+          <svg class="icon"><use :href="$icon('i-alert')" /></svg>
           {{ errorMessage }}
         </div>
 

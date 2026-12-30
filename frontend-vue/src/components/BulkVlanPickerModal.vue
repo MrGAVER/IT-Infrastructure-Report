@@ -30,7 +30,7 @@ const titleId = useId()
       <div class="conflict-modal-head">
         <h3 :id="titleId">Выбор VLAN — массовое редактирование</h3>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <div class="vlan-checks vlan-picker-list">

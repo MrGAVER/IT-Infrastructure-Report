@@ -51,7 +51,7 @@ defineExpose({ reload })
         </div>
       </div>
       <button type="button" class="btn btn-secondary" :disabled="loading" @click="reload">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Проверить снова
       </button>
     </div>
