@@ -9,8 +9,12 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route, Router
 
 from app import main as app_main
+from app.services.request_path import route_path
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 PREFIX = "/infra"
@@ -62,3 +66,20 @@ def test_request_path_is_read_in_one_place(fragment):
         if file.name != "request_path.py" and fragment in file.read_text(encoding="utf-8")
     ]
     assert offenders == []
+
+
+@pytest.mark.parametrize(
+    ("root_path", "path"),
+    [("", "/api/v1/x"), ("/infra", "/infra/api/v1/x"), ("/infra", "/api/v1/x"), ("/api", "/api/api/v1/x")],
+)
+def test_route_path_is_the_path_the_router_matches(root_path, path):
+    """Договор с приватной функцией Starlette: обновление, меняющее разбор пути маршрутизатором, уронит тест."""
+
+    def echo(request: Request) -> PlainTextResponse:
+        return PlainTextResponse(f"/{request.path_params['rest']}|{route_path(request.scope)}")
+
+    client = TestClient(Router([Route("/{rest:path}", echo)]), base_url="http://localhost", root_path=root_path)
+
+    matched, seen = client.get(path).text.split("|")
+
+    assert matched == seen == "/api/v1/x"

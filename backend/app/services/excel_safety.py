@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from openpyxl.cell import WriteOnlyCell
+
 from .text_safety import clean_text
 
 # «=», «+», «-», «@» — ведущие символы, которые Excel трактует как начало формулы; табуляция и возврат каретки — по
@@ -54,13 +56,15 @@ def excel_value(value: Any) -> Any:
 
 
 def append_safe_row(worksheet: Any, row: list[Any]) -> int:
-    """worksheet.append(row) с очисткой и защитой каждой ячейки; возвращает номер добавленной строки. Только обычный лист
+    """Добавляет непустую строку с очисткой и защитой каждой ячейки и возвращает её номер. Только обычный лист
     (для write-only — excel_value и guard_text_cell на WriteOnlyCell).
 
-    Номер берётся из счётчика листа: ``max_row`` обходит все ячейки, и вызов на каждой строке делал построение квадратичным.
-    Счётчик приватный — версия openpyxl закреплена в requirements.lock, поведение проверяет test_report_build_cost.py."""
-    worksheet.append([excel_value(value) for value in row])
-    row_index: int = worksheet._current_row
-    for column in range(1, len(row) + 1):
-        guard_text_cell(worksheet.cell(row=row_index, column=column))
-    return row_index
+    Ячейки защищаются до append(): номер строки берётся у самой ячейки, а не из ``max_row``, который обходит все ячейки листа
+    и на каждой строке делал построение квадратичным."""
+    if not row:
+        raise ValueError("append_safe_row: пустую строку добавлять нечем")
+    cells = [WriteOnlyCell(worksheet, value=excel_value(value)) for value in row]
+    for cell in cells:
+        guard_text_cell(cell)
+    worksheet.append(cells)
+    return int(cells[0].row)
