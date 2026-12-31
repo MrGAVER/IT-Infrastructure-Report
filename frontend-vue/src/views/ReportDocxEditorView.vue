@@ -147,7 +147,7 @@ function previewCellText(value: unknown): string {
 
     <template v-else-if="errorMessage && !template">
       <div class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
       <button type="button" class="btn btn-secondary" @click="backToList">← К списку шаблонов</button>
@@ -177,7 +177,7 @@ function previewCellText(value: unknown): string {
       </div>
 
       <div v-if="errorMessage" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
 
@@ -198,7 +198,7 @@ function previewCellText(value: unknown): string {
               <button type="button" aria-label="Переместить блок вверх" :disabled="i === 0" @click="moveBlock(i, -1)">↑</button>
               <button type="button" aria-label="Переместить блок вниз" :disabled="i === blocks.length - 1" @click="moveBlock(i, 1)">↓</button>
               <button type="button" class="icon-btn danger" aria-label="Удалить блок" @click="removeBlock(i)">
-                <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                <svg class="icon"><use :href="$icon('i-trash')" /></svg>
               </button>
             </div>
           </div>
@@ -242,7 +242,7 @@ function previewCellText(value: unknown): string {
         <div class="preview-panel-head">
           <b>Предпросмотр блоков-таблиц (первые записи)</b>
           <button type="button" class="icon-btn" aria-label="Закрыть предпросмотр" @click="closePreview">
-            <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+            <svg class="icon"><use :href="$icon('i-x')" /></svg>
           </button>
         </div>
         <p v-if="previewLoading" class="loading-hint">Строим предпросмотр…</p>

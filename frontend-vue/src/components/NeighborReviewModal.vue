@@ -25,7 +25,7 @@ const emit = defineEmits<{
       <div class="conflict-modal-head">
         <h3 id="neighbor-review-title">Настройки порта расходятся с соседним портом</h3>
         <button type="button" class="icon-btn" aria-label="Вернуться к форме" @click="emit('finish', false)">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <template v-if="items.length">

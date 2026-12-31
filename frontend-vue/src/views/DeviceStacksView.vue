@@ -91,7 +91,7 @@ const { modalStack, modalOpen, deleteTarget, openCreate, openEdit, refresh, clos
     <div class="filter-bar list-toolbar">
       <div class="filter-fields">
         <div class="search-box">
-          <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+          <svg class="icon"><use :href="$icon('i-search')" /></svg>
           <input
             v-model="search"
             type="text"
@@ -105,14 +105,14 @@ const { modalStack, modalOpen, deleteTarget, openCreate, openEdit, refresh, clos
 
       <div class="filter-actions">
         <button type="button" class="btn btn-secondary" :disabled="stacks.loading || devices.loading" @click="refresh">
-          <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+          <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
           Обновить
         </button>
         <button type="button" class="btn btn-secondary" :disabled="!filtered.length" @click="toggleAll">
           {{ allExpanded ? 'Свернуть все' : 'Развернуть все' }}
         </button>
         <button v-if="auth.canWrite" type="button" class="btn btn-primary" @click="openCreate">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           Добавить стек
         </button>
       </div>
@@ -121,7 +121,7 @@ const { modalStack, modalOpen, deleteTarget, openCreate, openEdit, refresh, clos
     <div class="table-card card">
       <DataLoadNotice v-if="stacks.truncated" kind="incomplete" what="стеков устройств" :loaded="stacks.all.length" :total="stacks.total" />
       <div v-if="stacks.error || devices.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ stacks.error || devices.error }}
       </div>
       <div v-else-if="(stacks.loading && !stacks.loaded) || (devices.loading && !devices.loaded)" class="loading-banner">Загрузка стеков…</div>
@@ -149,7 +149,7 @@ const { modalStack, modalOpen, deleteTarget, openCreate, openEdit, refresh, clos
                     :aria-label="`${isExpanded(s.stack.id) ? 'Свернуть' : 'Развернуть'} состав стека «${s.stack.name}»`"
                     @click="toggle(s.stack.id)"
                   >
-                    <svg class="icon chev" :class="{ open: isExpanded(s.stack.id) }"><use href="/icons.svg#i-chevd" /></svg>
+                    <svg class="icon chev" :class="{ open: isExpanded(s.stack.id) }"><use :href="$icon('i-chevd')" /></svg>
                     <span class="stack-main">
                       <b class="stack-name" :title="s.stack.name">{{ s.stack.name }}</b>
                       <span v-if="s.stack.description" class="stack-desc" :title="s.stack.description">{{ s.stack.description }}</span>
@@ -179,7 +179,7 @@ const { modalStack, modalOpen, deleteTarget, openCreate, openEdit, refresh, clos
                   <div class="stack-actions">
                     <button type="button" class="btn btn-secondary" @click="openEdit(s.stack)">Открыть</button>
                     <button v-if="auth.canWrite" type="button" class="icon-btn danger" aria-label="Удалить стек" @click="deleteTarget = s.stack">
-                      <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                      <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                     </button>
                   </div>
                 </td>

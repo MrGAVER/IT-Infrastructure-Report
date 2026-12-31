@@ -37,7 +37,7 @@ function sidesOf(c: Connection) {
           title="Изменить роль, режим и VLAN порта"
           @click="emit('edit-port', 'source')"
         >
-          <svg class="icon"><use href="/icons.svg#i-edit" /></svg>
+          <svg class="icon"><use :href="$icon('i-edit')" /></svg>
         </button>
         <button
           v-if="canWrite"
@@ -47,12 +47,12 @@ function sidesOf(c: Connection) {
           title="Управлять портами устройства"
           @click="emit('manage-ports', connection.source_interface_id, connection.source_device_name)"
         >
-          <svg class="icon"><use href="/icons.svg#i-settings" /></svg>
+          <svg class="icon"><use :href="$icon('i-settings')" /></svg>
         </button>
       </span>
     </td>
     <td class="link-cell">
-      <svg class="icon"><use href="/icons.svg#i-network" /></svg>
+      <svg class="icon"><use :href="$icon('i-network')" /></svg>
     </td>
     <td>
       <span class="devname">{{ connection.destination_device_name }}</span>
@@ -67,7 +67,7 @@ function sidesOf(c: Connection) {
           title="Изменить роль, режим и VLAN порта"
           @click="emit('edit-port', 'destination')"
         >
-          <svg class="icon"><use href="/icons.svg#i-edit" /></svg>
+          <svg class="icon"><use :href="$icon('i-edit')" /></svg>
         </button>
         <button
           v-if="canWrite"
@@ -77,7 +77,7 @@ function sidesOf(c: Connection) {
           title="Управлять портами устройства"
           @click="emit('manage-ports', connection.destination_interface_id, connection.destination_device_name)"
         >
-          <svg class="icon"><use href="/icons.svg#i-settings" /></svg>
+          <svg class="icon"><use :href="$icon('i-settings')" /></svg>
         </button>
       </span>
     </td>
@@ -116,10 +116,10 @@ function sidesOf(c: Connection) {
     <td>
       <div class="row-actions">
         <button type="button" :aria-label="canWrite ? 'Редактировать' : 'Просмотр'" @click="emit('open')">
-          <svg class="icon"><use :href="canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+          <svg class="icon"><use :href="canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
         </button>
         <button v-if="canWrite" type="button" aria-label="Удалить" :disabled="deleting" @click="emit('remove')">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </td>

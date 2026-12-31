@@ -262,11 +262,11 @@ function onPeerPortChange(value: string) {
     <div class="connection-head">
       <b>Подключение</b>
       <button v-if="!modelValue" type="button" class="btn btn-secondary connection-connect-btn" @click="emit('update:modelValue', emptyConnectionDraft())">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Подключить
       </button>
       <button v-else type="button" class="btn btn-secondary connection-disconnect-btn" @click="emit('update:modelValue', null)">
-        <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+        <svg class="icon"><use :href="$icon('i-x')" /></svg>
         Отключить
       </button>
     </div>
@@ -316,7 +316,7 @@ function onPeerPortChange(value: string) {
       <small v-else-if="peersError" class="connection-hint connection-error" role="alert">Не удалось загрузить порты устройства: {{ peersError }}</small>
       <small v-else-if="noFreePortsHint" class="connection-hint">{{ noFreePortsHint }}</small>
       <div v-if="peerTarget && configDiffs.length" class="connection-diffs" role="alert">
-        <svg class="icon conflict-icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon conflict-icon"><use :href="$icon('i-alert')" /></svg>
         <div class="connection-diffs-body">
           <span
             >Конфигурация порта расходится с портом соседа — {{ configDiffs.join('; ') }}. Сохранить можно: расхождение будет отмечено на экране

@@ -26,10 +26,10 @@ from sqlalchemy.orm import Session
 
 from ..constants import ErrorCode
 from ..models import Base, DeployedSoftware, IPAddress, OpenPort
-from .crud.audit_log import _SECRET_KEY
+from .crud.audit_log import is_secret_field
+from .sql_batching import chunked
 from .integrity import SOURCE_TYPE_BY_MODEL
 
-_CHUNK = 500  # значений в одном IN: старые SQLite принимают не больше 999 параметров
 # (таблица, колонка): ссылки самостоятельных записей — они не удаляются вместе с той, на которую ссылаются.
 _INDEPENDENT_LINKS = frozenset(
     {
@@ -68,10 +68,10 @@ _Rows = dict[str, dict[str, Any]]  # id → заполненные колонк�
 def _select_rows(session: Session, table: Table, column: str, values: Iterable[str]) -> list[dict[str, Any]]:
     wanted = list(values)
     rows: list[dict[str, Any]] = []
-    for start in range(0, len(wanted), _CHUNK):
-        query = table.select().where(table.c[column].in_(wanted[start : start + _CHUNK]))
+    for chunk in chunked(wanted):
+        query = table.select().where(table.c[column].in_(chunk))
         rows += [
-            {key: value for key, value in row.items() if value is not None and not _SECRET_KEY.search(key)}
+            {key: value for key, value in row.items() if value is not None and not is_secret_field(key)}
             for row in session.execute(query).mappings()
         ]
     return rows

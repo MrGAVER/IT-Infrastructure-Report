@@ -191,7 +191,7 @@ def serve(app, settings, port: int, instance_lock) -> None:
     """Запускает uvicorn и связывает потерю блокировки базы с остановкой сервера; после остановки по этой причине — ошибка запуска."""
     import uvicorn
 
-    server = uvicorn.Server(uvicorn.Config(app, host=settings.listen_host, port=port, log_level="info"))
+    server = uvicorn.Server(uvicorn.Config(app, host=settings.listen_host, port=port, root_path=settings.root_path, log_level="info"))
     force_exit_timers: list[threading.Timer] = []
     if instance_lock is not None:
         instance_lock.set_on_lost(lambda reason: force_exit_timers.append(stop_after_lock_loss(server, reason)))
@@ -205,8 +205,8 @@ def serve(app, settings, port: int, instance_lock) -> None:
         )
 
 
-def open_browser_when_ready(port: int):
-    url = f"http://127.0.0.1:{port}/"
+def open_browser_when_ready(port: int, root_path: str = ""):
+    url = f"http://127.0.0.1:{port}{root_path}/"
     deadline = time.time() + 30
     while time.time() < deadline:
         try:
@@ -345,7 +345,7 @@ def main():
             print(f"Доступ только с этого компьютера. Как открыть доступ другим компьютерам — в файле {settings_path}")
 
         if settings.open_browser and not args.no_browser:
-            threading.Thread(target=lambda: open_browser_when_ready(port), daemon=True).start()
+            threading.Thread(target=lambda: open_browser_when_ready(port, settings.root_path), daemon=True).start()
         serve(app, settings, port, instance_lock)
     finally:
         if instance_lock is not None:

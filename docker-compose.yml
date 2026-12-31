@@ -147,6 +147,8 @@ services:
       # Адреса прокси, которым доверяет uvicorn при определении IP клиента (X-Forwarded-For) — нужно
       # за обратным прокси, иначе в журнале аудита и сессиях будет адрес самого прокси.
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Префикс за обратным прокси, например /infra (прокси его срезает) — docs/docker.md, «Публикация под префиксом».
+      UVICORN_ROOT_PATH: ${UVICORN_ROOT_PATH:-}
       # Secure у cookie сессии и HSTS: auto — по схеме запроса, 1 — всегда (за TLS-прокси, которого нет в FORWARDED_ALLOW_IPS), 0 — никогда.
       INFRA_REGISTRY_COOKIE_SECURE: ${INFRA_REGISTRY_COOKIE_SECURE:-auto}
       # Адреса и подсети клиентов, которым разрешено подключаться (через запятую). Пусто — без ограничений.

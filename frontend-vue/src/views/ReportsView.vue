@@ -108,10 +108,10 @@ async function runAuditLogReport() {
 
         <details class="tree-pop">
           <summary class="fbtn">
-            <svg class="icon"><use href="/icons.svg#i-sitemap" /></svg>
+            <svg class="icon"><use :href="$icon('i-sitemap')" /></svg>
             Ограничить структурными единицами
             <span v-if="selectedUnitIds.length" class="count-badge">{{ selectedUnitIds.length }}</span>
-            <svg class="icon"><use href="/icons.svg#i-chevd" /></svg>
+            <svg class="icon"><use :href="$icon('i-chevd')" /></svg>
           </summary>
           <div class="tree-panel">
             <p v-if="!catalogs.structuralUnitTree.length" class="empty-hint">Структурные единицы ещё не заведены в справочнике.</p>
@@ -123,7 +123,7 @@ async function runAuditLogReport() {
       <p class="scope-note">Без фильтров отчёт включает весь реестр — как при нажатии «Сформировать» без ограничений в текущем интерфейсе.</p>
 
       <button class="btn btn-primary" :disabled="inventoryLoading" @click="runInventoryReport">
-        <svg class="icon"><use href="/icons.svg#i-download" /></svg>
+        <svg class="icon"><use :href="$icon('i-download')" /></svg>
         {{ inventoryLoading ? 'Формирование…' : 'Сформировать и скачать' }}
       </button>
     </section>
@@ -142,10 +142,10 @@ async function runAuditLogReport() {
 
         <details class="tree-pop">
           <summary class="fbtn">
-            <svg class="icon"><use href="/icons.svg#i-sitemap" /></svg>
+            <svg class="icon"><use :href="$icon('i-sitemap')" /></svg>
             Ограничить структурными единицами
             <span v-if="appendixUnitIds.length" class="count-badge">{{ appendixUnitIds.length }}</span>
-            <svg class="icon"><use href="/icons.svg#i-chevd" /></svg>
+            <svg class="icon"><use :href="$icon('i-chevd')" /></svg>
           </summary>
           <div class="tree-panel">
             <p v-if="!catalogs.structuralUnitTree.length" class="empty-hint">Структурные единицы ещё не заведены в справочнике.</p>
@@ -161,7 +161,7 @@ async function runAuditLogReport() {
       <p class="scope-note">После каждой линии связи добавляется строка от второго конца (как в Excel-отчёте); назначение у неё — по роли порта этой строки.</p>
 
       <button class="btn btn-primary" :disabled="appendixLoading || !appendixIsName.trim()" @click="runStructuralAppendix">
-        <svg class="icon"><use href="/icons.svg#i-download" /></svg>
+        <svg class="icon"><use :href="$icon('i-download')" /></svg>
         {{ appendixLoading ? 'Формирование…' : 'Сформировать и скачать' }}
       </button>
     </section>
@@ -184,7 +184,7 @@ async function runAuditLogReport() {
       </div>
 
       <button class="btn btn-primary" :disabled="auditLoading" @click="runAuditLogReport">
-        <svg class="icon"><use href="/icons.svg#i-download" /></svg>
+        <svg class="icon"><use :href="$icon('i-download')" /></svg>
         {{ auditLoading ? 'Формирование…' : 'Сформировать и скачать' }}
       </button>
     </section>

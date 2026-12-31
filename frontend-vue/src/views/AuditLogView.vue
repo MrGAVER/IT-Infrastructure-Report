@@ -28,10 +28,14 @@ async function restore(entry: AuditLogEntry) {
   if (restoringId.value || !confirm('Восстановить удалённое по этому снимку?')) return
   restoringId.value = entry.id
   try {
-    const done = await api.post<{ rows: number; skipped_links: number; busy_addresses?: string[] }>(`/audit-log/${encodeURIComponent(entry.id)}/restore`, {})
+    const done = await api.post<{ rows: number; skipped_links: number; busy_addresses?: string[]; duplicate_name?: string | null }>(
+      `/audit-log/${encodeURIComponent(entry.id)}/restore`,
+      {},
+    )
     const skipped = done.skipped_links ? `; не возвращено ссылок (уже заняты другими): ${done.skipped_links}` : ''
     notify(`Восстановлено строк: ${done.rows}${skipped}`, 'success')
     if (done.busy_addresses?.length) notify(`Эти адреса теперь заняты и другими записями: ${done.busy_addresses.join(', ')}`, 'warning')
+    if (done.duplicate_name) notify(`Системное имя «${done.duplicate_name}» теперь есть и у другого устройства`, 'warning')
     resetRegistryStores()
     await Promise.all([catalogs.reload(), log.load()])
   } catch (err) {
@@ -84,7 +88,7 @@ onBeforeUnmount(() => searchDebounced.cancel())
 
     <div class="filter-bar">
       <div class="search-box">
-        <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+        <svg class="icon"><use :href="$icon('i-search')" /></svg>
         <input v-model="log.search" type="text" placeholder="Поиск по деталям, id записи…" />
       </div>
       <select v-model="log.entityTypeFilter" class="fbtn">
@@ -106,14 +110,14 @@ onBeforeUnmount(() => searchDebounced.cancel())
       <!-- Сохранение настроек пишет запись в журнал, а новый срок сразу очищает его: страница и счётчики устарели — перечитываем. -->
       <AuditSettingsButton @saved="log.reload()" />
       <button class="btn btn-secondary" :disabled="log.loading" @click="log.reload()">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Обновить
       </button>
     </div>
 
     <div class="table-card card">
       <div v-if="log.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ log.error }}
       </div>
       <div v-else-if="log.loading && !log.loaded" class="loading-banner">Загрузка журнала аудита…</div>

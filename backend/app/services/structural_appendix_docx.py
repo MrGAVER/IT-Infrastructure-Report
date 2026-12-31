@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from .computed import local_timestamp_suffix
 from .report_engine import safe_report_filename
 from .structural_appendix import AppendixData, collect_structural_appendix
+from .text_safety import clean_text
 
 DOCUMENT_TITLE = "Приложение к структурной схеме"
 DEFAULT_IS_NAME = "ЕАИС ТО"
@@ -48,10 +49,6 @@ _GROUP_ROW_FILL = "EDEDED"
 _LINKS_WIDTHS = (6.8, 6.8, 3.4)
 _VLAN_WIDTHS = (4.0, 6.0, 7.0)
 _EQUIPMENT_WIDTHS = (4.6, 2.8, 3.2, 3.4, 3.0)
-
-# Символы, недопустимые в XML 1.0: python-docx на них падает, а в реестре такой текст возможен (вставка
-# из терминала или Excel).
-_XML_INVALID = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
 
 class StructuralAppendixError(ValueError):
@@ -68,17 +65,13 @@ def normalize_is_name(raw: Optional[str]) -> str:
     """Короткое имя ИС для заголовков: без лишних пробелов, управляющих символов и ведущего «ЕАИС»/«ИС»,
     1–100 символов. Пустое значение — ошибка, а не молчаливая подстановка: документ без имени ИС выглядел бы
     законченным, но был бы испорчен."""
-    name = " ".join(_XML_INVALID.sub("", raw or "").split())
+    name = " ".join(clean_text(raw or "").split())
     name = _IS_NAME_PREFIX.sub("", name)
     if not name:
         raise StructuralAppendixError("Укажите короткое имя информационной системы")
     if len(name) > MAX_IS_NAME_LENGTH:
         raise StructuralAppendixError(f"Короткое имя ИС не длиннее {MAX_IS_NAME_LENGTH} символов")
     return name
-
-
-def _text(value: str) -> str:
-    return _XML_INVALID.sub("", value)
 
 
 # ---------- низкоуровневые помощники над python-docx ----------
@@ -104,7 +97,7 @@ def _style_document(doc: DocumentObject) -> None:
 def _write(cell: _Cell, text: str, *, bold: bool = False, italic: bool = False, align: int = WD_ALIGN_PARAGRAPH.LEFT) -> None:
     """Заменяет содержимое ячейки; "\n" в тексте — отдельный абзац (несколько IP в одной ячейке)."""
     cell.text = ""
-    lines = _text(text).split("\n") if text else [""]
+    lines = clean_text(text).split("\n") if text else [""]
     for index, line in enumerate(lines):
         paragraph = cell.paragraphs[0] if index == 0 else cell.add_paragraph()
         paragraph.alignment = align
@@ -282,7 +275,7 @@ def render_structural_appendix(data: AppendixData, is_name: str) -> DocumentObje
         paragraph = doc.add_paragraph()
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
         paragraph.paragraph_format.space_after = Pt(6)
-        run = paragraph.add_run(_text(text))
+        run = paragraph.add_run(clean_text(text))
         run.bold = True
         run.font.size = Pt(14)
 

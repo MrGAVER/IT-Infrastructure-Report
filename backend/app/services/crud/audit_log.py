@@ -82,6 +82,13 @@ _MAX_FALLBACK_FIELDS = 3  # у записей без «имени» (подкл�
 # и хранят годами: новая колонка с паролем или токеном не должна попасть в него молча, поэтому такие имена
 # отсекаются по шаблону.
 _SECRET_KEY = re.compile(r"password|passphrase|secret|token|community|credential|api_?key", re.IGNORECASE)
+
+
+def is_secret_field(name: str) -> bool:
+    """Поле с паролем или токеном: его значение не пишут в журнал и снимки и не переписывают при чистке текста."""
+    return _SECRET_KEY.search(name) is not None
+
+
 _NO_FILLED_FIELDS = "без заполненных полей"
 
 
@@ -99,7 +106,7 @@ def describe_record(obj: Any, max_len: int = 300) -> str:
         raise ValueError("max_len должен быть не меньше 2")
     model = type(obj)
     allowed = allowed_columns(model)
-    ordered = [c.key for c in inspect(model).columns if c.key in allowed and not _SECRET_KEY.search(c.key)]
+    ordered = [c.key for c in inspect(model).columns if c.key in allowed and not is_secret_field(c.key)]
     filled = [key for key in ordered if _fmt_audit_value(getattr(obj, key, None)) != "—"]
     keys = [key for key in _IDENTITY_FIELDS if key in filled][:_MAX_IDENTITY_FIELDS] or filled[:_MAX_FALLBACK_FIELDS]
     text = "; ".join(f"{key}: {_fmt_audit_value(getattr(obj, key))}" for key in keys) or _NO_FILLED_FIELDS

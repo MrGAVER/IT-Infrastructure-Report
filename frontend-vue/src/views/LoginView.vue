@@ -73,18 +73,18 @@ async function submit() {
     <form class="card login-card" @submit.prevent="submit">
       <div class="login-head">
         <span class="login-badge"
-          ><svg class="icon"><use href="/icons.svg#i-lock" /></svg
+          ><svg class="icon"><use :href="$icon('i-lock')" /></svg
         ></span>
         <h1>РИС</h1>
         <p>Реестр ИТ-инфраструктуры — вход в систему</p>
       </div>
 
       <div v-if="locked" class="form-error" role="alert" data-testid="login-throttle">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         Слишком много неудачных попыток входа. Повторите через {{ retryLeft }} с.
       </div>
       <div v-else-if="errorMessage" class="form-error" role="alert">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
         <template v-if="clientNotAllowed"> Повторные попытки не помогут: адрес должен разрешить администратор.</template>
       </div>

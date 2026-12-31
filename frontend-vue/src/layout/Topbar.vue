@@ -70,7 +70,7 @@ async function logout() {
       :aria-expanded="sidebarOpen === true"
       @click="$emit('toggle-sidebar')"
     >
-      <svg class="icon"><use href="/icons.svg#i-menu" /></svg>
+      <svg class="icon"><use :href="$icon('i-menu')" /></svg>
     </button>
     <div class="titles">
       <div class="crumb">{{ crumb }}</div>
@@ -87,11 +87,11 @@ async function logout() {
             <b>{{ auth.user.username }}</b>
             <span>{{ auth.isAdmin ? 'Администратор' : 'Только просмотр' }}</span>
           </span>
-          <svg class="icon chevron" :class="{ open: menuOpen }"><use href="/icons.svg#i-chevd" /></svg>
+          <svg class="icon chevron" :class="{ open: menuOpen }"><use :href="$icon('i-chevd')" /></svg>
         </button>
         <div v-if="menuOpen" class="user-menu" role="menu">
           <button type="button" class="user-menu-item" role="menuitem" @click="logout">
-            <svg class="icon"><use href="/icons.svg#i-log-out" /></svg>
+            <svg class="icon"><use :href="$icon('i-log-out')" /></svg>
             Выйти
           </button>
         </div>

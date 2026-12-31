@@ -92,7 +92,7 @@ async function syncDomain(d: VLANDomain) {
     <div class="domains-head">
       <b>VLAN-домены</b>
       <button v-if="auth.canWrite" type="button" class="btn btn-primary" @click="openCreate">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Домен
       </button>
     </div>
@@ -117,7 +117,7 @@ async function syncDomain(d: VLANDomain) {
           {{ syncingId === d.id ? 'Синхронизация…' : 'Синхронизировать' }}
         </button>
         <button v-if="auth.canWrite" type="button" class="icon-btn danger" aria-label="Удалить домен" @click="deleteTarget = d">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </div>

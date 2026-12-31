@@ -95,7 +95,7 @@ onMounted(() => {
         </span>
       </div>
       <button v-if="!readonly" type="button" class="btn btn-secondary" :disabled="!vlanOptions.length || !hasFreeVlan" :title="addTitle" @click="addRow">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Подинтерфейс
       </button>
     </div>
@@ -176,12 +176,12 @@ onMounted(() => {
                   <span v-if="ipSummary(sub)" v-truncate-tooltip class="ip-summary">{{ ipSummary(sub) }}</span>
                   <span v-else class="ip-none">нет IP</span>
                   <span v-if="sub.open_ports.length" class="ports-count">· портов: {{ sub.open_ports.length }}</span>
-                  <svg class="icon chev" :class="{ open: expanded.has(sub.key) }"><use href="/icons.svg#i-chevd" /></svg>
+                  <svg class="icon chev" :class="{ open: expanded.has(sub.key) }"><use :href="$icon('i-chevd')" /></svg>
                 </button>
               </td>
               <td v-if="!readonly" class="col-actions">
                 <button type="button" class="icon-btn danger" aria-label="Удалить подинтерфейс" @click="removeRow(i)">
-                  <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                  <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                 </button>
               </td>
             </tr>

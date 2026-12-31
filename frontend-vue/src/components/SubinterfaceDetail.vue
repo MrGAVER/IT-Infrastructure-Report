@@ -42,7 +42,7 @@ function updateIp(ipIndex: number, patch: Partial<InterfaceIpDraftRow>) {
       <div class="sub-ips-head">
         <b>IP-адреса подинтерфейса</b>
         <button v-if="!readonly" type="button" class="btn btn-secondary" @click="addIp">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           IP-адрес
         </button>
       </div>
@@ -75,7 +75,7 @@ function updateIp(ipIndex: number, patch: Partial<InterfaceIpDraftRow>) {
           @input="updateIp(j, { purpose: ($event.target as HTMLInputElement).value })"
         />
         <button v-if="!readonly" type="button" class="icon-btn danger" aria-label="Удалить IP подинтерфейса" @click="removeIp(j)">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </div>

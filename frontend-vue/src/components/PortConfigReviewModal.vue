@@ -171,12 +171,12 @@ function alignMode(keepSource: boolean) {
       <div class="modal-head">
         <h2>Конфигурация портов подключения</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
       <div v-if="errorMessage" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
 
@@ -190,7 +190,7 @@ function alignMode(keepSource: boolean) {
           <div class="cfg" :class="{ diff: differs('vlans') }" data-vlans-side="source">VLAN: {{ formatVlans(current.source_vlans) }}</div>
         </div>
         <div class="link-icon">
-          <svg class="icon"><use href="/icons.svg#i-network" /></svg>
+          <svg class="icon"><use :href="$icon('i-network')" /></svg>
         </div>
         <div class="side">
           <div class="side-title">Назначение</div>

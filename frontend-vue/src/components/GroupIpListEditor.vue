@@ -69,13 +69,13 @@ function updateIp(index: number, patch: Partial<InterfaceIpDraftRow>) {
         @input="updateIp(j, { purpose: ($event.target as HTMLInputElement).value })"
       />
       <button v-if="canRemove(ip)" type="button" class="icon-btn danger" aria-label="Удалить общий IP-адрес группы" @click="removeIp(j)">
-        <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+        <svg class="icon"><use :href="$icon('i-trash')" /></svg>
       </button>
       <span v-else class="ip-row-spacer" />
     </div>
     <div>
       <button type="button" class="btn btn-secondary" @click="addIp">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         IP-адрес
       </button>
     </div>

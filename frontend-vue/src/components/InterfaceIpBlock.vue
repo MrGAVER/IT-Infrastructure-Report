@@ -39,7 +39,7 @@ function updateIp(index: number, patch: Partial<InterfaceIpDraftRow>) {
       <b>IP-адреса интерфейса</b>
       <span v-if="managed" class="group-lock">{{ lockNote }}</span>
       <button v-else type="button" class="btn btn-secondary" @click="addIp">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         IP-адрес
       </button>
     </div>
@@ -69,7 +69,7 @@ function updateIp(index: number, patch: Partial<InterfaceIpDraftRow>) {
         @input="updateIp(j, { purpose: ($event.target as HTMLInputElement).value })"
       />
       <button v-if="!managed" type="button" class="icon-btn danger" aria-label="Удалить IP интерфейса" @click="removeIp(j)">
-        <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+        <svg class="icon"><use :href="$icon('i-trash')" /></svg>
       </button>
     </div>
   </div>

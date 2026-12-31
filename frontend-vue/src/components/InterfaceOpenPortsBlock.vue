@@ -55,7 +55,7 @@ const openPorts = computed(() => props.rows[props.index]?.open_ports ?? [])
           title="Скопировать открытые порты этого интерфейса на выбранный"
           @click="emit('copy')"
         >
-          <svg class="icon"><use href="/icons.svg#i-copy" /></svg>
+          <svg class="icon"><use :href="$icon('i-copy')" /></svg>
           Копировать
         </button>
       </div>

@@ -20,10 +20,10 @@ function collectSourceFiles(dir: string): string[] {
 const sprite = readFileSync(SPRITE_PATH, 'utf-8')
 const definedIds = [...sprite.matchAll(/<symbol\b[^>]*\bid="([^"]+)"/g)].map((match) => match[1])
 
-// Два вида ссылок: `/icons.svg#i-name` в шаблонах и целые строковые литералы 'i-name' (массивы primaryNav/catalogNav/systemNav
-// в Sidebar.vue, из которых имя подставляется в <use> динамически). Требование «строка целиком в кавычках» отсекает
+// Ссылка на значок — целый строковый литерал 'i-name': в $icon('i-name') и в массивах primaryNav/catalogNav/systemNav
+// (Sidebar.vue), из которых имя подставляется в <use> динамически. Требование «строка целиком в кавычках» отсекает
 // посторонние совпадения вроде `multi-select` или `ui-monospace`.
-const ICON_REFERENCE = /(?:icons\.svg#|['"`])(i-[a-z][a-z0-9-]*)(?=['"`])/g
+const ICON_REFERENCE = /['"`](i-[a-z][a-z0-9-]*)(?=['"`])/g
 
 function collectUsedIcons(): Map<string, string[]> {
   const used = new Map<string, string[]>()
@@ -47,6 +47,13 @@ describe('public/icons.svg', () => {
     const defined = new Set(definedIds)
     const missing = [...used.entries()].filter(([id]) => !defined.has(id)).map(([id, files]) => `${id} ← ${files.join(', ')}`)
     expect(missing).toEqual([])
+  })
+
+  it('ссылки на спрайт строятся только через $icon: прямой путь не учитывал бы префикс приложения', () => {
+    const direct = collectSourceFiles(SRC_DIR)
+      .filter((file) => path.basename(file) !== 'appBase.ts' && readFileSync(file, 'utf-8').includes('/icons.svg'))
+      .map((file) => path.relative(SRC_DIR, file))
+    expect(direct).toEqual([])
   })
 
   it('не содержит двух символов с одним id (браузер берёт первый, второй молча теряется)', () => {

@@ -58,7 +58,7 @@ const result = computed<VlanValue>(() => (choice.value === 'source' ? props.sour
       <div class="choice-head">
         <h3 id="all-vlans-choice-title">VLAN порта {{ portLabel }}</h3>
         <button type="button" class="icon-btn" aria-label="Отмена" @click="emit('cancel')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <p class="choice-desc">{{ description }} Какое значение установить порту?</p>

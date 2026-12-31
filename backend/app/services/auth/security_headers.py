@@ -19,6 +19,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ... import config
+from ..request_path import route_path
 from ._common import is_secure_transport
 
 _SECURITY_HEADERS = {
@@ -79,7 +80,7 @@ class SecurityHeadersMiddleware:
         if scope["type"] != "http":  # lifespan и websocket заголовков ответа не имеют
             await self.app(scope, receive, send)
             return
-        path = scope.get("path", "")
+        path = route_path(scope)
         scheme = scope.get("scheme", "")
 
         async def send_with_headers(message: Message) -> None:

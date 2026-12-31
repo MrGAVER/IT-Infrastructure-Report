@@ -6,6 +6,11 @@ import vue from '@vitejs/plugin-vue'
 // dist/ раздаётся самим FastAPI с того же origin (см. backend/app/api/system.py).
 export default defineConfig({
   plugins: [vue()],
+  experimental: {
+    // Префикс публикации неизвестен при сборке: из JS и CSS ассеты берутся относительно самих файлов, а пути в index.html
+    // дописывает сервер (backend/app/spa.py).
+    renderBuiltUrl: (_filename, { hostType }) => (hostType === 'html' ? undefined : { relative: true }),
+  },
   server: {
     port: 5173,
     proxy: {

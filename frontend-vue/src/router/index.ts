@@ -1,3 +1,4 @@
+import { APP_BASE } from '../appBase'
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { usePreferencesStore } from '../stores/preferences'
@@ -131,7 +132,7 @@ export const routes = [
 ]
 
 export const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(APP_BASE),
   routes,
 })
 

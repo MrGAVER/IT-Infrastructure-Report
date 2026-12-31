@@ -289,13 +289,13 @@ async function commitRename() {
   <div class="diagram-view">
     <div class="toolbar">
       <button class="btn btn-secondary" type="button" @click="router.push({ name: 'diagrams' })">
-        <svg class="icon"><use href="/icons.svg#i-arrow-left" /></svg>
+        <svg class="icon"><use :href="$icon('i-arrow-left')" /></svg>
         К списку
       </button>
       <div v-if="!renaming" class="diagram-name-wrap">
         <span class="diagram-name">{{ store.diagram?.name }}</span>
         <button v-if="auth.canWrite" type="button" class="icon-btn" aria-label="Переименовать диаграмму" @click="startRename">
-          <svg class="icon"><use href="/icons.svg#i-edit" /></svg>
+          <svg class="icon"><use :href="$icon('i-edit')" /></svg>
         </button>
       </div>
       <div v-else class="rename-wrap">
@@ -321,19 +321,19 @@ async function commitRename() {
       >
       <div class="spacer"></div>
       <button v-if="auth.canWrite" class="btn btn-secondary" type="button" :disabled="store.loading" @click="onRegenerate">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Пересобрать
       </button>
       <button v-if="auth.canWrite" class="btn btn-secondary" type="button" @click="onDuplicate">Дублировать</button>
       <button v-if="auth.canWrite" class="btn btn-secondary" type="button" @click="onDelete">
-        <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+        <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         Удалить
       </button>
       <DiagramExportPanel :exporting="store.exporting" :last-format="store.diagram?.last_export_format ?? null" @export="onExport" />
     </div>
 
     <div v-if="store.error" class="error-banner card">
-      <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+      <svg class="icon"><use :href="$icon('i-alert')" /></svg>
       {{ store.error }}
     </div>
     <div v-else-if="store.loading && !store.diagram" class="loading-banner">Загрузка диаграммы…</div>

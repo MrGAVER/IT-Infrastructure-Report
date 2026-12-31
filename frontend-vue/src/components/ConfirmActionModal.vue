@@ -13,7 +13,7 @@ const emit = defineEmits<{ close: []; confirm: [] }>()
       <div class="modal-head">
         <h2>{{ title }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <p class="message">{{ message }}</p>

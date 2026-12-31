@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import os
 import subprocess
@@ -18,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from app.services.exe_settings import ExeSettings
 from app.services.instance_lock import SKIP_LOCK_ENV, InstanceLock, LockTiming, lock_path_for
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -133,7 +135,7 @@ class TestLockLoss:
 
         monkeypatch.setattr(launcher, "stop_after_lock_loss", fake_stop_after_lock_loss)
         with pytest.raises(SystemExit) as exit_info:
-            launcher.serve(object(), type("S", (), {"listen_host": "127.0.0.1"})(), 8000, FakeLock())
+            launcher.serve(object(), ExeSettings(), 8000, FakeLock())
         assert exit_info.value.code == launcher.EXIT_CODE_LOCK_LOST, (
             "код выхода при потере блокировки — тот же, что у принудительного выхода"
         )
@@ -153,7 +155,7 @@ class TestLockLoss:
 
         monkeypatch.setattr(uvicorn, "Config", lambda *args, **kwargs: object())
         monkeypatch.setattr(uvicorn, "Server", FakeServer)
-        launcher.serve(object(), type("S", (), {"listen_host": "127.0.0.1"})(), 8000, None)
+        launcher.serve(object(), ExeSettings(), 8000, None)
         assert ran == [True]
 
 
@@ -238,3 +240,19 @@ class TestMain:
         assert "OTHER-PC" in result.stderr and "Traceback" not in result.stderr
         assert not (data_dir / "infra_registry.db").exists(), "отказанная копия не должна создавать или обновлять базу"
         assert not list(data_dir.glob("*.bak")), "и не должна делать резервные копии"
+
+
+def test_prefix_from_settings_reaches_the_server_and_the_browser(launcher, monkeypatch):
+    import uvicorn
+
+    seen: dict = {}
+    monkeypatch.setattr(uvicorn, "Config", lambda app, **options: seen.update(options))
+    monkeypatch.setattr(uvicorn, "Server", lambda settings: type("Server", (), {"run": lambda self: None})())
+    monkeypatch.setattr(launcher.webbrowser, "open", lambda url: seen.update(url=url))
+    reply = contextlib.nullcontext(type("Reply", (), {"status": 200})())
+    monkeypatch.setattr(launcher.urllib.request, "urlopen", lambda url, timeout: reply)
+
+    launcher.serve(object(), ExeSettings(root_path="/infra"), 8000, None)
+    launcher.open_browser_when_ready(8000, "/infra")
+
+    assert seen["root_path"] == "/infra" and seen["url"] == "http://127.0.0.1:8000/infra/"

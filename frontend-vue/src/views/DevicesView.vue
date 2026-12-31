@@ -161,7 +161,7 @@ async function onStackSaved(stack: DeviceStack) {
     <div class="filter-bar list-toolbar">
       <div class="filter-fields">
         <div class="search-box">
-          <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+          <svg class="icon"><use :href="$icon('i-search')" /></svg>
           <input
             v-model="devices.search"
             type="text"
@@ -189,10 +189,10 @@ async function onStackSaved(stack: DeviceStack) {
 
         <details class="tree-pop">
           <summary class="fbtn">
-            <svg class="icon"><use href="/icons.svg#i-sitemap" /></svg>
+            <svg class="icon"><use :href="$icon('i-sitemap')" /></svg>
             Структурные подразделения
             <span v-if="devices.structuralUnitIds.length" class="count-badge">{{ devices.structuralUnitIds.length }}</span>
-            <svg class="icon"><use href="/icons.svg#i-chevd" /></svg>
+            <svg class="icon"><use :href="$icon('i-chevd')" /></svg>
           </summary>
           <div class="tree-panel">
             <p v-if="!catalogs.structuralUnitTree.length" class="empty-hint">Структурные единицы ещё не заведены в справочнике.</p>
@@ -203,15 +203,15 @@ async function onStackSaved(stack: DeviceStack) {
 
       <div class="filter-actions">
         <button class="btn btn-secondary" :disabled="devices.loading" @click="devices.reload()">
-          <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+          <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
           Обновить
         </button>
         <button v-if="auth.canWrite" class="btn btn-secondary" @click="openCreateStack">
-          <svg class="icon"><use href="/icons.svg#i-layers" /></svg>
+          <svg class="icon"><use :href="$icon('i-layers')" /></svg>
           Стек
         </button>
         <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreate">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           Добавить устройство
         </button>
       </div>
@@ -219,7 +219,7 @@ async function onStackSaved(stack: DeviceStack) {
 
     <div class="table-card card">
       <div v-if="devices.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ devices.error }}
       </div>
       <div v-else-if="devices.loading && !devices.loaded" class="loading-banner">Загрузка реестра устройств…</div>
@@ -252,8 +252,8 @@ async function onStackSaved(stack: DeviceStack) {
                 <tr class="stack-summary-row">
                   <td colspan="9">
                     <button type="button" class="stack-toggle" :aria-expanded="expandedStacks.has(row.stackId)" @click="toggleStack(row.stackId)">
-                      <svg class="icon chev" :class="{ open: expandedStacks.has(row.stackId) }"><use href="/icons.svg#i-chevd" /></svg>
-                      <svg class="icon stack-icon"><use href="/icons.svg#i-layers" /></svg>
+                      <svg class="icon chev" :class="{ open: expandedStacks.has(row.stackId) }"><use :href="$icon('i-chevd')" /></svg>
+                      <svg class="icon stack-icon"><use :href="$icon('i-layers')" /></svg>
                       <b>{{ row.stackName }}</b>
                       <span class="stack-count">{{ deviceCountLabel(row.members.length) }}</span>
                     </button>

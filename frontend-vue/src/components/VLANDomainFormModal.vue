@@ -161,12 +161,12 @@ async function submit() {
       <div class="modal-head">
         <h2 :id="titleId">{{ isEdit ? 'Редактировать VLAN-домен' : 'Добавить VLAN-домен' }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
       <div v-if="errorMessage" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
 
@@ -216,7 +216,7 @@ async function submit() {
               <div v-for="m in members" :key="m.id" class="member-row">
                 <span>{{ memberDeviceLabel(m.physical_device_id) }}</span>
                 <button type="button" class="icon-btn danger" :disabled="memberBusyId === m.id" aria-label="Убрать из домена" @click="removeMember(m)">
-                  <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                  <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                 </button>
               </div>
               <div class="add-member-row">
@@ -225,7 +225,7 @@ async function submit() {
                   <option v-for="d in availableToAdd" :key="d.id" :value="d.id">{{ deviceLabel(d) }}</option>
                 </select>
                 <button type="button" class="btn btn-secondary" :disabled="!addMemberDeviceId || !!membersIncomplete" @click="addMember">
-                  <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+                  <svg class="icon"><use :href="$icon('i-plus')" /></svg>
                   Добавить
                 </button>
               </div>

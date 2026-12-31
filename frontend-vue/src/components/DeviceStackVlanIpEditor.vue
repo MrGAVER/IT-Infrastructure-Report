@@ -252,7 +252,7 @@ function memberValue(m: { assigned: boolean; ip_address: string | null; prefix_l
             data-testid="stack-vlan-remove"
             @click="askRemove(row)"
           >
-            <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+            <svg class="icon"><use :href="$icon('i-trash')" /></svg>
           </button>
         </div>
         <div class="status-line">
@@ -283,7 +283,7 @@ function memberValue(m: { assigned: boolean; ip_address: string | null; prefix_l
           "
         />
         <button type="button" class="btn btn-secondary" :disabled="!pickedVlanId" data-testid="stack-vlan-add" @click="addRow">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           VLAN
         </button>
       </div>

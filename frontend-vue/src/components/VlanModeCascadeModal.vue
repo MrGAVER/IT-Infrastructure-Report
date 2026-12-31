@@ -67,7 +67,7 @@ const portsText = (count: number) => plural(count, 'порт', 'порта', 'п
       <div class="cascade-head">
         <h3 id="cascade-title">Сменить режим порта на {{ target }} у связанных портов</h3>
         <button type="button" class="icon-btn" aria-label="Закрыть" :disabled="applying" @click="emit('cancel')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 

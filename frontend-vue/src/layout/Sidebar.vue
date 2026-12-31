@@ -85,7 +85,7 @@ const systemNav = [
     <ul class="nav">
       <li v-for="item in primaryNav" :key="item.to">
         <router-link :to="item.to" @click="$emit('close')">
-          <svg class="icon"><use :href="`/icons.svg#${item.icon}`" /></svg>
+          <svg class="icon"><use :href="$icon(item.icon)" /></svg>
           {{ item.label }}
         </router-link>
       </li>
@@ -95,7 +95,7 @@ const systemNav = [
     <ul class="nav">
       <li v-for="item in catalogNav" :key="item.to">
         <router-link :to="item.to" @click="$emit('close')">
-          <svg class="icon"><use :href="`/icons.svg#${item.icon}`" /></svg>
+          <svg class="icon"><use :href="$icon(item.icon)" /></svg>
           {{ item.label }}
         </router-link>
       </li>
@@ -105,7 +105,7 @@ const systemNav = [
     <ul class="nav">
       <li v-for="item in visibleSystemNav" :key="item.to">
         <router-link :to="item.to" @click="$emit('close')">
-          <svg class="icon"><use :href="`/icons.svg#${item.icon}`" /></svg>
+          <svg class="icon"><use :href="$icon(item.icon)" /></svg>
           {{ item.label }}
         </router-link>
       </li>
@@ -113,20 +113,20 @@ const systemNav = [
 
     <div class="sidebar-foot">
       <div v-if="auth.enabled && auth.user" class="user-badge">
-        <svg class="icon"><use href="/icons.svg#i-user" /></svg>
+        <svg class="icon"><use :href="$icon('i-user')" /></svg>
         <span class="user-name">{{ auth.user.username }}</span>
         <span class="user-role">{{ auth.isAdmin ? 'администратор' : 'просмотр' }}</span>
       </div>
       <ul class="nav">
         <li>
           <router-link to="/settings" @click="$emit('close')">
-            <svg class="icon"><use href="/icons.svg#i-settings" /></svg>
+            <svg class="icon"><use :href="$icon('i-settings')" /></svg>
             Настройки
           </router-link>
         </li>
         <li v-if="auth.enabled && auth.user">
           <button type="button" class="nav-button" @click="logout">
-            <svg class="icon"><use href="/icons.svg#i-log-out" /></svg>
+            <svg class="icon"><use :href="$icon('i-log-out')" /></svg>
             Выйти
           </button>
         </li>

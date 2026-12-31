@@ -111,7 +111,7 @@ const update = (patch: Partial<InterfaceDraftRow>) => emit('update', patch)
     <td class="col-index">{{ index + 1 }}</td>
     <td class="col-order">
       <button type="button" class="icon-btn order-btn" :disabled="index === 0" title="Выше" aria-label="Переместить интерфейс выше" @click="emit('move', -1)">
-        <svg class="icon"><use href="/icons.svg#i-chevu" /></svg>
+        <svg class="icon"><use :href="$icon('i-chevu')" /></svg>
       </button>
       <button
         type="button"
@@ -121,7 +121,7 @@ const update = (patch: Partial<InterfaceDraftRow>) => emit('update', patch)
         aria-label="Переместить интерфейс ниже"
         @click="emit('move', 1)"
       >
-        <svg class="icon"><use href="/icons.svg#i-chevd" /></svg>
+        <svg class="icon"><use :href="$icon('i-chevd')" /></svg>
       </button>
     </td>
     <td>
@@ -164,7 +164,7 @@ const update = (patch: Partial<InterfaceDraftRow>) => emit('update', patch)
         aria-label="Расхождение с подключённым портом — открыть варианты решения"
         @click="emit('open-conflict', 'flags')"
       >
-        <svg class="icon conflict-icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon conflict-icon"><use :href="$icon('i-alert')" /></svg>
       </button>
     </td>
     <td class="col-check" :class="{ 'has-conflict': conflict?.flagsDiffer }">
@@ -178,7 +178,7 @@ const update = (patch: Partial<InterfaceDraftRow>) => emit('update', patch)
           :aria-label="duplicatePortsText(duplicatePorts)"
           :title="duplicatePortsText(duplicatePorts)"
         >
-          <use href="/icons.svg#i-alert" />
+          <use :href="$icon('i-alert')" />
         </svg>
         <svg
           v-if="conflict?.vlanModeDiffer"
@@ -186,7 +186,7 @@ const update = (patch: Partial<InterfaceDraftRow>) => emit('update', patch)
           aria-label="Расхождение режима порта с подключённым портом"
           :title="conflictSummary(conflict, 'vlan_mode')"
         >
-          <use href="/icons.svg#i-alert" />
+          <use :href="$icon('i-alert')" />
         </svg>
         <svg
           v-if="conflict?.allVlansDiffer"
@@ -194,21 +194,21 @@ const update = (patch: Partial<InterfaceDraftRow>) => emit('update', patch)
           aria-label="Расхождение «Все VLAN» с подключённым портом"
           :title="conflictSummary(conflict, 'all_vlans')"
         >
-          <use href="/icons.svg#i-alert" />
+          <use :href="$icon('i-alert')" />
         </svg>
-        <svg v-if="staleText" class="icon conflict-icon stale-sub-icon" :aria-label="staleText" :title="staleText"><use href="/icons.svg#i-alert" /></svg>
+        <svg v-if="staleText" class="icon conflict-icon stale-sub-icon" :aria-label="staleText" :title="staleText"><use :href="$icon('i-alert')" /></svg>
         <span v-truncate-tooltip
           >{{ vlanCellSummary(row, vlanOptions) }} · {{ row.ips.length }} IP<template v-if="row.subinterfaces?.length">
             · {{ row.subinterfaces.length }} подинт.</template
           ><template v-if="row.connection"> · {{ connectionSummary(row, rows, deviceId) }}</template
           ><template v-if="group"> · Группа «{{ group.name }}»</template></span
         >
-        <svg class="icon chev" :class="{ open: expanded }"><use href="/icons.svg#i-chevd" /></svg>
+        <svg class="icon chev" :class="{ open: expanded }"><use :href="$icon('i-chevd')" /></svg>
       </button>
     </td>
     <td class="col-actions">
       <button type="button" class="icon-btn danger" aria-label="Удалить интерфейс" @click="emit('remove')">
-        <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+        <svg class="icon"><use :href="$icon('i-trash')" /></svg>
       </button>
     </td>
   </tr>

@@ -19,7 +19,7 @@ const theme = useThemeStore()
       @click="theme.setScheme(s.id)"
     >
       <span class="swatch" :style="{ background: s.brand }">
-        <svg v-if="theme.schemeId === s.id" class="icon"><use href="/icons.svg#i-check" /></svg>
+        <svg v-if="theme.schemeId === s.id" class="icon"><use :href="$icon('i-check')" /></svg>
       </span>
       <span v-if="!compact" class="swatch-name">{{ s.name }}</span>
     </button>

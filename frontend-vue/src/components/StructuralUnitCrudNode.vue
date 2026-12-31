@@ -24,13 +24,13 @@ const auth = useAuthStore()
       <span v-if="node.description" class="row-desc">{{ node.description }}</span>
       <div class="row-actions">
         <button v-if="auth.canWrite" type="button" aria-label="Добавить дочернюю единицу" @click="emit('addChild', node.id)">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         </button>
         <button type="button" :aria-label="auth.canWrite ? 'Редактировать' : 'Просмотр'" @click="emit('edit', node)">
-          <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+          <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
         </button>
         <button v-if="auth.canWrite" type="button" aria-label="Удалить" @click="emit('remove', node)">
-          <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+          <svg class="icon"><use :href="$icon('i-trash')" /></svg>
         </button>
       </div>
     </div>

@@ -301,7 +301,7 @@ defineExpose({ reviewNeighborMismatches, revealStaleSubinterfaces, revealPort })
       <div class="iface-list-head">
         <b>Список интерфейсов</b>
         <button type="button" class="btn btn-secondary" @click="addRow">
-          <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+          <svg class="icon"><use :href="$icon('i-plus')" /></svg>
           Интерфейс
         </button>
       </div>
@@ -396,7 +396,7 @@ defineExpose({ reviewNeighborMismatches, revealStaleSubinterfaces, revealPort })
     <div v-else class="empty">
       Интерфейсы не добавлены
       <button type="button" class="btn btn-secondary" @click="addRow">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Интерфейс
       </button>
     </div>

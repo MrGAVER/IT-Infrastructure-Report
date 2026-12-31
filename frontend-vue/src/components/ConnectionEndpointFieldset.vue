@@ -42,7 +42,7 @@ const allPortsBusy = computed(() => deviceId.value !== '' && props.portOptions.l
           :disabled="!deviceId"
           @click="$emit('manage-ports')"
         >
-          <svg class="icon"><use href="/icons.svg#i-settings" /></svg>
+          <svg class="icon"><use :href="$icon('i-settings')" /></svg>
         </button>
       </div>
       <small v-if="hasNoPortsAtAll" class="hint-small"> У устройства пока нет ни одного порта. Добавьте через «Управлять портами устройства». </small>

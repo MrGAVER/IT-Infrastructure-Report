@@ -1,6 +1,7 @@
 import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
+import { iconHref } from './appBase'
 import { router } from './router'
 import { UNAUTHORIZED_EVENT } from './api/client'
 import { useAuthStore } from './stores/auth'
@@ -19,6 +20,7 @@ const pinia = createPinia()
 app.use(pinia)
 app.use(router)
 app.directive('write-only', vWriteOnly)
+app.config.globalProperties.$icon = iconHref
 
 // Цветовая схема хранится на сервере: сначала применяется схема по умолчанию, а когда роутер загрузит
 // настройки (до первой отрисовки маршрута, см. router/index.ts) или пользователь выйдет из учётной записи,

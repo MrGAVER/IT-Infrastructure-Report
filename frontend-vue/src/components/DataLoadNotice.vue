@@ -23,7 +23,7 @@ const isError = computed(() => props.kind === 'failed')
 
 <template>
   <div class="load-notice" :class="{ 'is-error': isError }" :role="isError ? 'alert' : 'status'" :data-kind="kind">
-    <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert" /></svg>
+    <svg class="icon" aria-hidden="true"><use :href="$icon('i-alert')" /></svg>
     <span v-if="kind === 'incomplete'">
       Показана часть данных ({{ what }}): загружено {{ format(loaded) }} из {{ format(total) }}. Остальные записи на этом экране не отображаются.
       {{ hint }}

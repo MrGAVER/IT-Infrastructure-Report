@@ -45,6 +45,7 @@ from .payload import (
 from .audit_log import (
     audit,
     describe_record,
+    is_secret_field,
 )
 from .validators import (
     validate_resource,
@@ -161,6 +162,7 @@ __all__ = [
     "get_interface_groups",
     "group_subinterfaces_by_group",
     "hooks_for",
+    "is_secret_field",
     "link_values",
     "list_interface_groups",
     "list_resource",

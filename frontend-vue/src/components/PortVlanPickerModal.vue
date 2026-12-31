@@ -50,12 +50,12 @@ const selectedCount = computed(() => props.options.filter((v) => selected.value.
       <div class="picker-head">
         <h3>{{ title }}</h3>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
       <p v-if="readonlyNote" class="picker-note">{{ readonlyNote }}</p>
       <div class="picker-search">
-        <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+        <svg class="icon"><use :href="$icon('i-search')" /></svg>
         <input v-model="search" type="text" placeholder="Поиск по номеру, имени, домену…" aria-label="Поиск VLAN" />
       </div>
       <div class="picker-summary">Выбрано VLAN: {{ selectedCount }} из {{ options.length }}</div>

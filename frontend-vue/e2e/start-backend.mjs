@@ -3,6 +3,7 @@
 // Рабочая база и каталог отчётов разработчика не затрагиваются: всё лежит во временном каталоге и удаляется при остановке.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { createServer, request as forward } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,6 +14,9 @@ const distDir = path.join(frontendDir, 'dist')
 const port = process.env.E2E_PORT ?? '8765'
 // Интерпретатор с зависимостями backend (venv разработчика или Python из CI); по умолчанию — первый в PATH.
 const python = process.env.E2E_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3')
+// Стенд под префиксом (e2e/prefix.spec.ts): E2E_ROOT_PATH — uvicorn --root-path, E2E_PROXY_PORT — прокси перед приложением.
+const rootPath = process.env.E2E_ROOT_PATH ?? ''
+const proxyPort = process.env.E2E_PROXY_PORT
 
 if (!existsSync(path.join(distDir, 'index.html'))) {
   console.error(`Нет ${distDir}/index.html — соберите фронтенд (npm run build) или запускайте проверки через npm run e2e.`)
@@ -43,7 +47,29 @@ if (migration.status !== 0) {
   process.exit(migration.status ?? 1)
 }
 
-const server = spawn(python, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', port], { cwd: backendDir, env, stdio: 'inherit' })
+const serverArgs = ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', port, ...(rootPath ? ['--root-path', rootPath] : [])]
+const server = spawn(python, serverArgs, { cwd: backendDir, env, stdio: 'inherit' })
+
+// Прокси, срезающий префикс, как nginx из docs/docker.md: всё мимо префикса — 404, чтобы забытый путь от корня был виден.
+if (proxyPort) {
+  createServer((incoming, outgoing) => {
+    if (!incoming.url.startsWith(`${rootPath}/`)) {
+      outgoing.writeHead(404).end('мимо префикса')
+      return
+    }
+    const headers = { ...incoming.headers, 'x-forwarded-for': incoming.socket.remoteAddress }
+    // agent: false — uvicorn закрывает простаивающее соединение через 5 с, и переиспользованное изредка давало бы сбой запроса
+    const upstream = forward(
+      { agent: false, host: '127.0.0.1', port, method: incoming.method, path: incoming.url.slice(rootPath.length), headers },
+      (answer) => {
+        outgoing.writeHead(answer.statusCode, answer.headers)
+        answer.pipe(outgoing)
+      },
+    )
+    upstream.on('error', () => outgoing.writeHead(502).end())
+    incoming.pipe(upstream)
+  }).listen(Number(proxyPort), '127.0.0.1')
+}
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal))
 server.on('exit', (code) => {
   cleanup()

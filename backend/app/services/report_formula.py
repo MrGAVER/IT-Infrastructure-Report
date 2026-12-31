@@ -18,7 +18,7 @@ import math
 import re
 from typing import Any
 
-from .report_engine import _PARAM_TOKEN_RE, param_value
+from .report_engine import PARAM_TOKEN_RE, param_value
 
 # Строковый литерал Excel (`""` внутри — экранированная кавычка) или плейсхолдер вне литерала. Разбор идёт по тексту шаблона один раз,
 # поэтому подставленное значение уже не влияет на то, где проходят границы литералов.
@@ -67,7 +67,7 @@ def substitute_formula_params(text: str | None, params: dict[str, Any]) -> str:
 
     def replace(match: re.Match[str]) -> str:
         if match.group(1) is None:  # строковый литерал шаблона: подставляем внутрь, не выходя за кавычки
-            return _PARAM_TOKEN_RE.sub(lambda token: _inside_literal(param_value(token.group(1).strip(), params)), match.group(0))
+            return PARAM_TOKEN_RE.sub(lambda token: _inside_literal(param_value(token.group(1).strip(), params)), match.group(0))
         return excel_literal(param_value(match.group(1).strip(), params))
 
     return _LITERAL_OR_TOKEN_RE.sub(replace, text)

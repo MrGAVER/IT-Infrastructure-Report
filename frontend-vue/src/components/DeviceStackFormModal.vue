@@ -196,12 +196,12 @@ async function onConnectionSaved(_c: Connection) {
       <div class="modal-head">
         <h2 :id="titleId">{{ isEdit ? 'Редактировать стек устройств' : 'Добавить стек устройств' }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
       <div v-if="errorMessage" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
 
@@ -251,7 +251,7 @@ async function onConnectionSaved(_c: Connection) {
                               aria-label="Убрать из стека"
                               @click="removeMember(m)"
                             >
-                              <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                              <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                             </button>
                           </div>
                         </td>
@@ -267,7 +267,7 @@ async function onConnectionSaved(_c: Connection) {
                   />
                   <input v-model.number="addMemberPosition" type="number" min="1" class="position-input" title="Позиция в стеке" />
                   <button type="button" class="btn btn-secondary" :disabled="!addMemberDeviceId" @click="addMember">
-                    <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+                    <svg class="icon"><use :href="$icon('i-plus')" /></svg>
                     Добавить
                   </button>
                 </div>
@@ -303,7 +303,7 @@ async function onConnectionSaved(_c: Connection) {
                 >
 
                 <button type="button" class="btn btn-secondary" :disabled="detail.members.length < 2" @click="addingConnection = true">
-                  <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+                  <svg class="icon"><use :href="$icon('i-plus')" /></svg>
                   Соединение
                 </button>
                 <p v-if="detail.members.length < 2" class="hint">Нужно минимум два устройства в стеке, чтобы их соединить.</p>

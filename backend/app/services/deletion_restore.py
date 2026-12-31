@@ -21,7 +21,9 @@ from ..models import AuditLog, Base
 from .crud.audit_log import audit
 from .db_locks import lock_for_write
 from .deletion_snapshot import OWNER_TABLES, OWNING_TABLE_NAMES, POLYMORPHIC_TABLES, load_snapshot
-from .validation import validate_connection
+from .sql_batching import chunked
+from .text_safety import clean_text
+from .validation import duplicate_system_name, validate_connection
 
 _LISTED_MISSING = 5
 
@@ -33,8 +35,8 @@ def _conflict(message: str) -> HTTPException:
 def _existing(session: Session, table: Table, ids: set[str]) -> set[str]:
     wanted = sorted(ids)
     found: set[str] = set()
-    for start in range(0, len(wanted), 500):
-        found.update(session.scalars(select(table.c.id).where(table.c.id.in_(wanted[start : start + 500]))))
+    for chunk in chunked(wanted):
+        found.update(session.scalars(select(table.c.id).where(table.c.id.in_(chunk))))
     return found
 
 
@@ -74,8 +76,19 @@ def _busy_addresses(rows: dict[str, list[dict[str, Any]]], session: Session) -> 
     if not addresses:
         return []
     table = Base.metadata.tables["ip_addresses"]
-    query = select(table.c.ip_address).where(table.c.ip_address.in_(addresses[:500]))
-    return list(session.scalars(query.group_by(table.c.ip_address).having(func.count() > 1).order_by(table.c.ip_address)))
+    busy: list[str] = []
+    for chunk in chunked(addresses):  # один адрес попадает в одну порцию: счёт по нему не делится
+        query = select(table.c.ip_address).where(table.c.ip_address.in_(chunk))
+        busy += session.scalars(query.group_by(table.c.ip_address).having(func.count() > 1))
+    return sorted(busy)
+
+
+def _duplicate_name(table: Table, record: dict[str, Any], session: Session) -> str | None:
+    """Системное имя восстановленного устройства, если за это время его получило другое. Дубли допустимы — это предупреждение."""
+    if table.name != "physical_devices":
+        return None
+    name = clean_text(record.get("system_name") or "")
+    return name if duplicate_system_name(session, name, record["id"]) else None
 
 
 def _values(table: Table, row: dict[str, Any]) -> dict[str, Any]:
@@ -87,6 +100,8 @@ def _values(table: Table, row: dict[str, Any]) -> dict[str, Any]:
             value = datetime.fromisoformat(value)
         elif value is not None and isinstance(column.type, Date):
             value = date.fromisoformat(value)
+        elif isinstance(value, str):  # снимок в журнале мог быть сделан до чистки входных данных
+            value = clean_text(value)
         if column.name in row or column.nullable:
             values[column.name] = value
     return values
@@ -105,6 +120,18 @@ def _relink(linked: dict[str, list[dict[str, Any]]], root: Table, record_id: str
                 update = table.update().where(table.c.id == row["id"], table.c[column].is_(None)).values({column: record_id})
                 skipped += 0 if session.execute(update).rowcount else 1
     return skipped
+
+
+def _restore_note(created_at: datetime, total: int, skipped: int, busy: list[str], duplicate: str | None) -> str:
+    """Текст записи журнала о восстановлении вместе с предупреждениями."""
+    note = f"Восстановлено из снимка удаления от {created_at:%d.%m.%Y %H:%M} UTC: строк {total}"
+    if skipped:
+        note += f"; не возвращено ссылок (уже заняты другими): {skipped}"
+    if busy:
+        note += f"; адреса заняты и другими записями: {', '.join(busy)}"
+    if duplicate:
+        note += f"; имя «{duplicate}» уже занято другим устройством"
+    return note
 
 
 def restore(entry_id: str, session: Session) -> dict[str, Any]:
@@ -135,12 +162,9 @@ def restore(entry_id: str, session: Session) -> dict[str, Any]:
             if row.get("is_active", True):  # порт соседа за это время могли занять другим подключением
                 validate_connection(row, session, row["id"])
         busy = _busy_addresses(rows, session)
+        duplicate = _duplicate_name(root, data["record"], session)
         total = sum(len(items) for items in rows.values())
-        note = f"Восстановлено из снимка удаления от {entry.created_at:%d.%m.%Y %H:%M} UTC: строк {total}"
-        if skipped:
-            note += f"; не возвращено ссылок (уже заняты другими): {skipped}"
-        if busy:
-            note += f"; адреса заняты и другими записями: {', '.join(busy)}"
+        note = _restore_note(entry.created_at, total, skipped, busy, duplicate)
         audit(session, entry.entity_type, record_id, AuditAction.CREATE, note)
         session.commit()
     except IntegrityError as exc:
@@ -156,4 +180,5 @@ def restore(entry_id: str, session: Session) -> dict[str, Any]:
         "rows": total,
         "skipped_links": skipped,
         "busy_addresses": busy,
+        "duplicate_name": duplicate,
     }

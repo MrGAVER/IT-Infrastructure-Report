@@ -12,21 +12,24 @@ from __future__ import annotations
 
 import ipaddress
 import math
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from .network_access import parse_client_networks
+from .request_path import RESERVED_PREFIX_SEGMENTS
 
 SETTINGS_FILENAME = "infra_registry.toml"
 DEFAULT_PORT = 8000
 LOCAL_ONLY_HOST = "127.0.0.1"
 ALL_INTERFACES_HOST = "0.0.0.0"  # nosec B104 # значение для сравнения с настройкой «слушать на всех адресах», сокет здесь не открывается
+_ROOT_PATH = re.compile(r"(/[A-Za-z0-9._~-]+)+")
 # Петля всегда разрешена: администратор не должен потерять доступ с собственного компьютера из-за записи в файле.
 LOOPBACK_NETWORK = "127.0.0.0/8"
 
 _KNOWN_KEYS: dict[str, frozenset[str]] = {
-    "server": frozenset({"port", "open_browser"}),
+    "server": frozenset({"port", "open_browser", "root_path"}),
     "access": frozenset({"allowed_clients", "allowed_hosts"}),
     "backup": frozenset({"interval_hours", "keep", "directory"}),
 }
@@ -40,6 +43,8 @@ class SettingsError(ValueError):
 class ExeSettings:
     port: int = DEFAULT_PORT
     open_browser: bool = True
+    # Префикс за обратным прокси («/infra»); пусто — приложение в корне.
+    root_path: str = ""
     # Подсети в канонической записи («192.168.1.15/32», «192.168.1.0/24»); петля сюда не входит.
     allowed_clients: tuple[str, ...] = ()
     # Дополнительные имена в заголовке Host (по IP-адресу сервера открывается и без них).
@@ -90,6 +95,11 @@ port = 8000
 
 # Открывать браузер при запуске (true / false). Параметр командной строки --no-browser важнее этой настройки.
 open_browser = true
+
+# Префикс, под которым приложение опубликовано за обратным прокси (IIS, nginx), например "/infra" — тогда оно открывается
+# по адресу вида https://сервер/infra/. Без прокси не задавайте. Настройка прокси — docs/docker.md, «Публикация под префиксом».
+# Чтобы задать значение, уберите «#» в начале строки.
+#     root_path = "/infra"
 
 [access]
 # С каких компьютеров можно подключаться к приложению.
@@ -248,6 +258,20 @@ def _backup_directory(section: dict) -> str | None:
     return path
 
 
+def _root_path(section: dict) -> str:
+    value = section.get("root_path", "")
+    if not isinstance(value, str):
+        raise SettingsError(f'[server] root_path: ожидается строка в кавычках, например "/infra", получено {value!r}.')
+    path = value.strip().rstrip("/")
+    if not path:
+        return ""
+    if not _ROOT_PATH.fullmatch(path):
+        raise SettingsError(f'[server] root_path: нужен путь вида "/infra" (латиница, цифры, «.», «_», «-»), получено {value!r}.')
+    if path.split("/")[1] in RESERVED_PREFIX_SEGMENTS:
+        raise SettingsError(f"[server] root_path: {value!r} совпадает с путями самого приложения — выберите другое имя.")
+    return path
+
+
 def parse_settings(text: str) -> ExeSettings:
     """Настройки из текста TOML. Ошибки — ``SettingsError`` с русским пояснением; неизвестные параметры тоже
     ошибка: опечатка в ``allowed_clients`` иначе молча оставила бы доступ закрытым, а в имени параметра
@@ -278,6 +302,7 @@ def parse_settings(text: str) -> ExeSettings:
         backup_directory=_backup_directory(backup),
         port=port,
         open_browser=open_browser,
+        root_path=_root_path(server),
         allowed_clients=_parse_clients(_string_list(access, "allowed_clients", "[access] allowed_clients")),
         allowed_hosts=_parse_hosts(_string_list(access, "allowed_hosts", "[access] allowed_hosts")),
     )

@@ -20,7 +20,7 @@ from ..config import AUDIT_REPORT_SUBDIR
 from ..registry import DISPLAY_NAMES
 from .computed import local_timestamp_suffix
 from .crud import list_resource
-from .excel_safety import guard_text_cell
+from .excel_safety import excel_value, guard_text_cell
 
 ACTION_LABELS = {
     "CREATE": "Создание",
@@ -128,7 +128,7 @@ def build_audit_log_report(
         ]
         cells = []
         for value in values:
-            cell = WriteOnlyCell(ws, value=value)
+            cell = WriteOnlyCell(ws, value=excel_value(value))
             cell.alignment = top_wrapped
             # details и имя пользователя — текст, который вводил человек; начинающийся с «=» он стал бы формулой в
             # Excel получателя (см. services/excel_safety.py).

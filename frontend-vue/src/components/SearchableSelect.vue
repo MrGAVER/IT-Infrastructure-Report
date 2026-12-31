@@ -272,9 +272,9 @@ function onEnter() {
         @keydown.esc="onEscape"
       />
       <button v-if="modelValue && !disabled" type="button" class="ss-clear" aria-label="Очистить выбор" @mousedown.prevent="clearSelection">
-        <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+        <svg class="icon"><use :href="$icon('i-x')" /></svg>
       </button>
-      <svg class="icon ss-chev" :class="{ open }"><use href="/icons.svg#i-chevd" /></svg>
+      <svg class="icon ss-chev" :class="{ open }"><use :href="$icon('i-chevd')" /></svg>
     </div>
 
     <!-- floating: панель уезжает в <body> (position: fixed) и не обрезается прокручиваемыми предками; без floating

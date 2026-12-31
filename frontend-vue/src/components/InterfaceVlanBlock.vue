@@ -49,7 +49,7 @@ const accessVlanOptions = computed(() => props.vlanOptions.map((v) => ({ value: 
         aria-label="Расхождение режима порта с подключённым портом — открыть варианты решения"
         @click="emit('open-conflict', 'vlan_mode')"
       >
-        <svg class="icon conflict-icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon conflict-icon"><use :href="$icon('i-alert')" /></svg>
       </button>
       <label class="radio-inline">
         <input type="radio" :name="`vlan-mode-${index}`" :checked="row.vlan_mode !== 'access'" :disabled="managed" @change="emit('set-mode', 'trunk')" />
@@ -91,7 +91,7 @@ const accessVlanOptions = computed(() => props.vlanOptions.map((v) => ({ value: 
           aria-label="Расхождение «Все VLAN» с подключённым портом — открыть варианты решения"
           @click="emit('open-conflict', 'all_vlans')"
         >
-          <svg class="icon conflict-icon"><use href="/icons.svg#i-alert" /></svg>
+          <svg class="icon conflict-icon"><use :href="$icon('i-alert')" /></svg>
         </button>
         <span class="vlan-summary" :title="trunkVlanTitle(row, vlanOptions)">{{ trunkVlanSummary(row, vlanOptions) }}</span>
         <button type="button" class="btn btn-secondary vlan-picker-btn" @click="emit('open-picker')">

@@ -64,7 +64,7 @@ async function removeUnit(node: StructuralUnitNode) {
     <div class="toolbar">
       <p class="hint">Иерархический справочник — используется для фильтрации отчётов и устройств по подразделениям (через привязку к зданиям).</p>
       <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreateRoot">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Добавить корневую единицу
       </button>
     </div>

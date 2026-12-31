@@ -120,7 +120,7 @@ const staticTextHint = 'Текст (можно использовать {{report
               @input="updateFilter(fi, { value: ($event.target as HTMLInputElement).value })"
             />
             <button type="button" class="icon-btn danger" aria-label="Удалить фильтр" @click="removeFilter(fi)">
-              <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+              <svg class="icon"><use :href="$icon('i-trash')" /></svg>
             </button>
           </div>
         </div>

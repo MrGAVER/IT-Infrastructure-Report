@@ -115,23 +115,23 @@ async function generate(t: ReportTemplate) {
 
     <div class="filter-bar">
       <div class="search-box">
-        <svg class="icon"><use href="/icons.svg#i-search" /></svg>
+        <svg class="icon"><use :href="$icon('i-search')" /></svg>
         <input v-model="templates.search" type="text" placeholder="Поиск по названию, описанию…" />
       </div>
       <div class="spacer"></div>
       <button class="btn btn-secondary" :disabled="templates.loading" @click="templates.reload()">
-        <svg class="icon"><use href="/icons.svg#i-refresh" /></svg>
+        <svg class="icon"><use :href="$icon('i-refresh')" /></svg>
         Обновить
       </button>
       <button v-if="auth.canWrite" class="btn btn-primary" @click="openCreate">
-        <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+        <svg class="icon"><use :href="$icon('i-plus')" /></svg>
         Новый шаблон
       </button>
     </div>
 
     <div class="table-card card">
       <div v-if="templates.error" class="error-banner">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ templates.error }}
       </div>
       <div v-else-if="templates.loading && !templates.loaded" class="loading-banner">Загрузка шаблонов…</div>
@@ -157,22 +157,22 @@ async function generate(t: ReportTemplate) {
               <td>
                 <div class="row-actions">
                   <button v-if="auth.canWrite" type="button" aria-label="Открыть в конструкторе" title="Открыть в конструкторе" @click="openEditor(t)">
-                    <svg class="icon"><use href="/icons.svg#i-grid" /></svg>
+                    <svg class="icon"><use :href="$icon('i-grid')" /></svg>
                   </button>
                   <button type="button" aria-label="Сформировать" :disabled="busyId === t.id" @click="generate(t)">
-                    <svg class="icon"><use href="/icons.svg#i-download" /></svg>
+                    <svg class="icon"><use :href="$icon('i-download')" /></svg>
                   </button>
                   <button v-if="auth.canWrite" type="button" aria-label="Дублировать" :disabled="busyId === t.id" @click="duplicate(t)">
-                    <svg class="icon"><use href="/icons.svg#i-layers" /></svg>
+                    <svg class="icon"><use :href="$icon('i-layers')" /></svg>
                   </button>
                   <button type="button" aria-label="История версий" @click="openVersions(t)">
-                    <svg class="icon"><use href="/icons.svg#i-activity" /></svg>
+                    <svg class="icon"><use :href="$icon('i-activity')" /></svg>
                   </button>
                   <button type="button" :aria-label="auth.canWrite ? 'Переименовать' : 'Просмотр'" @click="openEdit(t)">
-                    <svg class="icon"><use :href="auth.canWrite ? '/icons.svg#i-edit' : '/icons.svg#i-file'" /></svg>
+                    <svg class="icon"><use :href="auth.canWrite ? $icon('i-edit') : $icon('i-file')" /></svg>
                   </button>
                   <button v-if="auth.canWrite" type="button" aria-label="Удалить" :disabled="busyId === t.id" @click="removeTemplate(t)">
-                    <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+                    <svg class="icon"><use :href="$icon('i-trash')" /></svg>
                   </button>
                 </div>
               </td>

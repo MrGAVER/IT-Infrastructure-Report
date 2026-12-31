@@ -91,12 +91,12 @@ async function backToEdit(): Promise<void> {
       <div class="modal-head">
         <h2 :id="titleId">{{ isEdit ? 'Редактировать подключение' : 'Добавить подключение' }}</h2>
         <button type="button" class="icon-btn" aria-label="Закрыть" @click="$emit('close')">
-          <svg class="icon"><use href="/icons.svg#i-x" /></svg>
+          <svg class="icon"><use :href="$icon('i-x')" /></svg>
         </button>
       </div>
 
       <div v-if="errorMessage" class="form-error">
-        <svg class="icon"><use href="/icons.svg#i-alert" /></svg>
+        <svg class="icon"><use :href="$icon('i-alert')" /></svg>
         {{ errorMessage }}
       </div>
 
@@ -115,7 +115,7 @@ async function backToEdit(): Promise<void> {
             />
 
             <div class="link-icon">
-              <svg class="icon"><use href="/icons.svg#i-network" /></svg>
+              <svg class="icon"><use :href="$icon('i-network')" /></svg>
             </div>
 
             <ConnectionEndpointFieldset

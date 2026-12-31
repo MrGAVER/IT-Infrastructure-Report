@@ -68,12 +68,12 @@ function updateField(index: number, patch: Partial<VmIpDraftRow>) {
         IP администрирования
       </label>
       <button type="button" class="icon-btn danger" aria-label="Удалить IP-адрес" @click="removeRow(i)">
-        <svg class="icon"><use href="/icons.svg#i-trash" /></svg>
+        <svg class="icon"><use :href="$icon('i-trash')" /></svg>
       </button>
     </div>
 
     <button type="button" class="btn btn-secondary add-btn" @click="addRow">
-      <svg class="icon"><use href="/icons.svg#i-plus" /></svg>
+      <svg class="icon"><use :href="$icon('i-plus')" /></svg>
       IP-адрес
     </button>
   </div>

@@ -41,6 +41,7 @@ from typing import Iterable, Optional
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.styles.cell_style import StyleArray
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.merge import MergedCellRange
 
 # Тонкая сетка внутри записи и рамка средней толщины вокруг записи/шапки.
 THIN_SIDE = Side(style="thin", color="808080")
@@ -90,7 +91,16 @@ def merge_vertical(ws, spans: Iterable[RowSpan], columns: Iterable[int]) -> None
         if last <= first:
             continue
         for column in columns:
-            ws.merge_cells(start_row=first, end_row=last, start_column=column, end_column=column)
+            merge_disjoint(ws, first, last, column, column)
+
+
+def merge_disjoint(ws, first_row: int, last_row: int, first_column: int, last_column: int) -> None:
+    """``ws.merge_cells`` для диапазонов, не пересекающихся по построению: без сравнения нового диапазона со всеми прежними, из-за
+    которого тысячи объединений строились квадратично. Приватный метод openpyxl — см. test_report_build_cost.py."""
+    top_left = f"{get_column_letter(first_column)}{first_row}"
+    merged = MergedCellRange(ws, f"{top_left}:{get_column_letter(last_column)}{last_row}")
+    ws.merged_cells.ranges.add(merged)
+    ws._clean_merge_range(merged)
 
 
 def _style_of(cell) -> StyleArray:

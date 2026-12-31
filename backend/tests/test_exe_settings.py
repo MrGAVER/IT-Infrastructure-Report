@@ -330,3 +330,14 @@ class TestLauncherSettings:
             launcher.fail("что-то не так")
         assert exc.value.code == 2
         assert "что-то не так" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("written", "expected"), [('""', ""), ('"/"', ""), ('"/infra"', "/infra"), ('" /a/b/ "', "/a/b")])
+def test_root_path_is_normalised(written, expected):
+    assert parse_settings(f"[server]\nroot_path = {written}\n").root_path == expected
+
+
+@pytest.mark.parametrize("written", ['"infra"', '"/a b"', '"//host/x"', '"/x?y"', '"/api"', '"/assets/ui"', "5"])
+def test_root_path_that_would_break_the_app_is_rejected(written):
+    with pytest.raises(SettingsError, match="root_path"):
+        parse_settings(f"[server]\nroot_path = {written}\n")

@@ -49,6 +49,7 @@ from ..models import (
 from .device_connectivity import natural_key
 from .device_label import device_label
 from .integrity import INFORMATION_SYSTEM_OWNER, INTERFACE_GROUP_OWNER, OWNER_NAME_LOADERS
+from .sql_batching import chunked
 
 DEVICE_MODEL = "device_model"
 OPERATING_SYSTEM = "operating_system"
@@ -57,7 +58,6 @@ SUPPORT_METHOD = "support_method"
 DEPARTMENT = "department"
 
 # Пачка значений в `IN (...)`: у СУБД ограничено число параметров запроса, а типом «Ethernet» могут пользоваться тысячи портов.
-_BATCH = 500
 
 
 @dataclass(frozen=True)
@@ -280,8 +280,8 @@ def usage_counts(session: Session, resource: str) -> dict[str, int]:
 
 def _load_names(session: Session, loader: _NameLoader, ids: list[str]) -> dict[str, str]:
     names: dict[str, str] = {}
-    for start in range(0, len(ids), _BATCH):
-        names.update(loader(session, set(ids[start : start + _BATCH])))
+    for chunk in chunked(ids):
+        names.update(loader(session, set(chunk)))
     return names
 
 
