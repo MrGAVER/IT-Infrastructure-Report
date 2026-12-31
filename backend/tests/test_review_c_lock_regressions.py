@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from app.services import instance_lock
+from app.services.exe_settings import ExeSettings
 from app.services.instance_lock import InstanceLock, LockTiming
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -121,7 +122,7 @@ def test_c2_force_exit_watchdog_does_not_kill_the_process_after_a_clean_stop(lau
 
     monkeypatch.setattr(launcher, "fail", fail_waiting_for_enter)
     with pytest.raises(SystemExit):
-        launcher.serve(object(), type("S", (), {"listen_host": "127.0.0.1"})(), 8000, FakeLock())
+        launcher.serve(object(), ExeSettings(), 8000, FakeLock())
     assert forced == [], f"процесс принудительно завершён (код {forced}) уже после штатной остановки сервера, пока открыто окно с ошибкой"
 
 
@@ -153,7 +154,7 @@ def test_c2_lock_loss_exits_with_the_same_code_after_a_clean_stop_and_after_a_fo
         launcher, "stop_after_lock_loss", functools.partial(launcher.stop_after_lock_loss, force_exit_after=30, exit_func=lambda code: None)
     )
     with pytest.raises(SystemExit) as clean_stop:
-        launcher.serve(object(), type("S", (), {"listen_host": "127.0.0.1"})(), 8000, FakeLock())
+        launcher.serve(object(), ExeSettings(), 8000, FakeLock())
 
     forced: list[int] = []
     timer = launcher.stop_after_lock_loss(
