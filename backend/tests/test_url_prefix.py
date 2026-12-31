@@ -5,11 +5,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app import config
 from app import main as app_main
 from app.services.request_path import public_prefix
 
@@ -74,3 +76,30 @@ def test_session_cookie_works_behind_prefix(client):
     logout = browser.post("/infra/api/v1/auth/logout")
     assert "Path=/infra/api" in logout.headers["set-cookie"]
     assert browser.get("/infra/api/v1/resources/buildings").status_code == 401
+
+
+def test_prefix_sent_by_the_client_itself_is_not_doubled(dist):
+    """Прямое открытие мимо прокси (или прокси без срезания): uvicorn приклеивает префикс к уже полному пути."""
+    # /assets подключается при создании приложения — поэтому своё приложение на подставной сборке
+    app = app_main.create_app(dataclasses.replace(config.settings, frontend_dir=dist))
+    direct = TestClient(app, base_url="http://localhost", root_path="/infra", client=("127.0.0.1", 50000))
+
+    script = direct.get("/infra/infra/assets/app.js")
+
+    assert script.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
+    assert direct.get("/infra/infra/api/v1/health").status_code == 200
+    assert 'src="/infra/assets/app.js"' in direct.get("/infra/infra/diagrams/42").text
+
+
+def test_guards_see_the_same_path_when_the_prefix_is_doubled(client):
+    assert client.post("/api/v1/auth/users", json={**ADMIN, "role": "admin"}).status_code == 201
+    assert client.put("/api/v1/auth/settings", json={"enabled": True}).status_code == 200
+    direct = _client("/infra")
+
+    assert direct.get("/infra/infra/api/v1/resources/buildings").status_code == 401
+    foreign = direct.post("/infra/infra/api/v1/resources/buildings", json={"name": "X"}, headers={"Origin": "http://evil.example"})
+    assert foreign.status_code == 403
+
+
+def test_prefix_equal_to_an_own_path_is_left_alone(client):
+    assert _client("/api").get("/api/api/v1/health").status_code == 200

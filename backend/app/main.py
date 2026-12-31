@@ -52,6 +52,7 @@ from .services.audit_retention import run_scheduled_cleanup_in_own_session, warn
 from .services.consistency.approvals import rekey_legacy_approvals
 from .services.port_sync_store import ensure_default_rules
 from .services.request_text import CleanRequestTextMiddleware
+from .services.request_path import RepeatedPrefixMiddleware
 from .services.runtime import AppRuntime
 from .services.openapi_errors import install_error_formats
 from .services.request_errors import request_validation_handler
@@ -239,6 +240,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     # слой в Starlette стоит снаружи. Так их получают и ответы, которые формируют внутренние слои сами (400 по Host, 403 по клиенту и
     # origin, 413).
     application.add_middleware(SecurityHeadersMiddleware)
+    # Снаружи всех: путь приводится к одному виду прежде, чем его прочтёт любая проверка (services/request_path.py).
+    application.add_middleware(RepeatedPrefixMiddleware)
     application.include_router(auth_router)
     application.include_router(preferences_router)
     application.include_router(system_router)

@@ -112,7 +112,10 @@ docker compose --profile backup run --rm --entrypoint sh db-backup -c 'pg_restor
 ## Публикация под префиксом
 
 Приложение можно открыть не в корне сайта, а по адресу вида `https://host/infra/`. Префикс задаётся в одном месте на каждой
-стороне: приложению — `UVICORN_ROOT_PATH=/infra` (или `uvicorn --root-path /infra`), прокси должен этот префикс **срезать**.
+стороне: приложению — `UVICORN_ROOT_PATH=/infra` (или `uvicorn --root-path /infra`, в EXE — `[server] root_path` в
+`infra_registry.toml`). Прокси обычно префикс срезает; если пересылает как есть, приложение работает тоже. С префиксом
+приложение открывается и напрямую, минуя прокси: `http://127.0.0.1:8000/infra/`. Префикс не может начинаться с `/api`,
+`/assets`, `/docs` — это пути самого приложения.
 
 ```nginx
 location = /infra { return 308 /infra/; }
@@ -125,5 +128,5 @@ location /infra/ {
 ```
 
 Задайте также `FORWARDED_ALLOW_IPS`, а если сервер открывают по имени — `INFRA_REGISTRY_ALLOWED_HOSTS`. Первичную настройку
-аутентификации через прокси сервер не разрешает: выполните её с самого сервера или с `INFRA_REGISTRY_SETUP_TOKEN`
-(см. [security.md](security.md)). EXE для Windows префикс не поддерживает.
+аутентификации через прокси сервер не разрешает: выполните её с самого сервера (по адресу выше) или с
+`INFRA_REGISTRY_SETUP_TOKEN` (см. [security.md](security.md)).
