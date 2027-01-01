@@ -10,6 +10,7 @@ services/crud/stack_vlan_settings.py).
 from __future__ import annotations
 
 from app.models import DeviceInterface, InterfaceVLAN, PhysicalDeviceVLAN
+from record_version import put_record
 
 
 def _device(client, serial: str, **extra) -> dict:
@@ -272,8 +273,8 @@ class TestLockedOnDevice:
     def test_generic_device_vlan_update_is_locked_too_but_description_is_not(self, client):
         a, _, _, _, v10, _ = self._shared(client)
         link = _stored(client, a["id"])[v10["id"]]
-        assert client.put(f"/api/v1/resources/device-vlans/{link['id']}", json={"ip_address": "10.0.10.99"}).status_code == 409
-        assert client.put(f"/api/v1/resources/device-vlans/{link['id']}", json={"description": "ok"}).status_code == 200
+        assert put_record(client, f"/api/v1/resources/device-vlans/{link['id']}", {"ip_address": "10.0.10.99"}).status_code == 409
+        assert put_record(client, f"/api/v1/resources/device-vlans/{link['id']}", {"description": "ok"}).status_code == 200
 
     def test_device_outside_the_stack_is_not_locked(self, client):
         _, _, outsider, _, v10, _ = self._shared(client)

@@ -34,6 +34,7 @@ from app.models import (
 from app.registry import MODEL_MAP
 from app.services.crud.hooks import HOOKS, ResourceHooks, hooks_for
 from app.services.serialization import serialize
+from record_version import put_record
 
 API = "/api/v1/resources"
 HOOK_NAMES = {f.name for f in fields(ResourceHooks)}
@@ -195,12 +196,13 @@ class TestHooksAreCalledByGenericCrud:
     def test_update_calls_hooks_in_documented_order(self, client, monkeypatch):
         created = client.post(f"{API}/manufacturers", json={"name": "До правки"}).json()
         recorder = _Recorder(monkeypatch)
-        response = client.put(f"{API}/manufacturers/{created['id']}", json={"name": "После правки"})
+        body = {"name": "После правки", "expected_updated_at": created["updated_at"]}
+        response = client.put(f"{API}/manufacturers/{created['id']}", json=body)
         assert response.status_code == 200, response.text
         assert recorder.calls == ["prepare", "validate_update", "after_update", "audit", "to_dict"]
         proposed, before, _session, item_id = recorder.args["validate_update"]
         assert proposed["name"] == "После правки" and before["name"] == "До правки" and item_id == created["id"]
-        assert recorder.args["after_update"][1] == {"name": "После правки"}  # payload запроса
+        assert recorder.args["after_update"][1] == body  # payload запроса
         assert recorder.args["after_update"][2]["name"] == "До правки"  # значения до правки
 
     def test_a_value_changed_by_prepare_is_saved_on_update(self, client, monkeypatch):
@@ -208,7 +210,7 @@ class TestHooksAreCalledByGenericCrud:
         created = client.post(f"{API}/manufacturers", json={"name": "Без пробелов"}).json()
         monkeypatch.setitem(HOOKS, Manufacturer, ResourceHooks(prepare=lambda data, _session: data.update(name=data["name"].upper())))
 
-        response = client.put(f"{API}/manufacturers/{created['id']}", json={"name": "Новое имя"})
+        response = put_record(client, f"{API}/manufacturers/{created['id']}", {"name": "Новое имя"})
 
         assert response.status_code == 200, response.text
         assert client.get(f"{API}/manufacturers/{created['id']}").json()["name"] == "НОВОЕ ИМЯ"
@@ -216,7 +218,7 @@ class TestHooksAreCalledByGenericCrud:
     def test_after_update_notes_are_audited_right_after_the_main_record(self, client, monkeypatch):
         created = client.post(f"{API}/manufacturers", json={"name": "Для заметок"}).json()
         recorder = _Recorder(monkeypatch, notes=["заметка 1", "заметка 2"])
-        assert client.put(f"{API}/manufacturers/{created['id']}", json={"name": "Для заметок 2"}).status_code == 200
+        assert put_record(client, f"{API}/manufacturers/{created['id']}", {"name": "Для заметок 2"}).status_code == 200
         assert len(recorder.audits) == 3
         assert recorder.audits[1:] == ["заметка 1", "заметка 2"]
         assert "заметка" not in recorder.audits[0]

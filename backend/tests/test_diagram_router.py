@@ -278,7 +278,7 @@ def test_diagram_icon_create_rejects_executable_svg(client):
 
 def test_diagram_icon_update_rejects_executable_svg(client):
     icon = client.post("/api/v1/resources/diagram-icons", json={"name": "Безопасная", "svg_markup": "<svg/>"}).json()
-    r = client.put(f"/api/v1/resources/diagram-icons/{icon['id']}", json={"svg_markup": "<svg><script>alert(1)</script></svg>"})
+    r = put_record(client, f"/api/v1/resources/diagram-icons/{icon['id']}", {"svg_markup": "<svg><script>alert(1)</script></svg>"})
     assert r.status_code == 422
 
 
@@ -360,8 +360,8 @@ def test_create_category_accepts_valid_and_empty_values(client):
 
 def test_update_category_rejects_dirty_color_and_keeps_old_value(client):
     created = client.post("/api/v1/resources/device-categories", json=_category_body("Категория А-04 PUT", diagram_color="#112233")).json()
-    r = client.put(
-        f"/api/v1/resources/device-categories/{created['id']}", json={**_category_body("Категория А-04 PUT", diagram_color=DIRTY_COLOR)}
+    r = put_record(
+        client, f"/api/v1/resources/device-categories/{created['id']}", {**_category_body("Категория А-04 PUT", diagram_color=DIRTY_COLOR)}
     )
     assert r.status_code == 422, r.text
     assert client.get(f"/api/v1/resources/device-categories/{created['id']}").json()["diagram_color"] == "#112233"
@@ -369,8 +369,8 @@ def test_update_category_rejects_dirty_color_and_keeps_old_value(client):
 
 def test_update_category_rejects_unknown_shape(client):
     created = client.post("/api/v1/resources/device-categories", json=_category_body("Категория А-04 PUT форма")).json()
-    r = client.put(
-        f"/api/v1/resources/device-categories/{created['id']}", json=_category_body("Категория А-04 PUT форма", diagram_shape="zzz")
+    r = put_record(
+        client, f"/api/v1/resources/device-categories/{created['id']}", _category_body("Категория А-04 PUT форма", diagram_shape="zzz")
     )
     assert r.status_code == 422, r.text
 
@@ -421,6 +421,7 @@ def test_export_drawio_of_dirty_category_does_not_fail_and_has_no_foreign_style(
 import json as _json
 
 import pytest
+from record_version import put_record
 
 
 def _put_layout(client, diagram_id, **body):

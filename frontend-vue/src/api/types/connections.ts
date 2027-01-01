@@ -10,6 +10,7 @@ export interface Connection {
   connection_type_id: string
   is_active: boolean
   description: string | null
+  updated_at?: string
   source_device_name: string
   source_interface_name: string
   destination_device_name: string

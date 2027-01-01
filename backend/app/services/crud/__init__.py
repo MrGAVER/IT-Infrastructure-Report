@@ -11,6 +11,7 @@ API пакета видна в самом импорте. Модули:
   - columns: Метаданные ресурсов: какая модель стоит за ключом ресурса и какие колонки в неё можно писать.
   - payload: Проверка входного payload generic CRUD: запись в защищённые ресурсы, схемы Pydantic, неизвестные ключи, типы и длины колонок.
   - audit_log: Запись в журнал аудита и человекочитаемое описание изменений (кто — см. services/actor_context.py).
+  - filter_values: Значения фильтров списка: строка из query-параметра → python-значение типа колонки, иначе 422.
   - validators: Доменная валидация записей generic CRUD: реестр валидаторов по моделям, слот в стойке.
   - vlan_domains: Согласование VLAN устройств с VLAN-доменами при создании и изменении ресурсов.
   - hooks: Хуки ресурсов: особое поведение отдельных моделей (порядок строк, обогащение, проверки, побочные действия).
@@ -38,9 +39,13 @@ from .columns import (
     allowed_columns,
 )
 from .payload import (
+    column_rules,
     ensure_writable,
     validate_column_types,
     validate_payload_schema,
+)
+from .filter_values import (
+    parse_filter_value,
 )
 from .audit_log import (
     audit,
@@ -145,6 +150,7 @@ __all__ = [
     "assert_device_vlan_editable",
     "assign_domain_vlans_to_device",
     "audit",
+    "column_rules",
     "columns_for",
     "create_resource",
     "delete_group_subinterfaces",
@@ -173,6 +179,7 @@ __all__ = [
     "normalize_ip",
     "normalize_ips",
     "outside_domain",
+    "parse_filter_value",
     "plan_member_settings",
     "purge_subinterfaces_of_groups",
     "purge_subinterfaces_of_interfaces",

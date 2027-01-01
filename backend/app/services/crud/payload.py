@@ -114,7 +114,7 @@ _DEFAULT_INT_RANGE = (-(2**31), 2**31 - 1)  # Integer: INTEGER в PostgreSQL; в
 
 
 @lru_cache(maxsize=None)
-def _column_rules(model: type[DeclarativeBase]) -> dict[str, tuple[str, Any]]:
+def column_rules(model: type[DeclarativeBase]) -> dict[str, tuple[str, Any]]:
     """Правила проверки по колонкам модели: {имя: (вид, параметр)}. Колонки других типов (их сейчас нет) не проверяются.
     Text — это подкласс String без длины; Boolean не подкласс Integer, bool — подкласс int (проверяется отдельно)."""
     rules: dict[str, tuple[str, Any]] = {}
@@ -173,7 +173,7 @@ def _date_error(kind: str, parameter: Any, value: Any) -> str | None:
     return None
 
 
-# Вид колонки (см. _column_rules) -> проверка значения: (вид, параметр правила, значение) -> текст ошибки или None.
+# Вид колонки (см. column_rules) -> проверка значения: (вид, параметр правила, значение) -> текст ошибки или None.
 _COLUMN_CHECKS: dict[str, Callable[[str, Any, Any], str | None]] = {
     "str": _string_error,
     "bool": _bool_error,
@@ -197,7 +197,7 @@ def validate_column_types(model: type[DeclarativeBase], data: dict[str, Any]) ->
     «эхо» id/created_at из прочитанной записи не мешает), а опечатки в ключах ловит `_reject_unknown_keys`. Все ошибки
     собираются в одно сообщение. Вызывать до бизнес-проверок: они делают запросы по значениям из payload (`session.get(...)`),
     и словарь вместо id упал бы там 500-й."""
-    rules = _column_rules(model)
+    rules = column_rules(model)
     errors = []
     for key, value in data.items():
         rule = rules.get(key)

@@ -12,6 +12,7 @@ tests/test_vm_open_ports_sync.py):
 """
 
 from __future__ import annotations
+from record_version import put_record
 
 API = "/api/v1"
 
@@ -153,7 +154,7 @@ class TestGenericResource:
         self._protocol(client, system["id"], http["id"])
         ssh_row = self._protocol(client, system["id"], ssh["id"]).json()
 
-        r = client.put(f"{API}/resources/is-protocols/{ssh_row['id']}", json={"protocol_catalog_id": http["id"]})
+        r = put_record(client, f"{API}/resources/is-protocols/{ssh_row['id']}", {"protocol_catalog_id": http["id"]})
 
         assert r.status_code == 422, r.text
 
@@ -166,7 +167,7 @@ class TestGenericResource:
         db_session.add_all(legacy)
         db_session.commit()
 
-        r = client.put(f"{API}/resources/is-protocols/{legacy[0].id}", json={"description": "правка описания"})
+        r = put_record(client, f"{API}/resources/is-protocols/{legacy[0].id}", {"description": "правка описания"})
 
         assert r.status_code == 200, r.text
 

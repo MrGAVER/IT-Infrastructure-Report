@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from app.models import DiagramIcon
 from app.services.diagram_export import _standalone_custom_svg
 from app.services.diagram_icons import validate_svg_markup
+from record_version import put_record
 
 ICONS = "/api/v1/resources/diagram-icons"
 STYLED = '<svg viewBox="0 0 24 24"><rect width="24" height="24" style="fill:red"/></svg>'
@@ -63,7 +64,7 @@ def test_creating_an_icon_with_style_gives_422(client):
 
 def test_updating_an_icon_to_use_style_gives_422_and_keeps_the_old_markup(client):
     icon = client.post(ICONS, json={"name": "Чистая", "svg_markup": PLAIN}).json()
-    response = client.put(f"{ICONS}/{icon['id']}", json={"name": "Чистая", "svg_markup": STYLED})
+    response = put_record(client, f"{ICONS}/{icon['id']}", {"name": "Чистая", "svg_markup": STYLED})
     assert response.status_code == 422
     assert client.get(f"{ICONS}/{icon['id']}").json()["svg_markup"] == PLAIN
 
@@ -71,8 +72,8 @@ def test_updating_an_icon_to_use_style_gives_422_and_keeps_the_old_markup(client
 def test_icon_without_style_is_saved_and_updated(client):
     icon = client.post(ICONS, json={"name": "Без стиля", "svg_markup": PLAIN})
     assert icon.status_code == 201, icon.text
-    updated = client.put(
-        f"{ICONS}/{icon.json()['id']}", json={"name": "Без стиля 2", "svg_markup": '<svg><circle r="3" fill="blue"/></svg>'}
+    updated = put_record(
+        client, f"{ICONS}/{icon.json()['id']}", {"name": "Без стиля 2", "svg_markup": '<svg><circle r="3" fill="blue"/></svg>'}
     )
     assert updated.status_code == 200, updated.text
 

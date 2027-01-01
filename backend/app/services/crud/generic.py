@@ -19,6 +19,7 @@ from ...constants import AuditAction, ErrorCode
 from ..integrity import integrity_error_response
 from .audit_log import _describe_update, audit, describe_record
 from .columns import allowed_columns, model_for
+from .filter_values import parse_filter_value
 from ..timeutil import to_naive_utc
 from .hooks import hooks_for
 from .payload import ensure_writable, validate_column_types, validate_payload_schema
@@ -61,34 +62,6 @@ def _apply_search(stmt: Select[Any], model: Any, q: str | None) -> Select[Any]:
     )  # autoescape: «%» и «_» из поиска — обычные символы, а не шаблон LIKE
 
 
-_TRUE_TEXTS = frozenset({"1", "true", "yes"})
-_FALSE_TEXTS = frozenset({"0", "false", "no"})
-
-
-def _coerce_filter_value(col: Any, value: str) -> Any:
-    """Приводит строку из query-параметра к python-типу колонки (bool, int); остальные типы — как есть.
-
-    Без приведения значение уходит в запрос строкой: на PostgreSQL сравнение boolean/integer с varchar — ошибка (500),
-    а на SQLite «flag = 'true'» молча ничего не находит. Непригодное значение — 422 с именем поля, а не ошибка SQL."""
-    try:
-        python_type = col.type.python_type
-    except NotImplementedError:  # тип без python_type (например, JSON): сравниваем как есть
-        return value
-    text = value.strip().lower()
-    if python_type is bool:
-        if text in _TRUE_TEXTS:
-            return True
-        if text in _FALSE_TEXTS:
-            return False
-        raise HTTPException(422, f"Поле {col.key}: ожидается true или false, получено {value!r}")
-    if python_type is int:
-        try:
-            return int(text)
-        except ValueError:
-            raise HTTPException(422, f"Поле {col.key}: ожидается целое число, получено {value!r}") from None
-    return value
-
-
 def _apply_filters(stmt: Select[Any], model: Any, filters: dict[str, str] | None) -> Select[Any]:
     """Фильтры «поле = значение» (значение приводится к типу колонки); пустое значение означает IS NULL; неизвестное поле — 422."""
     if not filters:
@@ -98,7 +71,7 @@ def _apply_filters(stmt: Select[Any], model: Any, filters: dict[str, str] | None
         if key not in column_names:
             raise HTTPException(422, f"Неизвестное поле фильтра: {key}")
         col = getattr(model, key)
-        stmt = stmt.where(col.is_(None)) if value == "" else stmt.where(col == _coerce_filter_value(col, value))
+        stmt = stmt.where(col.is_(None)) if value == "" else stmt.where(col == parse_filter_value(model, key, value))
     return stmt
 
 
@@ -188,6 +161,7 @@ def create_resource(resource: str, payload: dict[str, Any], session: Session) ->
 
 
 _STALE_RECORD_MESSAGE = "Запись изменена другим пользователем. Обновите форму и повторите правку."
+_VERSION_REQUIRED_MESSAGE = "Не передана версия записи (expected_updated_at). Обновите страницу и повторите правку."
 
 
 def _to_millis(value: datetime) -> datetime:
@@ -197,17 +171,16 @@ def _to_millis(value: datetime) -> datetime:
 
 
 def _assert_not_stale(obj: Any, expected: Any) -> None:
-    """Оптимистичная блокировка: если клиент прислал expected_updated_at — значение updated_at записи, которое он
-    получил при чтении, — а в БД оно уже другое, запись изменил кто-то ещё и тихо затирать его правку нельзя: 409 STALE_RECORD.
+    """Оптимистичная блокировка: клиент обязан прислать expected_updated_at — значение updated_at записи, которое он получил
+    при чтении. Поля нет — 428 VERSION_REQUIRED (иначе забывшая о нём форма молча затирала бы чужую правку); в БД уже другое
+    значение — запись изменил кто-то ещё: 409 STALE_RECORD.
 
-    Поле необязательное: без него (старый клиент, скрипт, импорт) поведение прежнее — выигрывает последняя запись. Модель без
-    отметки updated_at сверять не с чем, её проверка пропускается. Значение не строка или не дата — 422, а не молчаливый пропуск:
-    клиент, который проверку просил, должен узнать, что она не сработала."""
-    if expected is None:
-        return
+    Модель без отметки updated_at сверять не с чем, её проверка пропускается. Значение не строка или не дата — 422."""
     current = getattr(obj, "updated_at", None)
     if current is None:
         return
+    if expected is None:
+        raise HTTPException(428, {"code": ErrorCode.VERSION_REQUIRED, "message": _VERSION_REQUIRED_MESSAGE})
     if not isinstance(expected, str):
         raise HTTPException(422, "expected_updated_at: ожидается строка с датой и временем ISO 8601")
     if _to_millis(_parse_range_datetime(expected, end_of_day=False)) != _to_millis(current):

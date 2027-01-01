@@ -382,13 +382,19 @@ export function getResource<T>(resource: string, id: string) {
 }
 
 /**
- * Обновление записи. `expectedUpdatedAt` — `updated_at` записи в том виде, в каком форма её получила: сервер сверит его с текущим и, если запись
- * успели изменить, ответит 409 STALE_RECORD вместо того, чтобы молча затереть чужую правку (оптимистичная блокировка). Без значения (null, undefined,
- * у записи нет отметки времени) проверки нет, как раньше: выигрывает последняя запись.
+ * Обновление записи. `expectedUpdatedAt` — `updated_at` записи в том виде, в каком вызывающий её получил: сервер сверит его с текущим и, если
+ * запись успели изменить, ответит 409 STALE_RECORD вместо того, чтобы молча затереть чужую правку (оптимистичная блокировка). Без значения
+ * сервер откажет (428), поэтому параметр обязателен.
  */
-export function updateResource<T>(resource: string, id: string, payload: Record<string, unknown>, expectedUpdatedAt?: string | null) {
+export function updateResource<T>(resource: string, id: string, payload: Record<string, unknown>, expectedUpdatedAt: string | null | undefined) {
   const body = expectedUpdatedAt ? { ...payload, expected_updated_at: expectedUpdatedAt } : payload
   return api.put<T>(`/resources/${resource}/${id}`, body)
+}
+
+/** Точечная запись по явному действию пользователя, без снимка формы: версия читается у сервера прямо перед записью. */
+export async function patchResource<T>(resource: string, id: string, payload: Record<string, unknown>) {
+  const { updated_at } = await getResource<{ updated_at?: string }>(resource, id)
+  return updateResource<T>(resource, id, payload, updated_at)
 }
 
 export function deleteResource(resource: string, id: string) {
@@ -424,4 +430,5 @@ export const ErrorCode = {
   WRONG_CURRENT_PASSWORD: 'WRONG_CURRENT_PASSWORD',
   /** 409: запись изменили после того, как форма её получила (PUT с expected_updated_at устарел). Нужно перечитать запись и повторить правку. */
   STALE_RECORD: 'STALE_RECORD',
+  VERSION_REQUIRED: 'VERSION_REQUIRED',
 } as const

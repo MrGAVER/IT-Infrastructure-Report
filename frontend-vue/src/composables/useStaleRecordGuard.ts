@@ -11,7 +11,7 @@
 // (порты, VLAN, ПО), и повторное нажатие «Сохранить» не должно считать конфликтом изменение, сделанное самой этой формой.
 // Вложенные шаги (порты, VLAN, ПО, IP, детали ИС) сами сдвигают версию записи-родителя, а ответ основной записи этого уже не отражает —
 // поэтому после сбоя такого шага форма вызывает `refresh` (см. ниже).
-import { ApiError, ErrorCode, getResource, updateResource } from '../api/client'
+import { ApiError, ErrorCode, getResource, patchResource, updateResource } from '../api/client'
 import { useCatalogsStore } from '../stores/catalogs'
 import { useConnectionsStore } from '../stores/connections'
 import { useContainersStore } from '../stores/containers'
@@ -78,7 +78,11 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
   }
 
   async function send<T extends Timestamped>(id: string, payload: Record<string, unknown>, expected: string | null): Promise<T> {
-    const saved = expected ? await updateResource<T>(options.resource, id, payload, expected) : await updateResource<T>(options.resource, id, payload)
+    return remembered(await updateResource<T>(options.resource, id, payload, expected))
+  }
+
+  /** Запоминает версию из ответа сервера: следующее сохранение формы сверяется уже с ней. */
+  function remembered<T extends Timestamped>(saved: T): T {
     token = saved.updated_at ?? null
     return saved
   }
@@ -112,7 +116,8 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
       } catch (err) {
         if (!(err instanceof ApiError) || err.code !== ErrorCode.STALE_RECORD) throw err
         const choice = await conflict.ask(err.message)
-        if (choice === 'overwrite') return send<T>(id, payload, null)
+        // «Перезаписать»: значения формы поверх чужой правки — с версией, прочитанной прямо перед записью.
+        if (choice === 'overwrite') return remembered(await patchResource<T>(options.resource, id, payload))
         if (choice === 'reload') {
           // Форма закрывается в любом случае: сбой перечитывания списка всплывает обычной ошибкой, а не оставляет форму в неясном состоянии.
           try {

@@ -19,6 +19,7 @@ import pytest
 
 from app.services.timeutil import iso_utc, to_naive_utc, utcnow_naive
 from test_auth import _auth_headers, _bootstrap_admin, _login
+from record_version import put_record
 
 API = "/api/v1"
 UTC_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?\+00:00$")
@@ -132,8 +133,8 @@ def test_generic_resource_has_same_format_on_create_read_list_and_update(client)
     )
     _assert_utc_iso(listed["created_at"], "list created_at")
 
-    updated = client.put(
-        f"{API}/resources/device-categories/{body['id']}", json={"name": "Категория А-06", "description": "после правки"}
+    updated = put_record(
+        client, f"{API}/resources/device-categories/{body['id']}", {"name": "Категория А-06", "description": "после правки"}
     ).json()
     _assert_utc_iso(updated["updated_at"], "PUT updated_at")
 

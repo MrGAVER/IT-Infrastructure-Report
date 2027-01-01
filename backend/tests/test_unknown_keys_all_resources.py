@@ -12,6 +12,7 @@ import pytest
 
 from app.registry import MODEL_MAP, READONLY_RESOURCES
 from app.schemas import RESOURCE_SCHEMAS
+from record_version import put_record
 
 API = "/api/v1/resources"
 
@@ -36,7 +37,7 @@ def test_a_typo_in_a_schemaless_resource_is_422_with_a_hint_on_create(client):
 def test_a_typo_in_a_schemaless_resource_is_422_on_update_and_the_record_is_unchanged(client):
     record = _created_manufacturer(client)
 
-    response = client.put(f"{API}/manufacturers/{record['id']}", json={"name": "Новое имя", "nmae": "x"})
+    response = put_record(client, f"{API}/manufacturers/{record['id']}", {"name": "Новое имя", "nmae": "x"})
 
     assert response.status_code == 422
     assert client.get(f"{API}/manufacturers/{record['id']}").json()["name"] == "Производитель"
@@ -46,7 +47,7 @@ def test_echoed_read_only_keys_and_service_flags_are_still_accepted(client):
     record = _created_manufacturer(client)
     echo = {**record, "name": "Переименован"}  # «прочитал — поправил — отправил обратно»: id, created_at, updated_at внутри
 
-    response = client.put(f"{API}/manufacturers/{record['id']}", json=echo)
+    response = put_record(client, f"{API}/manufacturers/{record['id']}", echo)
 
     assert response.status_code == 200, response.text
     assert response.json()["name"] == "Переименован"
@@ -54,7 +55,9 @@ def test_echoed_read_only_keys_and_service_flags_are_still_accepted(client):
 
 def test_the_stale_record_guard_key_is_still_accepted(client):
     record = _created_manufacturer(client)
-    response = client.put(f"{API}/manufacturers/{record['id']}", json={"name": "Со сверкой", "expected_updated_at": record["updated_at"]})
+    response = put_record(
+        client, f"{API}/manufacturers/{record['id']}", {"name": "Со сверкой", "expected_updated_at": record["updated_at"]}
+    )
     assert response.status_code == 200, response.text
 
 

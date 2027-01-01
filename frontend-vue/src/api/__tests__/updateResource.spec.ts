@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { updateResource } from '../client'
+import { patchResource, updateResource } from '../client'
 
 type FetchInit = { method?: string; body?: string }
 
@@ -25,7 +25,7 @@ describe('api/client: updateResource и оптимистичная блокир�
     expect(saved.id).toBe('vm-1')
   })
 
-  it.each([undefined, null, ''])('без токена (%j) тело не меняется: запись обновляется без проверки версии', async (token) => {
+  it.each([undefined, null, ''])('без токена (%j) тело не меняется: версия не придумывается, отказывает сервер', async (token) => {
     const fetchMock = stubFetch()
     await updateResource('vms', 'vm-1', { name: 'vm' }, token)
     expect(sentBody(fetchMock)).toEqual({ name: 'vm' })
@@ -36,5 +36,19 @@ describe('api/client: updateResource и оптимистичная блокир�
     const payload = { name: 'vm' }
     await updateResource('vms', 'vm-1', payload, '2026-11-01T10:00:00Z')
     expect(payload).toEqual({ name: 'vm' })
+  })
+})
+
+describe('api/client: patchResource — точечная запись без формы', () => {
+  it('читает версию записи и отправляет её вместе с изменением', async () => {
+    const fetchMock = stubFetch()
+
+    await patchResource('interfaces', 'if-1', { is_management: true })
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url.replace(/^.*\/resources/, ''), init?.method ?? 'GET'])).toEqual([
+      ['/interfaces/if-1', 'GET'],
+      ['/interfaces/if-1', 'PUT'],
+    ])
+    expect(JSON.parse(fetchMock.mock.calls[1][1]?.body ?? 'null')).toEqual({ is_management: true, expected_updated_at: '2026-11-01T10:05:00Z' })
   })
 })

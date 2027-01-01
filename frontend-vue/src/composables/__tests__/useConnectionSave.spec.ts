@@ -93,6 +93,14 @@ beforeEach(() => {
 })
 
 describe('useConnectionSave — submit', () => {
+  it('редактирование отправляет версию записи, с которой открыта форма', async () => {
+    const { save } = setup({ connection: connection({ updated_at: '2026-12-01T10:00:00.000Z' }) })
+
+    await save.submit()
+
+    expect(updateResource).toHaveBeenCalledWith('connections', 'c-1', expect.any(Object), '2026-12-01T10:00:00.000Z')
+  })
+
   it('режим просмотра: ничего не отправляется и не проверяется', async () => {
     const { save, draft, onSaved } = setup({ readOnly: true, filled: false })
     await save.submit()
@@ -136,7 +144,7 @@ describe('useConnectionSave — submit', () => {
   it('редактирование: PUT по id подключения', async () => {
     const { save, onSaved } = setup({ connection: connection({ id: 'c-9' }) })
     await save.submit()
-    expect(updateResource).toHaveBeenCalledWith('connections', 'c-9', expect.objectContaining({ source_interface_id: 'if-a' }))
+    expect(updateResource).toHaveBeenCalledWith('connections', 'c-9', expect.objectContaining({ source_interface_id: 'if-a' }), null)
     expect(createResource).not.toHaveBeenCalled()
     expect(onSaved).toHaveBeenCalledWith(created)
   })

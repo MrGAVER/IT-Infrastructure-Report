@@ -1,7 +1,7 @@
 // Домены VLAN в форме устройства (DeviceFormModal.vue): какие VLAN можно назначить устройству, в какие домены оно уже входит
 // или будет включено при сохранении, и запись этого на сервер.
 import { computed } from 'vue'
-import { createResource, updateResource } from '../api/client'
+import { createResource, patchResource } from '../api/client'
 import type { CatalogItem, DeviceMemberDomain } from '../api/types'
 import { useVLANDomainsStore } from '../stores/vlanDomains'
 import { useVLANsStore } from '../stores/vlans'
@@ -126,7 +126,7 @@ export function useDeviceDomains(draft: DeviceDraft) {
   // persistPendingDomainMemberships не важен — оба независимо пишут в vlan-domains разные записи/поля.
   async function persistPendingSourceDomains(deviceId: string) {
     for (const domainId of draft.pendingSourceDomainIds.value) {
-      await updateResource('vlan-domains', domainId, { source_device_id: deviceId, auto_sync: true })
+      await patchResource('vlan-domains', domainId, { source_device_id: deviceId, auto_sync: true })
     }
   }
 

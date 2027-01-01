@@ -118,10 +118,10 @@ def test_the_stored_row_is_exactly_the_winners_change(pg_client_factory, manufac
     assert (stored["name"], stored["updated_at"]) == (winner["name"], winner["updated_at"])
 
 
-def test_concurrent_puts_without_a_token_all_succeed(pg_client_factory, manufacturer):
-    """Контракт «без токена побеждает последний» сохраняется и под нагрузкой: блокировка выстраивает правки в очередь, но не отклоняет."""
+def test_concurrent_puts_without_a_token_are_all_rejected(pg_client_factory, manufacturer):
+    """Версия обязательна и под нагрузкой: ни одна из одновременных правок без неё не записывается."""
     url = f"{API}/manufacturers/{manufacturer['id']}"
 
     responses = _run_concurrently(pg_client_factory, [(url, {"name": f"Гонка-{i + 1}"}) for i in range(WORKERS)])
 
-    assert [response.status_code for response in responses] == [200] * WORKERS, [response.text for response in responses]
+    assert [response.status_code for response in responses] == [428] * WORKERS, [response.text for response in responses]

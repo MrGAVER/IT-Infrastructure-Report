@@ -15,6 +15,7 @@ import type { DeviceDomains } from '../useDeviceDomains'
 const calls: string[] = []
 const createResource = vi.fn()
 const updateResource = vi.fn()
+const patchResource = vi.fn()
 const getResource = vi.fn()
 const syncDeviceDeployedSoftware = vi.fn()
 const persistDeviceVlans = vi.fn()
@@ -26,6 +27,7 @@ vi.mock('../../api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/client')>()),
   createResource: (...args: unknown[]) => createResource(...args),
   updateResource: (...args: unknown[]) => updateResource(...args),
+  patchResource: (...args: unknown[]) => patchResource(...args),
   getResource: (...args: unknown[]) => getResource(...args),
 }))
 vi.mock('../../api/deviceDeployedSoftware', () => ({ syncDeviceDeployedSoftware: (...args: unknown[]) => syncDeviceDeployedSoftware(...args) }))
@@ -227,7 +229,7 @@ describe('редактирование', () => {
   it('обновляет устройство (PUT), а не создаёт; пустой список ПО отправляется, чтобы снять убранное', async () => {
     const { save } = setup(deviceOf({ id: 'dev-1' }))
     await save.submit()
-    expect(updateResource).toHaveBeenCalledWith('devices', 'dev-1', expect.objectContaining({ serial_number: 'SN-1' }))
+    expect(updateResource).toHaveBeenCalledWith('devices', 'dev-1', expect.objectContaining({ serial_number: 'SN-1' }), null)
     expect(createResource).not.toHaveBeenCalled()
     expect(syncDeviceDeployedSoftware).toHaveBeenCalledWith('dev-1', [])
     expect(calls[0]).toBe('update')
@@ -323,7 +325,7 @@ describe('вложенные данные не загрузились или е�
 
     await save.submit()
 
-    expect(updateResource).toHaveBeenCalledWith('devices', 'dev-1', expect.objectContaining({ serial_number: 'SN-1' }))
+    expect(updateResource).toHaveBeenCalledWith('devices', 'dev-1', expect.objectContaining({ serial_number: 'SN-1' }), null)
     expect(syncDeviceDeployedSoftware).not.toHaveBeenCalled()
     expect(persistDeviceVlans).not.toHaveBeenCalled()
     expect(persistDeviceInterfaces).not.toHaveBeenCalled()
@@ -382,7 +384,7 @@ describe('сбой после создания устройства', () => {
 
     await save.submit()
     expect(createResource).toHaveBeenCalledTimes(1)
-    expect(updateResource).toHaveBeenCalledWith('devices', 'dev-new', expect.anything())
+    expect(updateResource).toHaveBeenCalledWith('devices', 'dev-new', expect.anything(), null)
     expect(syncDeviceDeployedSoftware).toHaveBeenCalledWith('dev-new', [])
     expect(deps.onSaved).toHaveBeenCalledTimes(1)
   })
@@ -453,11 +455,13 @@ describe('конфликт версий записи (409 STALE_RECORD)', () => 
   })
 
   it('«Сохранить мои изменения»: запись отправляется повторно без токена и сохранение доходит до конца', async () => {
+    patchResource.mockReset()
+    patchResource.mockResolvedValue({ ...savedDevice, id: 'dev-1', updated_at: UPDATED })
     const { save, deps } = setup(deviceOf({ id: 'dev-1', updated_at: OPENED }))
     await Promise.all([save.submit(), answer('overwrite')])
 
-    expect(updateResource).toHaveBeenCalledTimes(2)
-    expect(updateResource).toHaveBeenLastCalledWith('devices', 'dev-1', expect.objectContaining({ serial_number: 'SN-1' }))
+    expect(updateResource).toHaveBeenCalledTimes(1)
+    expect(patchResource).toHaveBeenCalledExactlyOnceWith('devices', 'dev-1', expect.objectContaining({ serial_number: 'SN-1' }))
     expect(syncDeviceDeployedSoftware).toHaveBeenCalledWith('dev-1', [])
     expect(deps.onSaved).toHaveBeenCalledTimes(1)
   })

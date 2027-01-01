@@ -9,6 +9,7 @@
 """
 
 from __future__ import annotations
+from record_version import put_record
 
 API = "/api/v1"
 
@@ -81,7 +82,7 @@ class TestGenericOpenPorts:
         _vm_port(client, "vm-1", http["id"])
         ssh_row = _vm_port(client, "vm-1", ssh["id"]).json()
 
-        r = client.put(f"{API}/resources/open-ports/{ssh_row['id']}", json={"protocol_catalog_id": http["id"]})
+        r = put_record(client, f"{API}/resources/open-ports/{ssh_row['id']}", {"protocol_catalog_id": http["id"]})
 
         assert r.status_code == 422, r.text
 
@@ -99,7 +100,7 @@ class TestGenericOpenPorts:
         db_session.add_all(legacy)
         db_session.commit()
 
-        r = client.put(f"{API}/resources/open-ports/{legacy[0].id}", json={"description": "правка описания"})
+        r = put_record(client, f"{API}/resources/open-ports/{legacy[0].id}", {"description": "правка описания"})
 
         assert r.status_code == 200, r.text
 

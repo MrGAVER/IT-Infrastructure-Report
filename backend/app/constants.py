@@ -32,6 +32,8 @@ class ErrorCode:
     # 409 на PUT /resources/{ресурс}/{id}: клиент прислал expected_updated_at,
     # а запись с тех пор изменил другой пользователь.
     STALE_RECORD = "STALE_RECORD"
+    # 428 на PUT /resources/{ресурс}/{id}: версия записи (expected_updated_at) не передана.
+    VERSION_REQUIRED = "VERSION_REQUIRED"
 
 
 class AuditAction:

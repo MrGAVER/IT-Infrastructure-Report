@@ -19,6 +19,7 @@ from ..models import VLAN, PhysicalDevice, PhysicalDeviceVLAN, VLANDomain, VLAND
 from .crud import assign_domain_vlans_to_device, audit
 from .device_label import device_label
 from .serialization import serialize
+from .timeutil import iso_utc
 from .db_locks import lock_for_write
 
 
@@ -40,6 +41,7 @@ def build_vlan_dashboard(session: Session) -> dict[str, Any]:
                 "description": v.description or "",
                 "domain_id": v.domain_id,
                 "domain_name": domains[v.domain_id].name if v.domain_id in domains else "Локальный VLAN",
+                "updated_at": iso_utc(v.updated_at),  # форма VLAN берёт запись отсюда и возвращает версию при сохранении
                 "devices": [],
             }
         )

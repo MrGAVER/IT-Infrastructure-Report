@@ -16,6 +16,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from app.constants import ErrorCode
 from app.services.crud import describe_record
 from app.services import crud
+from record_version import put_record
 
 
 API = "/api/v1/resources"
@@ -63,7 +64,7 @@ def test_device_is_recognisable_by_serial_number_and_system_name(client):
 def test_update_still_reports_the_diff(client):
     # изменение не трогаем: оно и раньше описывало «поле: было → стало»
     manufacturer = _create(client, "manufacturers", {"name": "Старое"})
-    assert client.put(f"{API}/manufacturers/{manufacturer['id']}", json={"name": "Новое"}).status_code == 200
+    assert put_record(client, f"{API}/manufacturers/{manufacturer['id']}", {"name": "Новое"}).status_code == 200
     (updated,) = _audit_rows(client, "manufacturers", "UPDATE")
     assert updated["details"] == "name: Старое → Новое"
 

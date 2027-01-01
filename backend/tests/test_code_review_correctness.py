@@ -24,6 +24,7 @@ from app.services.crud import list_resource, validate_resource
 from app.services.excel_safety import needs_text_guard
 from app.services.integrity import integrity_error_response
 from app.services.report_cleanup import cleanup_old_reports
+from record_version import put_record
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -147,7 +148,9 @@ class TestRackSlot:
         ctx = _rack_fixture(client)
         first = _device(client, ctx, "SN-1", "10U").json()
         second = _device(client, ctx, "SN-2", "12U").json()
-        r = client.put(f"/api/v1/resources/devices/{second['id']}", json={"rack_position": "10U", "confirm_rack_position_reassign": True})
+        r = put_record(
+            client, f"/api/v1/resources/devices/{second['id']}", {"rack_position": "10U", "confirm_rack_position_reassign": True}
+        )
         assert r.status_code == 200, r.text
         db_session.expire_all()
         assert db_session.get(PhysicalDevice, first["id"]).rack_position is None

@@ -12,6 +12,7 @@
 """
 
 from __future__ import annotations
+from record_version import put_record
 
 
 def _create_device_type(client, name: str, **extra):
@@ -78,7 +79,7 @@ class TestDuplicateSystemNameSkippedWithinStack:
 
         # member_b переименовывается в то же системное имя, что уже носит member_a — оба состоят
         # в ОДНОМ стеке, подтверждение дубля не требуется.
-        r = client.put(f"/api/v1/resources/devices/{member_b['id']}", json={"system_name": "stack-sw"})
+        r = put_record(client, f"/api/v1/resources/devices/{member_b['id']}", {"system_name": "stack-sw"})
         assert r.status_code == 200, r.text
         assert r.json()["system_name"] == "stack-sw"
 
@@ -90,7 +91,7 @@ class TestDuplicateSystemNameSkippedWithinStack:
 
         # outsider НЕ состоит в стеке member'а — совпадение с его именем должно требовать
         # подтверждения, как для любых двух обычных устройств.
-        r = client.put(f"/api/v1/resources/devices/{outsider['id']}", json={"system_name": "edge-sw"})
+        r = put_record(client, f"/api/v1/resources/devices/{outsider['id']}", {"system_name": "edge-sw"})
         assert r.status_code == 409
         assert r.json()["detail"]["code"] == "DUPLICATE_SYSTEM_NAME"
 
@@ -102,6 +103,6 @@ class TestDuplicateSystemNameSkippedWithinStack:
         _add_stack_member(client, stack_a["id"], member_a["id"], position=1)
         _add_stack_member(client, stack_b["id"], member_b["id"], position=1)
 
-        r = client.put(f"/api/v1/resources/devices/{member_b['id']}", json={"system_name": "sw-a"})
+        r = put_record(client, f"/api/v1/resources/devices/{member_b['id']}", {"system_name": "sw-a"})
         assert r.status_code == 409
         assert r.json()["detail"]["code"] == "DUPLICATE_SYSTEM_NAME"
