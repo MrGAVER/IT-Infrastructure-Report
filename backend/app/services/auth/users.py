@@ -201,6 +201,7 @@ def change_own_password(
     current_password: str,
     new_password: str,
     keep_token: Optional[str] = None,
+    client_ip: Optional[str] = None,
 ) -> User:
     """Самостоятельная смена ПОЛЬЗОВАТЕЛЕМ СВОЕГО пароля — доступна любой роли, включая viewer
     (см. ROLE_CHECK_EXEMPT_PATHS), в отличие от update_user (смена ЧУЖОГО пароля — только admin).
@@ -208,13 +209,14 @@ def change_own_password(
     забытая открытой вкладка) позволяла бы захватить учётку насовсем, просто задав новый пароль.
     keep_token — токен запроса, которым вызвана сама эта смена: его сессия не отзывается, иначе
     пользователь тут же вылетел бы из только что открытой вкладки настроек; отзываются все
-    ОСТАЛЬНЫЕ его сессии — тот же принцип, что и при смене пароля администратором в update_user."""
+    ОСТАЛЬНЫЕ его сессии — тот же принцип, что и при смене пароля администратором в update_user.
+    client_ip — надёжно определённый адрес клиента для квоты одновременных проверок (см. passwords.password_hash_slot)."""
     now = naive_utc_now()
     if user.locked_until and user.locked_until > now:
         # Как при входе: пока учётная запись заблокирована, пароль не проверяется. Без этого владелец (или тот, кто получил
         # его токен) продолжал бы подбирать пароль через этот эндпоинт и после блокировки.
         raise account_locked(user.locked_until, now)
-    with password_hash_slot():
+    with password_hash_slot(client_ip):
         current_password_ok = verify_password(current_password, user.password_hash)
     if not current_password_ok:
         # Ошибка в поле формы, а не «сессия недействительна»: 401 в этом API означает отсутствующий или недействительный токен
@@ -223,7 +225,7 @@ def change_own_password(
         register_failed_password(session, user, details=f"Неверный текущий пароль при смене пароля «{user.username}»", now=now)
         raise HTTPException(422, {"message": "Текущий пароль указан неверно.", "code": ErrorCode.WRONG_CURRENT_PASSWORD})
     validate_password_strength(new_password, username=user.username)
-    with password_hash_slot():
+    with password_hash_slot(client_ip):
         user.password_hash = hash_password(new_password)
     user.failed_attempts = 0
     user.locked_until = None

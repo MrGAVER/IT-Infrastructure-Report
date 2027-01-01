@@ -82,6 +82,14 @@ def client_ip_is_reliable(request: Optional[Request]) -> bool:
     return request is not None and request.client is not None and _untrusted_proxy_header(request) is None
 
 
+def reliable_client_ip(request: Optional[Request]) -> Optional[str]:
+    """Адрес самого клиента или None, если известен только адрес прокси (или никакой): ограничения «на адрес» тогда не
+    применяют — иначе все клиенты за прокси делили бы один лимит."""
+    if request is None or request.client is None or not client_ip_is_reliable(request):
+        return None
+    return request.client.host
+
+
 def warn_once_if_proxy_untrusted(request: Request) -> None:
     """Однократное (на процесс) предупреждение в журнал сервера: пришёл заголовок обратного прокси от адреса, которого нет в
     FORWARDED_ALLOW_IPS. Запрос не блокируется и не меняется — это подсказка администратору, не защита."""

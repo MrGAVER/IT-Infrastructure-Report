@@ -272,6 +272,9 @@ class Settings:
     auth_max_failed_attempts: int
     auth_lockout_minutes: float
     auth_min_password_length: int
+    # Одновременных проверок пароля с одного адреса (общий предел на процесс — четыре, services/auth/passwords.py): без квоты
+    # один клиент занимал бы все слоты, и остальные получали бы 503. За общим прокси или NAT поднимите; 0 — отключить.
+    auth_hash_client_quota: int
     # Блокировка учётной записи после серии неудачных входов (выше) сама становится оружием: любой, кто достаёт до /login, может
     # держать администратора заблокированным, посылая неверные пароли (имена пользователей перечисляются — 423 подтверждает
     # существование). Поэтому блокировка отклоняет вход только с «незнакомых» адресов: адрес, с которого этот пользователь уже входил
@@ -338,6 +341,7 @@ class Settings:
             auth_max_failed_attempts=_int_env("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", 10, minimum=1, env=variables),
             auth_lockout_minutes=_float_env("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", 15.0, minimum=0, env=variables),
             auth_min_password_length=_int_env("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", 8, minimum=1, env=variables),
+            auth_hash_client_quota=_int_env("INFRA_REGISTRY_AUTH_HASH_CLIENT_QUOTA", 2, minimum=0, env=variables),
             auth_lockout_known_client_bypass=_bool_env("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", True, env=variables),
             auth_known_client_days=_int_env("INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS", 30, minimum=0, env=variables),
             enable_docs=_flag_env("INFRA_REGISTRY_ENABLE_DOCS", env=variables),

@@ -58,13 +58,14 @@ docker compose up --build
 | `INFRA_REGISTRY_SESSION_TTL_HOURS` | `12` | срок жизни сессии, часов (при включённой аутентификации). Не меньше одной минуты (`0` и меньшие значения отклоняются при запуске); не продлевается активностью; у одного пользователя не более 20 действующих сессий — при входе сверх предела удаляются самые старые его сессии |
 | `INFRA_REGISTRY_AUTH_MAX_ATTEMPTS` / `INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES` | `10` / `15` | сколько неверных паролей подряд блокируют учётную запись и на сколько минут (подробнее — раздел об аутентификации выше) |
 | `INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH` | `8` | наименьшая длина пароля (проверки «буквы и цифры» и «не совпадает с именем» остаются) |
+| `INFRA_REGISTRY_AUTH_HASH_CLIENT_QUOTA` | `2` | сколько проверок пароля одного адреса идут одновременно (сверх — `429`); за общим прокси или NAT поднимите, `0` — без квоты |
 | `INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS` / `INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS` | `30` / `1` | за сколько дней адрес считается «знакомым» и включено ли это исключение из блокировки (`0` — блокировать все адреса; допустимы `1/0`, `true/false`, `yes/no`, `on/off`, опечатка останавливает запуск) |
 | `INFRA_REGISTRY_DB_POOL_SIZE` / `INFRA_REGISTRY_DB_MAX_OVERFLOW` / `INFRA_REGISTRY_DB_POOL_TIMEOUT` | не заданы (значения SQLAlchemy: `5` / `10` / `30` с) | размер пула соединений PostgreSQL и время ожидания соединения; поднимайте при многих одновременных пользователях (не выше `max_connections` сервера БД). Для SQLite не применяются |
 
 **Числовые настройки.** Пустое значение (`VAR=` в `.env`) означает «по умолчанию»; нечисловое значение или значение ниже границы
 останавливает запуск с сообщением, где названа переменная. Границы: `INFRA_REGISTRY_AUTH_MAX_ATTEMPTS` и
 `INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH`, `INFRA_REGISTRY_BACKUP_KEEP` — не меньше 1; `INFRA_REGISTRY_DB_PORT` — от 1 до 65535; `INFRA_REGISTRY_BACKUP_INTERVAL_HOURS` — не меньше 0; `INFRA_REGISTRY_MAX_REQUEST_BODY_BYTES`, `…_SESSION_TTL_HOURS`,
-`…_AUTH_LOCKOUT_MINUTES`, `…_AUTH_KNOWN_CLIENT_DAYS` — не меньше 0; у `INFRA_REGISTRY_REPORT_RETENTION_DAYS` границы нет (`0` и меньше —
+`…_AUTH_LOCKOUT_MINUTES`, `…_AUTH_KNOWN_CLIENT_DAYS`, `…_AUTH_HASH_CLIENT_QUOTA` — не меньше 0; у `INFRA_REGISTRY_REPORT_RETENTION_DAYS` границы нет (`0` и меньше —
 «не удалять»).
 
 **Список клиентов в Docker (`INFRA_REGISTRY_ALLOWED_CLIENTS`).** Приложение сверяет со списком тот адрес клиента, который ему

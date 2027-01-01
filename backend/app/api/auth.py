@@ -18,6 +18,7 @@ from .. import config
 from ..db import get_db
 from ..models import User
 from ..schemas import AuthSettingsUpdate, ChangePasswordRequest, LoginRequest, UserCreateRequest, UserUpdateRequest
+from ..services.auth.proxy_headers import reliable_client_ip
 from ..services.auth import (
     authenticate,
     change_own_password,
@@ -126,6 +127,7 @@ def change_my_password(payload: ChangePasswordRequest, request: Request, session
         user,
         current_password=payload.current_password,
         new_password=payload.new_password,
+        client_ip=reliable_client_ip(request),
         keep_token=_session_token(request),
     )
     return serialize_user(updated)

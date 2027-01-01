@@ -39,6 +39,7 @@ SETTINGS = [
     ("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", "auth_lockout_minutes", 15.0, ("2.5", 2.5), "-0.5"),
     ("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", "auth_min_password_length", 8, ("12", 12), "0"),
     ("INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS", "auth_known_client_days", 30, ("14", 14), "-1"),
+    ("INFRA_REGISTRY_AUTH_HASH_CLIENT_QUOTA", "auth_hash_client_quota", 2, ("8", 8), "-1"),
     (
         "INFRA_REGISTRY_AUDIT_RETENTION_DAYS",
         "audit_retention_days",

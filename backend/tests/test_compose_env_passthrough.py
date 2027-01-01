@@ -66,6 +66,7 @@ def test_forwarded_numeric_keys_do_not_default_to_empty():
         "INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES",
         "INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH",
         "INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS",
+        "INFRA_REGISTRY_AUTH_HASH_CLIENT_QUOTA",
     )
     empty_defaults = [key for key in numeric if re.search(rf"{key}\s*:\s*\$\{{[^}}]*:-\}}", COMPOSE_TEXT)]
     assert not empty_defaults, f"числовые настройки с пустым умолчанием: {empty_defaults}"
