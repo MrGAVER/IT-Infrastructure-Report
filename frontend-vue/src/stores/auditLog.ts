@@ -39,6 +39,8 @@ export const useAuditLogStore = defineStore('auditLog', {
     /** Разделы, реально встречающиеся в журнале, — для фильтра «Раздел». */
     entityTypes: [] as string[],
     loaded: false,
+    /** Сводку и список разделов нужно запросить заново; снимается, только когда они получены. */
+    summaryStale: true,
     loading: false,
     error: null as string | null,
     search: '',
@@ -57,10 +59,15 @@ export const useAuditLogStore = defineStore('auditLog', {
         state.summary.by_action[action] ?? 0,
   },
   actions: {
-    /** Загружает текущую страницу с текущими условиями. Устаревший ответ (пришёл после более
-     * позднего запроса) отбрасывается. Если страница вышла за конец (журнал сузили фильтром),
-     * переходим на последнюю существующую. */
-    async load(): Promise<void> {
+    /** Загружает текущую страницу вместе со сводкой по всему журналу. */
+    load(): Promise<void> {
+      this.summaryStale = true
+      return this.fetchPage()
+    },
+    /** Загружает текущую страницу с текущими условиями; сводку — только если она устарела. Устаревший ответ (пришёл после
+     * более позднего запроса) отбрасывается. Если страница вышла за конец (журнал сузили фильтром), переходим на
+     * последнюю существующую. */
+    async fetchPage(): Promise<void> {
       await latest.run(this, {
         fetch: () =>
           fetchAuditLogPage({
@@ -69,6 +76,7 @@ export const useAuditLogStore = defineStore('auditLog', {
             entity_type: this.entityTypeFilter || undefined,
             offset: (this.page - 1) * this.pageSize,
             limit: this.pageSize,
+            include_summary: this.summaryStale,
           }),
         apply: (res) => {
           if (res.items.length === 0 && res.total > 0 && this.page > 1) {
@@ -77,8 +85,11 @@ export const useAuditLogStore = defineStore('auditLog', {
           }
           this.items = res.items
           this.total = res.total
-          this.summary = res.summary
-          this.entityTypes = res.entity_types
+          if (res.summary && res.entity_types) {
+            this.summary = res.summary
+            this.entityTypes = res.entity_types
+            this.summaryStale = false
+          }
           this.loaded = true
         },
         errorMessage: 'Не удалось загрузить журнал аудита',
@@ -102,7 +113,7 @@ export const useAuditLogStore = defineStore('auditLog', {
     },
     setPage(p: number): Promise<void> {
       this.page = Math.min(Math.max(1, p), this.pageCount)
-      return this.load()
+      return this.fetchPage()
     },
     /** Смена количества строк: остаёмся на странице с тем же первым видимым элементом, выбор
      * запоминается для этого списка. Недопустимое значение игнорируется. */
@@ -111,7 +122,7 @@ export const useAuditLogStore = defineStore('auditLog', {
       this.page = pageAfterSizeChange(this.page, this.pageSize, size)
       this.pageSize = size
       savePageSize(LIST_ID, size)
-      return this.load()
+      return this.fetchPage()
     },
   },
 })

@@ -8,6 +8,8 @@ export interface AuditLogPageParams {
   entity_type?: string
   offset: number
   limit: number
+  /** false — не считать summary и entity_types по всему журналу (перелистывание: у клиента они уже есть). */
+  include_summary?: boolean
 }
 
 export function fetchAuditLogPage(params: AuditLogPageParams) {
@@ -17,5 +19,6 @@ export function fetchAuditLogPage(params: AuditLogPageParams) {
   if (params.entity_type) qs.set('entity_type', params.entity_type)
   qs.set('offset', String(params.offset))
   qs.set('limit', String(params.limit))
+  if (params.include_summary === false) qs.set('include_summary', 'false')
   return api.get<AuditLogPage>(`/audit-log?${qs.toString()}`)
 }

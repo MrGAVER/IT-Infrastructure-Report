@@ -32,8 +32,9 @@ export interface AuditLogPage {
   total: number
   offset: number
   limit: number
-  summary: AuditLogSummary
-  entity_types: string[]
+  /** summary и entity_types отсутствуют в ответе на запрос с include_summary=false. */
+  summary?: AuditLogSummary
+  entity_types?: string[]
 }
 
 /** GET /api/v1/audit-log/settings — настройки аудита (backend/app/services/audit_retention.py). Доступны только

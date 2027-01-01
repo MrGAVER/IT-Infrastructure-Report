@@ -207,3 +207,15 @@ def test_generic_resource_list_uses_the_same_stable_order(client, seed):
     items = client.get("/api/v1/resources/audit-log", params={"limit": 10}).json()["items"]
 
     assert [item["id"] for item in items] == [f"id-{i:05d}" for i in range(5, 0, -1)]
+
+
+def test_summary_can_be_skipped_when_paging(client, seed):
+    """Перелистывание не пересчитывает сводку по всему журналу: include_summary=false — без summary и entity_types."""
+    seed(_entry(1), _entry(2, action="CREATE"))
+
+    full = client.get("/api/v1/audit-log").json()
+    light = client.get("/api/v1/audit-log", params={"include_summary": "false"}).json()
+
+    assert full["summary"]["total"] == 2 and full["entity_types"] == ["devices"]
+    assert not {"summary", "entity_types"} & light.keys()
+    assert (light["total"], light["items"]) == (full["total"], full["items"])

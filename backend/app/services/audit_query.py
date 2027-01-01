@@ -49,9 +49,11 @@ def _conditions(query: AuditQuery) -> list[ColumnElement[bool]]:
     return result
 
 
-def list_audit_log(session: Session, query: AuditQuery, *, offset: int, limit: int) -> dict[str, Any]:
+def list_audit_log(session: Session, query: AuditQuery, *, offset: int, limit: int, include_summary: bool = True) -> dict[str, Any]:
     """Страница записей по условиям + total под теми же условиями + summary и entity_types по
-    ВСЕМУ журналу (не зависят от поиска и фильтров)."""
+    ВСЕМУ журналу (не зависят от поиска и фильтров).
+
+    include_summary=False — без summary и entity_types: оба читают весь журнал, а при перелистывании у клиента они уже есть."""
     where = _conditions(query)
     total = session.scalar(select(func.count(AuditLog.id)).where(*where)) or 0
     rows = session.scalars(
@@ -60,14 +62,16 @@ def list_audit_log(session: Session, query: AuditQuery, *, offset: int, limit: i
     with_snapshot = set(
         session.scalars(select(AuditLog.id).where(AuditLog.id.in_([row.id for row in rows]), AuditLog.snapshot.is_not(None)))
     )
-    return {
+    page: dict[str, Any] = {
         "items": [{**serialize(row), "has_snapshot": row.id in with_snapshot} for row in rows],
         "total": total,
         "offset": offset,
         "limit": limit,
-        "summary": summarize_audit_log(session),
-        "entity_types": audit_entity_types(session),
     }
+    if include_summary:
+        page["summary"] = summarize_audit_log(session)
+        page["entity_types"] = audit_entity_types(session)
+    return page
 
 
 def summarize_audit_log(session: Session) -> dict[str, Any]:
