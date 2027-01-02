@@ -228,6 +228,43 @@ describe('конфликт версий (409 STALE_RECORD)', () => {
     await guard.update('vm-1', {})
     expect(updateResource).toHaveBeenLastCalledWith('vms', 'vm-1', {}, T1)
   })
+
+  it('сбой перезаписи, не связанный с версией, пробрасывается без нового вопроса', async () => {
+    const { guard } = setup()
+    patchResource.mockRejectedValueOnce(new ApiError(500, 'сбой'))
+    const [outcome] = await Promise.allSettled([guard.update('vm-1', {}), answerConflict('overwrite')])
+    expect(outcome.status).toBe('rejected')
+    expect(patchResource).toHaveBeenCalledTimes(1)
+    expect(useStaleRecordConflict().question.value).toBeNull()
+  })
+
+  it('повторный конфликт при перезаписи: вопрос задаётся снова, второе «Сохранить» отправляет запись ещё раз', async () => {
+    const { guard } = setup()
+    patchResource.mockRejectedValueOnce(staleError())
+    const pending = guard.update('vm-1', { name: 'мой' })
+    await answerConflict('overwrite')
+    await answerConflict('overwrite')
+
+    await expect(pending).resolves.toEqual({ id: 'vm-1', updated_at: T2 })
+    expect(updateResource).toHaveBeenCalledTimes(1)
+    expect(patchResource).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['stay', 0],
+    ['reload', 1],
+  ] as const)('повторный конфликт, выбор «%s»: результат — null, закрытий формы: %i', async (choice, closes) => {
+    const { guard, close } = setup()
+    vi.spyOn(useVMsStore(), 'reload').mockResolvedValue(undefined)
+    patchResource.mockRejectedValueOnce(staleError())
+    const pending = guard.update('vm-1', {})
+    await answerConflict('overwrite')
+    await answerConflict(choice)
+
+    await expect(pending).resolves.toBeNull()
+    expect(patchResource).toHaveBeenCalledTimes(1)
+    expect(close).toHaveBeenCalledTimes(closes)
+  })
 })
 
 describe('остальные ошибки', () => {
@@ -238,16 +275,6 @@ describe('остальные ошибки', () => {
     updateResource.mockRejectedValueOnce(new Error('сеть'))
     await expect(guard.update('vm-1', {})).rejects.toThrow('сеть')
     expect(useStaleRecordConflict().question.value).toBeNull()
-  })
-
-  it('повторный конфликт при «Сохранить мои изменения» не зацикливается: ошибка пробрасывается', async () => {
-    const { guard } = setup()
-    updateResource.mockRejectedValueOnce(staleError())
-    patchResource.mockRejectedValueOnce(new ApiError(500, 'сбой'))
-    const [outcome] = await Promise.allSettled([guard.update('vm-1', {}), answerConflict('overwrite')])
-    expect(outcome.status).toBe('rejected')
-    expect(updateResource).toHaveBeenCalledTimes(1)
-    expect(patchResource).toHaveBeenCalledTimes(1)
   })
 })
 
