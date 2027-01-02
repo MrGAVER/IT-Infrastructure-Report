@@ -15,13 +15,14 @@ relationship() — тот же подход уже используется в r
 
 from __future__ import annotations
 
+from collections import Counter
 from functools import lru_cache
 from typing import Any
 
 from sqlalchemy.inspection import inspect
 
 from ..registry import DISPLAY_NAMES, MODEL_MAP
-from .report_registry_rows import VIRTUAL_ENTITIES
+from .report_registry_rows import VIRTUAL_ENTITIES, VirtualEntity
 
 # Поля, которые не имеет смысла показывать в конструкторе отчётов (служебные/технические).
 _HIDDEN_FIELDS = {"created_at", "updated_at"}
@@ -77,6 +78,57 @@ def _table_to_resource_key() -> dict[str, str]:
     return {model.__tablename__: key for key, model in MODEL_MAP.items()}
 
 
+_EXCLUDED_KEYS = frozenset({"audit-log"})  # журнал аудита в конструкторе отчётов не участвует
+
+
+def _field(name: str, label: str, type_name: str, *, is_foreign_key: bool) -> dict[str, Any]:
+    return {"name": name, "label": label, "type": type_name, "is_foreign_key": is_foreign_key}
+
+
+def _entity(label: str, model: Any, fields: list[dict[str, Any]], to_one: dict[str, dict[str, str]]) -> dict[str, Any]:
+    names = frozenset(f["name"] for f in fields)
+    return {"label": label, "model": model, "fields": fields, "field_names": names, "to_one": to_one, "to_many": {}}
+
+
+def _relation_name(column_name: str) -> str:
+    return column_name[:-3] if column_name.endswith("_id") else f"{column_name}_ref"
+
+
+def _model_entity(key: str, model: Any, table_to_key: dict[str, str]) -> dict[str, Any]:
+    """Поля модели и связи «многие-к-одному» по её внешним ключам."""
+    fields: list[dict[str, Any]] = []
+    to_one: dict[str, dict[str, str]] = {}
+    for col in inspect(model).columns:
+        if col.key in _HIDDEN_FIELDS:
+            continue
+        fields.append(_field(col.key, _field_label(col.key), str(col.type), is_foreign_key=bool(col.foreign_keys)))
+        if not col.foreign_keys:
+            continue
+        target = table_to_key.get(next(iter(col.foreign_keys)).column.table.name)
+        if target and target not in _EXCLUDED_KEYS:
+            to_one[_relation_name(col.key)] = {"target": target, "fk_column": col.key}
+    return _entity(DISPLAY_NAMES.get(key, key), model, fields, to_one)
+
+
+def _add_reverse_relations(meta: dict[str, dict[str, Any]]) -> None:
+    """Обратные связи «один-ко-многим»: для каждой связи A.rel -> B на B регистрируется «все строки A, ссылающиеся на эту строку B».
+    Если у A на B ссылается несколько колонок (Connection.source_interface_id и destination_interface_id), имя обратной связи
+    включает имя связи, чтобы одна не затёрла другую."""
+    target_counts = Counter((key, rel["target"]) for key, info in meta.items() for rel in info["to_one"].values())
+    for key, info in meta.items():
+        base_name = key.replace("-", "_")
+        for rel_name, rel in info["to_one"].items():
+            reverse_name = f"{base_name}_via_{rel_name}" if target_counts[key, rel["target"]] > 1 else base_name
+            meta[rel["target"]]["to_many"][reverse_name] = {"source": key, "fk_column": rel["fk_column"], "via_relation": rel_name}
+
+
+def _virtual_entity(entity: VirtualEntity) -> dict[str, Any]:
+    """«Виртуальная» сущность report_registry_rows.py — плоские посчитанные строки регламентированного отчёта без модели БД и без
+    связей: строки поставляет функция-загрузчик (ReportContext.all_rows() в report_engine.py), а не SELECT по таблице."""
+    fields = [_field(f.name, f.label, "String", is_foreign_key=False) for f in entity.fields]
+    return {**_entity(entity.label, None, fields, {}), "virtual_loader": entity.loader}
+
+
 @lru_cache(maxsize=1)
 def build_entity_metadata() -> dict[str, dict[str, Any]]:
     """Строит {entity_key: {label, model, fields:[...], field_names, to_one:{}, to_many:{}}} по MODEL_MAP.
@@ -87,78 +139,10 @@ def build_entity_metadata() -> dict[str, dict[str, Any]]:
     to_many[relation_name] = {'source': entity_key, 'fk_column': col_name, 'via_relation': relation_name}
     """
     table_to_key = _table_to_resource_key()
-    meta: dict[str, dict[str, Any]] = {}
-
-    for key, model in MODEL_MAP.items():
-        if key == "audit-log":
-            continue
-        fields = []
-        to_one: dict[str, dict[str, str]] = {}
-        for col in inspect(model).columns:
-            if col.key in _HIDDEN_FIELDS:
-                continue
-            fields.append(
-                {
-                    "name": col.key,
-                    "label": _field_label(col.key),
-                    "type": str(col.type),
-                    "is_foreign_key": bool(col.foreign_keys),
-                }
-            )
-            if col.foreign_keys:
-                fk = next(iter(col.foreign_keys))
-                target_key = table_to_key.get(fk.column.table.name)
-                if target_key and target_key != "audit-log":
-                    rel_name = col.key[:-3] if col.key.endswith("_id") else f"{col.key}_ref"
-                    to_one[rel_name] = {"target": target_key, "fk_column": col.key}
-        meta[key] = {
-            "label": DISPLAY_NAMES.get(key, key),
-            "model": model,
-            "fields": fields,
-            "field_names": frozenset(f["name"] for f in fields),
-            "to_one": to_one,
-            "to_many": {},
-        }
-
-    # Обратные связи "один-ко-многим": для каждой to-one связи A.rel -> B регистрируем на B
-    # обратную связь "все строки A, ссылающиеся на эту строку B". Если у A на B ссылается
-    # несколько разных колонок (например, Connection.source_interface_id и
-    # destination_interface_id — обе на device_interfaces), имя обратной связи включает имя
-    # колонки, чтобы не потерять одну из них при совпадении.
-    target_counts: dict[tuple[str, str], int] = {}
-    for key, info in meta.items():
-        for rel in info["to_one"].values():
-            target_counts[(key, rel["target"])] = target_counts.get((key, rel["target"]), 0) + 1
-
-    for key, info in meta.items():
-        for rel_name, rel in info["to_one"].items():
-            target = rel["target"]
-            multi = target_counts[(key, target)] > 1
-            base_name = key.replace("-", "_")
-            reverse_name = f"{base_name}_via_{rel_name}" if multi else base_name
-            meta[target]["to_many"][reverse_name] = {
-                "source": key,
-                "fk_column": rel["fk_column"],
-                "via_relation": rel_name,
-            }
-
-    # "Виртуальные" сущности report_registry_rows.py — плоские, уже полностью посчитанные строки
-    # (побитово повторяющие вывод регламентированного отчёта), без модели БД и без связей: строки
-    # поставляет функция-загрузчик (см. ReportContext.all_rows() в report_engine.py), а не SELECT
-    # по таблице. Добавляются после вычисления обратных связей выше — у них нет ни своих to_one
-    # (не участвуют в подсчёте target_counts), ни входящих to_many от MODEL_MAP-сущностей.
-    for ve in VIRTUAL_ENTITIES.values():
-        virtual_fields = [{"name": f.name, "label": f.label, "type": "String", "is_foreign_key": False} for f in ve.fields]
-        meta[ve.key] = {
-            "label": ve.label,
-            "model": None,
-            "virtual_loader": ve.loader,
-            "fields": virtual_fields,
-            "field_names": frozenset(f["name"] for f in virtual_fields),
-            "to_one": {},
-            "to_many": {},
-        }
-
+    meta = {key: _model_entity(key, model, table_to_key) for key, model in MODEL_MAP.items() if key not in _EXCLUDED_KEYS}
+    _add_reverse_relations(meta)
+    # Виртуальные сущности — после обратных связей: у них нет ни своих to_one, ни входящих to_many.
+    meta.update({entity.key: _virtual_entity(entity) for entity in VIRTUAL_ENTITIES.values()})
     return meta
 
 

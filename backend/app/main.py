@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect as sa_inspect
@@ -193,23 +193,35 @@ def prepare_data_on_startup() -> None:
         session.close()
 
 
-def create_app(settings: config.Settings | None = None) -> FastAPI:
-    """Собирает приложение: мидлвари, роутеры, обработчики ошибок, раздача интерфейса.
+# Порядок подключения значим: при совпадении путей запрос получает маршрут, подключённый раньше.
+_ROUTERS: tuple[APIRouter, ...] = (
+    auth_router,
+    preferences_router,
+    system_router,
+    consistency_router,
+    listings_router,
+    vms_router,
+    vlan_router,
+    reports_router,
+    device_stacks_router,
+    frontend_assets_router,
+    devices_router,
+    information_systems_router,
+    cascade_router,
+    catalog_usage_router,
+    resources_router,
+    port_config_router,
+    port_sync_router,
+    audit_log_router,
+    backup_settings_router,
+    report_builder_router,
+    diagrams_router,
+)
 
-    ``settings`` задаёт то, что фиксируется при сборке: адреса документации API, допустимые Host/клиенты/origin, предел тела запроса.
-    Не задан — ``config.settings``. Значения, которые код читает в момент запроса, берутся из ``config.settings``
-    (так тесты подменяют их через ``override_settings``), поэтому второе приложение с другими настройками сборки
-    независимо от первого по мидлварям и маршрутам, но не по текущим значениям настроек.
 
-    В ``application.state``: ``settings`` — использованные настройки, ``allowed_client_networks`` — разобранный
-    INFRA_REGISTRY_ALLOWED_CLIENTS (неверная запись — ValueError при сборке: приложение не должно молча стартовать с «открытым» доступом
-    из-за опечатки), ``runtime`` — реестр процессного состояния (services/runtime.AppRuntime).
-
-    Пример: ``create_app(dataclasses.replace(config.settings, enable_docs=True))`` — приложение с открытой документацией API."""
-    settings = settings or config.settings
-    allowed_client_networks = parse_client_networks(settings.allowed_clients)
+def _new_application(settings: config.Settings) -> FastAPI:
     # Документация API выключена по умолчанию (settings.enable_docs): None вместо адреса снимает сами маршруты.
-    application = FastAPI(
+    return FastAPI(
         title="РИС — Реестр ИТ-инфраструктуры",
         version=APP_VERSION,
         lifespan=lifespan,
@@ -217,10 +229,10 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         redoc_url="/redoc" if settings.enable_docs else None,
         openapi_url="/openapi.json" if settings.enable_docs else None,
     )
-    application.state.settings = settings
-    application.state.allowed_client_networks = allowed_client_networks
-    application.state.runtime = AppRuntime()
 
+
+def _register_middleware(application: FastAPI, settings: config.Settings, allowed_client_networks: list[IPNetwork]) -> None:
+    """Слои от внутреннего к внешнему: последний добавленный в Starlette стоит снаружи."""
     # Самый внутренний слой: тело читается и чистится только после всех проверок доступа.
     application.add_middleware(CleanRequestTextMiddleware)
     application.add_middleware(AuthGateMiddleware)
@@ -236,40 +248,45 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     # Сжатие ответов — между защитой HTTP и заголовками безопасности: отказы внешних слоёв (400/403/413) крошечные и не сжимаются, а
     # заголовки безопасности ставятся уже на сжатый ответ (services/gzip_responses.py).
     application.add_middleware(SelectiveGZipMiddleware)
-    # Заголовки безопасности — САМЫЙ внешний слой: после install_http_security, потому что последний добавленный
-    # слой в Starlette стоит снаружи. Так их получают и ответы, которые формируют внутренние слои сами (400 по Host, 403 по клиенту и
-    # origin, 413).
+    # Заголовки безопасности — после install_http_security, чтобы стоять снаружи него: так их получают и ответы, которые формируют
+    # внутренние слои сами (400 по Host, 403 по клиенту и origin, 413).
     application.add_middleware(SecurityHeadersMiddleware)
     # Снаружи всех: путь приводится к одному виду прежде, чем его прочтёт любая проверка (services/request_path.py).
     application.add_middleware(RepeatedPrefixMiddleware)
-    application.include_router(auth_router)
-    application.include_router(preferences_router)
-    application.include_router(system_router)
-    application.include_router(consistency_router)
-    application.include_router(listings_router)
-    application.include_router(vms_router)
-    application.include_router(vlan_router)
-    application.include_router(reports_router)
-    application.include_router(device_stacks_router)
-    application.include_router(frontend_assets_router)
-    application.include_router(devices_router)
-    application.include_router(information_systems_router)
-    application.include_router(cascade_router)
-    application.include_router(catalog_usage_router)
-    application.include_router(resources_router)
-    application.include_router(port_config_router)
-    application.include_router(port_sync_router)
-    application.include_router(audit_log_router)
-    application.include_router(backup_settings_router)
-    application.include_router(report_builder_router)
-    application.include_router(diagrams_router)
 
+
+def _register_error_formats(application: FastAPI, settings: config.Settings) -> None:
     # 422 при ошибке разбора запроса — строкой на русском, как остальные 422 приложения (по умолчанию FastAPI отдаёт список объектов).
     application.add_exception_handler(RequestValidationError, request_validation_handler)
     # Схема OpenAPI описывает те же ответы, что отдают обработчики: 422 — строкой, 413 — для операций с телом.
     install_error_formats(application, max_body_bytes=settings.max_request_body_bytes)
     install_error_handlers(application)
 
+
+def create_app(settings: config.Settings | None = None) -> FastAPI:
+    """Собирает приложение: мидлвари, роутеры, обработчики ошибок, раздача интерфейса.
+
+    ``settings`` задаёт то, что фиксируется при сборке: адреса документации API, допустимые Host/клиенты/origin, предел тела запроса.
+    Не задан — ``config.settings``. Значения, которые код читает в момент запроса, берутся из ``config.settings``
+    (так тесты подменяют их через ``override_settings``), поэтому второе приложение с другими настройками сборки
+    независимо от первого по мидлварям и маршрутам, но не по текущим значениям настроек.
+
+    В ``application.state``: ``settings`` — использованные настройки, ``allowed_client_networks`` — разобранный
+    INFRA_REGISTRY_ALLOWED_CLIENTS (неверная запись — ValueError при сборке: приложение не должно молча стартовать с «открытым» доступом
+    из-за опечатки), ``runtime`` — реестр процессного состояния (services/runtime.AppRuntime).
+
+    Пример: ``create_app(dataclasses.replace(config.settings, enable_docs=True))`` — приложение с открытой документацией API."""
+    settings = settings or config.settings
+    allowed_client_networks = parse_client_networks(settings.allowed_clients)
+    application = _new_application(settings)
+    application.state.settings = settings
+    application.state.allowed_client_networks = allowed_client_networks
+    application.state.runtime = AppRuntime()
+
+    _register_middleware(application, settings, allowed_client_networks)
+    for router in _ROUTERS:
+        application.include_router(router)
+    _register_error_formats(application, settings)
     install_frontend(application, settings.frontend_dir)  # самым последним: SPA-фоллбэк ловит всё, что не подошло другим маршрутам
     return application
 

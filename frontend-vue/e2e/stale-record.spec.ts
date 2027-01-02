@@ -10,6 +10,7 @@ const CONFLICT_TITLE = 'Запись изменили, пока вы её ред
 const EDIT_TITLE = 'Редактировать виртуальную машину'
 const MINE = 'правка из вкладки A'
 const THEIRS = 'правка из вкладки B'
+const THIRD = 'правка, пришедшая во время перезаписи'
 const ORIGINAL = 'исходное назначение'
 
 let vm: { id: string; name: string }
@@ -82,6 +83,36 @@ test.describe('оптимистичная блокировка: две вкла�
     await saveWithPurpose(tabA, MINE)
     await tabA.getByTestId('stale-record-overwrite').click()
 
+    await expect(tabA.getByRole('alertdialog')).toHaveCount(0)
+    await expect(tabA.getByRole('dialog', { name: EDIT_TITLE })).toHaveCount(0)
+    expect(await purposeOnServer(request)).toBe(MINE)
+  })
+
+  test('запись изменили снова, пока шла перезапись: вопрос задаётся заново, а не превращается в ошибку', async ({ context, request }) => {
+    const { tabA } = await twoTabsWithOtherTabSaved(context)
+    await saveWithPurpose(tabA, MINE)
+    const conflict = tabA.getByRole('alertdialog', { name: CONFLICT_TITLE })
+    await expect(conflict).toBeVisible()
+
+    // Перезапись сначала читает версию, потом пишет. Вклиниваемся между этими запросами: прочитанная версия сразу устаревает.
+    await tabA.route(
+      `**/api/v1/resources/vms/${vm.id}`,
+      async (route) => {
+        const response = await route.fetch()
+        const { updated_at } = (await response.json()) as { updated_at: string }
+        await request.put(`/api/v1/resources/vms/${vm.id}`, { data: { purpose: THIRD, expected_updated_at: updated_at } })
+        await route.fulfill({ response })
+      },
+      { times: 1 },
+    )
+    const refused = tabA.waitForResponse((response) => response.request().method() === 'PUT' && response.status() === 409)
+    await tabA.getByTestId('stale-record-overwrite').click()
+    await refused
+
+    await expect(conflict).toBeVisible()
+    expect(await purposeOnServer(request)).toBe(THIRD)
+
+    await tabA.getByTestId('stale-record-overwrite').click()
     await expect(tabA.getByRole('alertdialog')).toHaveCount(0)
     await expect(tabA.getByRole('dialog', { name: EDIT_TITLE })).toHaveCount(0)
     expect(await purposeOnServer(request)).toBe(MINE)

@@ -7,8 +7,8 @@ import { makeConflict, makeRow } from '../../utils/__tests__/interfaceRowFixture
 import { useNeighborSync } from '../useNeighborSync'
 import { useToast } from '../useToast'
 
-const updateResource = vi.hoisted(() => vi.fn())
-vi.mock('../../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), updateResource }))
+const patchResource = vi.hoisted(() => vi.fn())
+vi.mock('../../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), patchResource }))
 
 function setup(initial: InterfaceDraftRow[], conflicts: Record<string, PortConflictInfo> = {}) {
   const rows = ref(initial)
@@ -50,8 +50,8 @@ const lastToast = () => useToast().toasts.at(-1)
 describe('useNeighborSync: окно расхождения', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    updateResource.mockReset()
-    updateResource.mockResolvedValue({})
+    patchResource.mockReset()
+    patchResource.mockResolvedValue({})
     useToast().toasts.splice(0)
   })
 
@@ -76,7 +76,7 @@ describe('useNeighborSync: окно расхождения', () => {
     await applyNeighborConfig()
     expect(rows.value[0]).toMatchObject({ is_management: true, is_data_transfer: true })
     expect(activeConflict.value).toBeNull()
-    expect(updateResource).not.toHaveBeenCalled()
+    expect(patchResource).not.toHaveBeenCalled()
   })
 
   it('без активного окна и без расхождения у строки действия ничего не делают', async () => {
@@ -87,7 +87,7 @@ describe('useNeighborSync: окно расхождения', () => {
     await applyNeighborConfig()
     await applyCurrentConfigToNeighbor()
     expect(updateRow).not.toHaveBeenCalled()
-    expect(updateResource).not.toHaveBeenCalled()
+    expect(patchResource).not.toHaveBeenCalled()
   })
 
   it('«Применить текущую конфигурацию» по назначению: PUT порта соседа, уведомление, перечитывание соседей', async () => {
@@ -97,7 +97,7 @@ describe('useNeighborSync: окно расхождения', () => {
     )
     openConflict(0, 'flags')
     await applyCurrentConfigToNeighbor()
-    expect(updateResource).toHaveBeenCalledWith('interfaces', 'if-9', { is_management: false, is_data_transfer: true })
+    expect(patchResource).toHaveBeenCalledWith('interfaces', 'if-9', { is_management: false, is_data_transfer: true })
     expect(lastToast()).toMatchObject({ type: 'success', message: 'Конфигурация применена к соседнему порту' })
     expect(activeConflict.value).toBeNull()
     expect(peersVersion.value).toBe(1)
@@ -105,7 +105,7 @@ describe('useNeighborSync: окно расхождения', () => {
   })
 
   it('ошибка записи соседу показывается уведомлением, окно остаётся, кнопки снова доступны', async () => {
-    updateResource.mockRejectedValue(new Error('нет прав'))
+    patchResource.mockRejectedValue(new Error('нет прав'))
     const { activeConflict, applyingConflict, peersVersion, openConflict, applyCurrentConfigToNeighbor } = setup([makeRow({ id: 'a' })], { a: flagsConflict })
     openConflict(0, 'flags')
     await applyCurrentConfigToNeighbor()
@@ -119,8 +119,8 @@ describe('useNeighborSync: окно расхождения', () => {
 describe('useNeighborSync: блок «Подключение»', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    updateResource.mockReset()
-    updateResource.mockResolvedValue({})
+    patchResource.mockReset()
+    patchResource.mockResolvedValue({})
     useToast().toasts.splice(0)
   })
 
@@ -130,13 +130,13 @@ describe('useNeighborSync: блок «Подключение»', () => {
     expect(rows.value[0]).toMatchObject({ is_management: true, is_data_transfer: true })
     expect(lastToast()).toMatchObject({ type: 'success', message: 'Порту «Gi0/1» применена конфигурация соседа — сохраните форму' })
     expect(applyingPeerConfig.value).toBe(false)
-    expect(updateResource).not.toHaveBeenCalled()
+    expect(patchResource).not.toHaveBeenCalled()
   })
 
   it('«Применить текущую конфигурацию» порту другого устройства: запрос сразу, соседи перечитываются', async () => {
     const { applyPortConfigToPeer, peersVersion, emitNeighborsChanged } = setup([makeRow({ id: 'a', is_management: true })])
     await applyPortConfigToPeer(0, remotePeer(), ['flags'])
-    expect(updateResource).toHaveBeenCalledWith('interfaces', 'p1', { is_management: true, is_data_transfer: false })
+    expect(patchResource).toHaveBeenCalledWith('interfaces', 'p1', { is_management: true, is_data_transfer: false })
     expect(lastToast()?.message).toBe('Назначение порта соседа «Gi0/9» (sw-02) изменено сразу (это порт другого устройства)')
     expect(peersVersion.value).toBe(1)
     expect(emitNeighborsChanged).toHaveBeenCalledTimes(1)
@@ -147,7 +147,7 @@ describe('useNeighborSync: блок «Подключение»', () => {
     await applyPortConfigToPeer(0, remotePeer({ ref: 'b', label: '«Gi0/2» (это устройство, строка 2)', interfaceId: 'b', isSelf: true }), ['flags'])
     expect(rows.value[1]).toMatchObject({ is_management: true, is_data_transfer: false })
     expect(lastToast()?.message).toContain('применена текущая конфигурация — сохраните форму')
-    expect(updateResource).not.toHaveBeenCalled()
+    expect(patchResource).not.toHaveBeenCalled()
     expect(emitNeighborsChanged).not.toHaveBeenCalled()
   })
 
@@ -160,17 +160,17 @@ describe('useNeighborSync: блок «Подключение»', () => {
 
   it('пока идёт одно применение, второе не запускается; после ошибки флаг снимается', async () => {
     let release: () => void = () => {}
-    updateResource.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)))
+    patchResource.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)))
     const { applyPortConfigToPeer, applyingPeerConfig } = setup([makeRow({ id: 'a' })])
     const first = applyPortConfigToPeer(0, remotePeer(), ['flags'])
     await vi.waitFor(() => expect(applyingPeerConfig.value).toBe(true))
     await applyPortConfigToPeer(0, remotePeer(), ['flags'])
-    expect(updateResource).toHaveBeenCalledTimes(1)
+    expect(patchResource).toHaveBeenCalledTimes(1)
     release()
     await first
     expect(applyingPeerConfig.value).toBe(false)
 
-    updateResource.mockRejectedValueOnce(new Error('сбой'))
+    patchResource.mockRejectedValueOnce(new Error('сбой'))
     await applyPortConfigToPeer(0, remotePeer(), ['flags'])
     expect(lastToast()).toMatchObject({ type: 'error', message: 'сбой' })
     expect(applyingPeerConfig.value).toBe(false)

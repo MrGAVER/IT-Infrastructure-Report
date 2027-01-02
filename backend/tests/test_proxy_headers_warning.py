@@ -62,6 +62,12 @@ class TestWarningOnUntrustedProxy:
                 assert client.get(HEALTH_URL, headers={"X-Forwarded-For": "203.0.113.5"}).status_code == 200
         assert len(_warnings(caplog)) == 1
 
+    def test_the_message_names_the_password_check_quota(self, client, caplog):
+        with caplog.at_level(logging.WARNING, logger=LOGGER_NAME):
+            client.get("/api/v1/health", headers={"X-Forwarded-For": "198.51.100.77"})
+
+        assert "квота проверок пароля" in _warnings(caplog)[0].getMessage()
+
     def test_header_value_is_not_written_to_the_log(self, client, caplog):
         """Заголовок присылает кто угодно: его содержимое в журнал сервера не попадает."""
         with caplog.at_level(logging.WARNING, logger=LOGGER_NAME):

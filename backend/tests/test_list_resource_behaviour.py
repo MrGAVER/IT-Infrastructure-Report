@@ -14,6 +14,7 @@ import pytest
 from app.models import AuditLog, Manufacturer
 from app.services.crud import list_resource
 from app.services.serialization import enrich_devices, serialize
+from record_version import put_record
 
 
 def _vlan(client, number: int, **extra) -> dict:
@@ -200,23 +201,23 @@ class TestUpdateResourceBehaviour:
         without_os = self._host(client, "UPD-HV-2", None)
         vm = client.post("/api/v1/resources/vms", json={"name": "vm-upd", "physical_device_id": with_os["id"]}).json()
         assert vm["hypervisor_os_id"] == hv
-        moved = client.put(f"/api/v1/resources/vms/{vm['id']}", json={"physical_device_id": without_os["id"]})
+        moved = put_record(client, f"/api/v1/resources/vms/{vm['id']}", {"physical_device_id": without_os["id"]})
         assert moved.status_code == 200, moved.text
         assert moved.json()["hypervisor_os_id"] is None  # у нового хоста ОС нет — значение сбрасывается
-        back = client.put(f"/api/v1/resources/vms/{vm['id']}", json={"physical_device_id": with_os["id"]}).json()
+        back = put_record(client, f"/api/v1/resources/vms/{vm['id']}", {"physical_device_id": with_os["id"]}).json()
         assert back["hypervisor_os_id"] == hv
 
     def test_editing_another_field_of_a_vm_keeps_hypervisor_os(self, client):
         hv = self._hypervisor_os(client)
         host = self._host(client, "UPD-HV-3", hv)
         vm = client.post("/api/v1/resources/vms", json={"name": "vm-keep", "physical_device_id": host["id"]}).json()
-        edited = client.put(f"/api/v1/resources/vms/{vm['id']}", json={"description": "новое описание"}).json()
+        edited = put_record(client, f"/api/v1/resources/vms/{vm['id']}", {"description": "новое описание"}).json()
         assert edited["hypervisor_os_id"] == hv and edited["description"] == "новое описание"
 
     def test_update_of_missing_record_is_404_and_audit_records_the_change(self, client):
-        assert client.put("/api/v1/resources/manufacturers/нет-такого", json={"name": "x"}).status_code == 404
+        assert put_record(client, "/api/v1/resources/manufacturers/нет-такого", {"name": "x"}).status_code == 404
         created = client.post("/api/v1/resources/manufacturers", json={"name": "Было"}).json()
-        client.put(f"/api/v1/resources/manufacturers/{created['id']}", json={"name": "Стало"})
+        put_record(client, f"/api/v1/resources/manufacturers/{created['id']}", {"name": "Стало"})
         entries = client.get("/api/v1/audit-log?entity_id=" + created["id"]).json()["items"]
         assert [e["action"] for e in entries] == ["UPDATE", "CREATE"]
         assert "Было" in entries[0]["details"] and "Стало" in entries[0]["details"]

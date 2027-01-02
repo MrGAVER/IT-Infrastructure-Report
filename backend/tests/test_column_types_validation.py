@@ -26,8 +26,9 @@ from app import error_handlers
 from app.registry import MODEL_MAP, READONLY_RESOURCES
 from app.schemas import RESOURCE_SCHEMAS
 from app.services.crud.columns import allowed_columns
-from app.services.crud.payload import _column_rules, validate_column_types
+from app.services.crud.payload import column_rules, validate_column_types
 from fastapi import HTTPException
+from record_version import put_record
 
 API = "/api/v1/resources"
 WRITABLE = sorted(set(MODEL_MAP) - READONLY_RESOURCES)
@@ -136,7 +137,7 @@ def test_every_column_type_in_the_registry_has_a_validation_rule():
     """Новая колонка нового типа (JSON, Numeric, …) не должна остаться без проверки молча — тест напомнит дополнить правила."""
     unchecked = []
     for resource, model in MODEL_MAP.items():
-        rules = _column_rules(model)
+        rules = column_rules(model)
         unchecked += [f"{resource}.{c.key}: {type(c.type).__name__}" for c in inspect(model).columns if c.key not in rules]
     assert unchecked == []
 
@@ -148,15 +149,15 @@ class TestUpdate:
     def test_garbage_on_put_is_422_and_record_is_unchanged(self, client):
         created = client.post(f"{API}/manufacturers", json={"name": "Исходное имя"}).json()
         for garbage in ({"a": 1}, ["x"], 12345, True):
-            response = client.put(f"{API}/manufacturers/{created['id']}", json={"name": garbage})
+            response = put_record(client, f"{API}/manufacturers/{created['id']}", {"name": garbage})
             _assert_validation_error(response, "name")
-        too_long = client.put(f"{API}/manufacturers/{created['id']}", json={"name": "я" * 5000})
+        too_long = put_record(client, f"{API}/manufacturers/{created['id']}", {"name": "я" * 5000})
         _assert_validation_error(too_long, "name", "не более")
         assert client.get(f"{API}/manufacturers/{created['id']}").json()["name"] == "Исходное имя"
 
     def test_valid_put_still_works_and_null_clears_optional_text(self, client):
         building = client.post(f"{API}/buildings", json={"name": "Корпус А-09", "address": "ул. Тестовая"}).json()
-        updated = client.put(f"{API}/buildings/{building['id']}", json={"name": "Корпус А-09б", "address": None})
+        updated = put_record(client, f"{API}/buildings/{building['id']}", {"name": "Корпус А-09б", "address": None})
         assert updated.status_code == 200, updated.text
         assert updated.json()["name"] == "Корпус А-09б" and updated.json()["address"] is None
 
@@ -165,9 +166,9 @@ class TestUpdate:
         room = client.post(f"{API}/rooms", json={"name": "Зал", "building_id": building["id"]}).json()
         rack = client.post(f"{API}/racks", json={"name": "Стойка", "room_id": room["id"], "height_u": 42})
         assert rack.status_code == 201, rack.text
-        bad = client.put(f"{API}/racks/{rack.json()['id']}", json={"height_u": "42"})
+        bad = put_record(client, f"{API}/racks/{rack.json()['id']}", {"height_u": "42"})
         _assert_validation_error(bad, "height_u", "ожидается целое число")
-        assert client.put(f"{API}/racks/{rack.json()['id']}", json={"height_u": 45}).json()["height_u"] == 45
+        assert put_record(client, f"{API}/racks/{rack.json()['id']}", {"height_u": 45}).json()["height_u"] == 45
 
     def test_echoed_record_can_be_sent_back_unchanged(self, client):
         """Цикл «прочитал запись — поправил — отправил обратно» не ломается: id, created_at, updated_at отбрасываются
@@ -175,7 +176,7 @@ class TestUpdate:
         created = client.post(f"{API}/manufacturers", json={"name": "Эхо-производитель"}).json()
         echoed = {**created, "name": "Эхо-производитель 2"}
         assert {"id", "created_at", "updated_at"} <= set(echoed)
-        response = client.put(f"{API}/manufacturers/{created['id']}", json=echoed)
+        response = put_record(client, f"{API}/manufacturers/{created['id']}", echoed)
         assert response.status_code == 200, response.text
         assert response.json()["name"] == "Эхо-производитель 2"
 
@@ -247,7 +248,7 @@ class TestValidateColumnTypes:
 
     def test_bool_is_not_an_integer_and_int_is_not_a_boolean(self):
         assert "ожидается целое число" in self._errors("racks", {"height_u": True})
-        assert "true/false" in self._errors("vlans", {"is_active": 1}) if "is_active" in _column_rules(MODEL_MAP["vlans"]) else True
+        assert "true/false" in self._errors("vlans", {"is_active": 1}) if "is_active" in column_rules(MODEL_MAP["vlans"]) else True
 
     def test_date_and_datetime_rules(self):
         from sqlalchemy import Column
@@ -276,7 +277,7 @@ class TestValidateColumnTypes:
         assert check({"day": 20261019, "moment": 5}) is not None
 
     def test_rules_are_cached_per_model(self):
-        assert _column_rules(MODEL_MAP["racks"]) is _column_rules(MODEL_MAP["racks"])
+        assert column_rules(MODEL_MAP["racks"]) is column_rules(MODEL_MAP["racks"])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -327,7 +328,7 @@ class TestDataErrorHandler:
 
         with monkeypatch.context() as patch:
             patch.setattr(generic, "audit", failing_audit)
-            response = client.put(f"{API}/manufacturers/{created['id']}", json={"name": "После правки"})
+            response = put_record(client, f"{API}/manufacturers/{created['id']}", {"name": "После правки"})
         assert response.status_code == 422
         assert "value too long" not in response.text
         assert client.get(f"{API}/manufacturers/{created['id']}").json()["name"] == "До правки"

@@ -12,6 +12,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from app.models import AuditLog
+from record_version import put_record
 
 API = "/api/v1"
 
@@ -47,7 +48,7 @@ def _vlan(client, number: int, domain: dict | None = None) -> dict:
 
 
 def _move(client, vlan: dict, domain: dict | None):
-    return client.put(f"{API}/resources/vlans/{vlan['id']}", json={"domain_id": domain["id"] if domain else None})
+    return put_record(client, f"{API}/resources/vlans/{vlan['id']}", {"domain_id": domain["id"] if domain else None})
 
 
 def _assigned(client, device: dict) -> list[str]:
@@ -169,7 +170,7 @@ class TestVlanMovedBetweenDomains:
         former = _device(client, typed, "MV-TYPED")
         old_domain = _domain(client, "Старый с типовым VLAN", None, (former,))
         new_domain = _domain(client, "Новый с типовым VLAN")
-        assert client.put(f"{API}/resources/vlans/{vlan_holder['id']}", json={"domain_id": old_domain["id"]}).status_code == 200
+        assert put_record(client, f"{API}/resources/vlans/{vlan_holder['id']}", {"domain_id": old_domain["id"]}).status_code == 200
         _port(client, former, "Gi0/1", vlan_holder)
         assert _assigned(client, former) == [vlan_holder["id"]]
         del plain_type
@@ -185,7 +186,7 @@ class TestVlanMovedBetweenDomains:
         domain = _domain(client, "Домен без переноса", None, (member,))
         vlan = _vlan(client, 310, domain)
 
-        assert client.put(f"{API}/resources/vlans/{vlan['id']}", json={"description": "правка описания"}).status_code == 200
+        assert put_record(client, f"{API}/resources/vlans/{vlan['id']}", {"description": "правка описания"}).status_code == 200
         assert _assigned(client, member) == [vlan["id"]]
 
         assert _move(client, vlan, None).status_code == 200  # стал локальным VLAN

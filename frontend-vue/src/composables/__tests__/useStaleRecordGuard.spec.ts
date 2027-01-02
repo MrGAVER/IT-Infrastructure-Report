@@ -8,10 +8,12 @@ import { useStaleRecordConflict, type StaleRecordChoice } from '../useStaleRecor
 
 const updateResource = vi.fn()
 const getResource = vi.fn()
+const patchResource = vi.fn()
 vi.mock('../../api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/client')>()),
   updateResource: (...args: unknown[]) => updateResource(...args),
   getResource: (...args: unknown[]) => getResource(...args),
+  patchResource: (...args: unknown[]) => patchResource(...args),
 }))
 
 const { ApiError, ErrorCode } = await import('../../api/client')
@@ -45,6 +47,7 @@ beforeEach(() => {
   useStaleRecordConflict().resolve('stay')
   updateResource.mockImplementation(async (_resource: string, id: string) => ({ id, updated_at: T2 }))
   getResource.mockImplementation(async (_resource: string, id: string) => ({ id, updated_at: T3 }))
+  patchResource.mockImplementation(async (_resource: string, id: string) => ({ id, updated_at: T2 }))
 })
 
 describe('передача токена серверу', () => {
@@ -62,11 +65,11 @@ describe('передача токена серверу', () => {
     expect(updateResource).toHaveBeenNthCalledWith(2, 'vms', 'vm-1', { name: 'b' }, T2)
   })
 
-  it('у записи нет updated_at (или записи нет): проверки версии нет, запрос прежний, без токена', async () => {
+  it('у записи нет updated_at (или записи нет): версия не придумывается — отказ остаётся за сервером', async () => {
     await setup({}).guard.update('vm-1', { name: 'a' })
     await setup(null).guard.update('vm-1', { name: 'b' })
-    expect(updateResource).toHaveBeenNthCalledWith(1, 'vms', 'vm-1', { name: 'a' })
-    expect(updateResource).toHaveBeenNthCalledWith(2, 'vms', 'vm-1', { name: 'b' })
+    expect(updateResource).toHaveBeenNthCalledWith(1, 'vms', 'vm-1', { name: 'a' }, null)
+    expect(updateResource).toHaveBeenNthCalledWith(2, 'vms', 'vm-1', { name: 'b' }, null)
   })
 
   it('токен фиксируется при создании guard: подмена записи после открытия формы его не меняет', async () => {
@@ -110,7 +113,7 @@ describe('refresh: версия записи после вложенных ша�
     getResource.mockResolvedValueOnce({ id: 'vm-1' })
     await guard.refresh('vm-1')
     await guard.update('vm-1', {})
-    expect(updateResource).toHaveBeenCalledWith('vms', 'vm-1', {})
+    expect(updateResource).toHaveBeenCalledWith('vms', 'vm-1', {}, null)
   })
 })
 
@@ -173,8 +176,8 @@ describe('конфликт версий (409 STALE_RECORD)', () => {
     const [saved] = await Promise.all([guard.update<{ id: string; updated_at?: string }>('vm-1', { name: 'мой' }), answerConflict('overwrite')])
 
     expect(saved).toEqual({ id: 'vm-1', updated_at: T2 })
-    expect(updateResource).toHaveBeenCalledTimes(2)
-    expect(updateResource).toHaveBeenLastCalledWith('vms', 'vm-1', { name: 'мой' })
+    expect(updateResource).toHaveBeenCalledTimes(1)
+    expect(patchResource).toHaveBeenCalledExactlyOnceWith('vms', 'vm-1', { name: 'мой' })
     expect(close).not.toHaveBeenCalled()
   })
 
@@ -225,6 +228,43 @@ describe('конфликт версий (409 STALE_RECORD)', () => {
     await guard.update('vm-1', {})
     expect(updateResource).toHaveBeenLastCalledWith('vms', 'vm-1', {}, T1)
   })
+
+  it('сбой перезаписи, не связанный с версией, пробрасывается без нового вопроса', async () => {
+    const { guard } = setup()
+    patchResource.mockRejectedValueOnce(new ApiError(500, 'сбой'))
+    const [outcome] = await Promise.allSettled([guard.update('vm-1', {}), answerConflict('overwrite')])
+    expect(outcome.status).toBe('rejected')
+    expect(patchResource).toHaveBeenCalledTimes(1)
+    expect(useStaleRecordConflict().question.value).toBeNull()
+  })
+
+  it('повторный конфликт при перезаписи: вопрос задаётся снова, второе «Сохранить» отправляет запись ещё раз', async () => {
+    const { guard } = setup()
+    patchResource.mockRejectedValueOnce(staleError())
+    const pending = guard.update('vm-1', { name: 'мой' })
+    await answerConflict('overwrite')
+    await answerConflict('overwrite')
+
+    await expect(pending).resolves.toEqual({ id: 'vm-1', updated_at: T2 })
+    expect(updateResource).toHaveBeenCalledTimes(1)
+    expect(patchResource).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['stay', 0],
+    ['reload', 1],
+  ] as const)('повторный конфликт, выбор «%s»: результат — null, закрытий формы: %i', async (choice, closes) => {
+    const { guard, close } = setup()
+    vi.spyOn(useVMsStore(), 'reload').mockResolvedValue(undefined)
+    patchResource.mockRejectedValueOnce(staleError())
+    const pending = guard.update('vm-1', {})
+    await answerConflict('overwrite')
+    await answerConflict(choice)
+
+    await expect(pending).resolves.toBeNull()
+    expect(patchResource).toHaveBeenCalledTimes(1)
+    expect(close).toHaveBeenCalledTimes(closes)
+  })
 })
 
 describe('остальные ошибки', () => {
@@ -235,14 +275,6 @@ describe('остальные ошибки', () => {
     updateResource.mockRejectedValueOnce(new Error('сеть'))
     await expect(guard.update('vm-1', {})).rejects.toThrow('сеть')
     expect(useStaleRecordConflict().question.value).toBeNull()
-  })
-
-  it('повторный конфликт при «Сохранить мои изменения» не зацикливается: ошибка пробрасывается', async () => {
-    const { guard } = setup()
-    updateResource.mockRejectedValueOnce(staleError()).mockRejectedValueOnce(new ApiError(500, 'сбой'))
-    const [outcome] = await Promise.allSettled([guard.update('vm-1', {}), answerConflict('overwrite')])
-    expect(outcome.status).toBe('rejected')
-    expect(updateResource).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -281,7 +313,7 @@ describe('токен привязан к записи (код-ревью A-6)', 
     current = null
     await guard.update('vm-y', { name: 'y' })
 
-    expect(updateResource).toHaveBeenCalledWith('vms', 'vm-y', { name: 'y' })
+    expect(updateResource).toHaveBeenCalledWith('vms', 'vm-y', { name: 'y' }, null)
   })
 
   it('фоновая перезагрузка списка (та же запись, свежий updated_at) токен не подменяет — защита работает', async () => {

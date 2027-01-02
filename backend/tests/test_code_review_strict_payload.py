@@ -6,6 +6,7 @@
 """
 
 from __future__ import annotations
+from record_version import put_record
 
 
 def _device_type(client) -> str:
@@ -52,13 +53,13 @@ class TestDevices:
 
     def test_typo_on_update_is_rejected_and_the_record_is_unchanged(self, client):
         device = _device(client, "T-2", description="было")
-        r = client.put(f"/api/v1/resources/devices/{device['id']}", json={"descripton": "стало"})
+        r = put_record(client, f"/api/v1/resources/devices/{device['id']}", {"descripton": "стало"})
         assert r.status_code == 422 and "description" in r.text
         assert client.get(f"/api/v1/resources/devices/{device['id']}").json()["description"] == "было"
 
     def test_all_unknown_keys_are_listed_at_once(self, client):
         device = _device(client, "T-3")
-        r = client.put(f"/api/v1/resources/devices/{device['id']}", json={"foo_bar": 1, "baz_qux": 2})
+        r = put_record(client, f"/api/v1/resources/devices/{device['id']}", {"foo_bar": 1, "baz_qux": 2})
         assert r.status_code == 422 and "foo_bar" in r.text and "baz_qux" in r.text
 
     def test_columns_missing_from_the_pydantic_schema_are_still_accepted(self, client):
@@ -69,9 +70,10 @@ class TestDevices:
 
     def test_service_flags_are_accepted(self, client):
         device = _device(client, "T-5")
-        r = client.put(
+        r = put_record(
+            client,
             f"/api/v1/resources/devices/{device['id']}",
-            json={"description": "x", "confirm_system_name_duplicate": True, "confirm_rack_position_reassign": False},
+            {"description": "x", "confirm_system_name_duplicate": True, "confirm_rack_position_reassign": False},
         )
         assert r.status_code == 200, r.text
 
@@ -79,7 +81,7 @@ class TestDevices:
         device = _device(client, "T-6")
         fetched = client.get(f"/api/v1/resources/devices/{device['id']}").json()
         body = {k: fetched[k] for k in ("id", "created_at", "updated_at", "serial_number", "description")}
-        assert client.put(f"/api/v1/resources/devices/{device['id']}", json=body).status_code == 200
+        assert put_record(client, f"/api/v1/resources/devices/{device['id']}", body).status_code == 200
 
 
 class TestInformationSystemsAndVlans:
@@ -91,7 +93,7 @@ class TestInformationSystemsAndVlans:
 
     def test_information_system_number_echo_is_ignored_not_rejected(self, client):
         system = client.post("/api/v1/resources/information-systems", json={"name": "ИС-2"}).json()
-        r = client.put(f"/api/v1/resources/information-systems/{system['id']}", json={"name": "ИС-2 новое", "number": 999})
+        r = put_record(client, f"/api/v1/resources/information-systems/{system['id']}", {"name": "ИС-2 новое", "number": 999})
         assert r.status_code == 200 and r.json()["number"] == system["number"]
 
     def test_vlan_typo_is_rejected(self, client):

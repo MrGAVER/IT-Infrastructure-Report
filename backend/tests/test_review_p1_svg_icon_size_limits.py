@@ -13,6 +13,7 @@ from fastapi import HTTPException
 
 from app.constants import MAX_CUSTOM_ICON_SVG_LENGTH, MAX_SVG_DEPTH, MAX_SVG_NODES
 from app.services.diagram_icons import validate_svg_markup
+from record_version import put_record
 
 URL = "/api/v1/resources/diagram-icons"
 NORMAL_ICON = "".join(
@@ -126,7 +127,7 @@ def test_api_rejects_the_one_megabyte_nesting_case_from_the_review(client):
 def test_api_rejects_deep_nesting_on_update_too(client):
     created = client.post(URL, json={"name": "Обычная", "svg_markup": NORMAL_ICON})
     assert created.status_code == 201, created.text
-    response = client.put(f"{URL}/{created.json()['id']}", json={"svg_markup": _nested(MAX_SVG_DEPTH + 1)})
+    response = put_record(client, f"{URL}/{created.json()['id']}", {"svg_markup": _nested(MAX_SVG_DEPTH + 1)})
     assert response.status_code == 422
     assert client.get(f"{URL}/{created.json()['id']}").json()["svg_markup"] == NORMAL_ICON
 

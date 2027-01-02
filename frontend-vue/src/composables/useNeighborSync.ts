@@ -11,7 +11,7 @@
 // После успешного ответа локальный кэш catalogs.items['interfaces'] правится на месте — иначе значок расхождения пропал бы
 // только после полной перезагрузки каталогов.
 import { nextTick, ref } from 'vue'
-import { updateResource } from '../api/client'
+import { patchResource } from '../api/client'
 import type { InterfaceDraftRow, InterfaceGroupDraft, PortConflictInfo, VLANDefinition } from '../api/types'
 import { useCatalogsStore } from '../stores/catalogs'
 import type { ManagedFields } from '../utils/interfaceGroups'
@@ -188,7 +188,7 @@ export function useNeighborSync(deps: NeighborSyncDeps) {
   // Назначение порта соседа (другого устройства) — точечный PUT generic-ресурса 'interfaces'; группы флажки не задают.
   async function writeFlagsToNeighbor(interfaceId: string, from: Pick<InterfaceDraftRow, 'is_management' | 'is_data_transfer'>) {
     const payload = { is_management: from.is_management, is_data_transfer: from.is_data_transfer }
-    await updateResource('interfaces', interfaceId, payload)
+    await patchResource('interfaces', interfaceId, payload)
     const cached = ((catalogs.items['interfaces'] ?? []) as unknown as { id: string }[]).find((i) => i.id === interfaceId)
     if (cached) Object.assign(cached, payload)
   }

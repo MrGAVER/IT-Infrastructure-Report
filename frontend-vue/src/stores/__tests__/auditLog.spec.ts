@@ -88,6 +88,34 @@ describe('useAuditLogStore — серверная страница', () => {
     expect(store.page).toBe(1)
   })
 
+  it('перелистывание не просит сводку и сохраняет прежнюю; load() запрашивает заново', async () => {
+    const store = useAuditLogStore()
+    await store.load()
+
+    await store.setPage(2)
+
+    expect(lastParams().get('include_summary')).toBe('false')
+    expect(store.summary.total).toBe(100)
+    expect(store.entityTypes).toEqual(['devices', 'vms'])
+
+    await store.load()
+    expect(lastParams().has('include_summary')).toBe(false)
+  })
+
+  it('пока сводка не получена (запрос не удался), перелистывание просит её', async () => {
+    const store = useAuditLogStore()
+    await store.load()
+    stubApi(() => {
+      throw new Error('нет связи')
+    })
+    await store.load()
+    stubApi()
+
+    await store.setPage(2)
+
+    expect(lastParams().has('include_summary')).toBe(false)
+  })
+
   it('applyFilters() возвращает на первую страницу', async () => {
     const store = useAuditLogStore()
     await store.load()

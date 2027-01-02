@@ -4,11 +4,11 @@ import { domain, makeDraft, setVlanDefinitions, setupStores, vlanDef } from './d
 import { useDeviceDomains } from '../useDeviceDomains'
 
 const createResource = vi.fn()
-const updateResource = vi.fn()
+const patchResource = vi.fn()
 vi.mock('../../api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/client')>()),
   createResource: (...args: unknown[]) => createResource(...args),
-  updateResource: (...args: unknown[]) => updateResource(...args),
+  patchResource: (...args: unknown[]) => patchResource(...args),
 }))
 
 const row = (vlan_id: string, id?: string): DeviceVlanDraftRow => ({ id, vlan_id, ip_address: '', prefix_length: '', is_management: false, description: '' })
@@ -25,7 +25,7 @@ beforeEach(() => {
   // clearAllMocks сбрасывает только историю вызовов, но не реализации: без mockReset
   // `mockRejectedValue` одного теста протекает в следующий (виден при --sequence.shuffle).
   createResource.mockReset()
-  updateResource.mockReset()
+  patchResource.mockReset()
   stores = setupStores()
   stores.domains.all = [domain('dom-1'), domain('dom-2'), domain('dom-3')]
   setVlanDefinitions(stores.vlans, [vlanDef('free-5', 5), vlanDef('a-10', 10, 'dom-1'), vlanDef('a-11', 11, 'dom-1'), vlanDef('b-20', 20, 'dom-2')])
@@ -195,16 +195,16 @@ describe('persistPendingSourceDomains', () => {
     draft.pendingSourceDomainIds.value = new Set(['dom-n1', 'dom-n2'])
     await domains.persistPendingSourceDomains('dev-9')
 
-    expect(updateResource).toHaveBeenCalledTimes(2)
-    expect(updateResource).toHaveBeenCalledWith('vlan-domains', 'dom-n1', { source_device_id: 'dev-9', auto_sync: true })
-    expect(updateResource).toHaveBeenCalledWith('vlan-domains', 'dom-n2', { source_device_id: 'dev-9', auto_sync: true })
+    expect(patchResource).toHaveBeenCalledTimes(2)
+    expect(patchResource).toHaveBeenCalledWith('vlan-domains', 'dom-n1', { source_device_id: 'dev-9', auto_sync: true })
+    expect(patchResource).toHaveBeenCalledWith('vlan-domains', 'dom-n2', { source_device_id: 'dev-9', auto_sync: true })
     expect(createResource).not.toHaveBeenCalled()
   })
 
   it('ошибка не глотается', async () => {
     const { draft, domains } = setup()
     draft.pendingSourceDomainIds.value = new Set(['dom-n1'])
-    updateResource.mockRejectedValue(new Error('нет доступа'))
+    patchResource.mockRejectedValue(new Error('нет доступа'))
     await expect(domains.persistPendingSourceDomains('dev-9')).rejects.toThrow('нет доступа')
   })
 })

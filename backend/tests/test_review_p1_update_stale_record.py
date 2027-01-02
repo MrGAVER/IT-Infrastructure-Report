@@ -44,16 +44,20 @@ def manufacturer(client) -> dict:
     return _create(client, "manufacturers", {"name": "Версия-1"})
 
 
-# --- обратная совместимость ---------------------------------------------------------------------------------------------------
+# --- версия обязательна --------------------------------------------------------------------------------------------------------
 
 
-def test_update_without_the_field_works_as_before(client, manufacturer):
-    response = _put(client, "manufacturers", manufacturer["id"], {"name": "Версия-2"})
-    assert response.status_code == 200 and response.json()["name"] == "Версия-2"
+@pytest.mark.parametrize("extra", [{}, {"expected_updated_at": None}], ids=["поля нет", "null"])
+def test_update_without_a_version_is_428_and_writes_nothing(client, manufacturer, extra):
+    response = _put(client, "manufacturers", manufacturer["id"], {"name": "Версия-2", **extra})
+
+    assert response.status_code == 428, response.text
+    assert response.json()["detail"]["code"] == ErrorCode.VERSION_REQUIRED
+    assert _stored(client, "manufacturers", manufacturer["id"])["name"] == "Версия-1"
 
 
-def test_a_null_value_means_no_check(client, manufacturer):
-    assert _put(client, "manufacturers", manufacturer["id"], {"name": "Версия-2", "expected_updated_at": None}).status_code == 200
+def test_missing_record_is_404_even_without_a_version(client):
+    assert _put(client, "manufacturers", "нет-такой", {"name": "x"}).status_code == 404
 
 
 # --- основной сценарий ---------------------------------------------------------------------------------------------------------
@@ -180,7 +184,8 @@ def test_the_row_is_read_with_for_update(client, manufacturer, monkeypatch):
         return original(self, entity, ident, **kwargs)
 
     monkeypatch.setattr(Session, "get", spy)
-    assert _put(client, "manufacturers", manufacturer["id"], {"name": "Версия-2"}).status_code == 200
+    body = {"name": "Версия-2", "expected_updated_at": manufacturer["updated_at"]}
+    assert _put(client, "manufacturers", manufacturer["id"], body).status_code == 200
     assert True in seen, "update_resource обязан читать запись с with_for_update=True"
 
 

@@ -17,8 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from app.services.timeutil import iso_utc, to_naive_utc, utcnow_naive
+from app.services.timeutil import iso_utc, parse_iso_utc, to_naive_utc, utcnow_naive
 from test_auth import _auth_headers, _bootstrap_admin, _login
+from record_version import put_record
 
 API = "/api/v1"
 UTC_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?\+00:00$")
@@ -56,6 +57,18 @@ def test_iso_utc_passes_other_values_through(value):
 def test_naive_and_aware_forms_of_the_same_moment_serialize_identically():
     naive = datetime(2026, 1, 2, 3, 4, 5, 6)
     assert iso_utc(naive) == iso_utc(naive.replace(tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("text", ["2026-10-19T21:00:00+03:00", "2026-10-19T18:00:00Z", "2026-10-19T18:00:00"])
+def test_parse_iso_utc_returns_naive_utc(text):
+    assert parse_iso_utc(text) == datetime(2026, 10, 19, 18, 0, 0)
+
+
+@pytest.mark.parametrize("text", ["abc", "", "2026-13-45", "0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-14:00"])
+def test_parse_iso_utc_reports_any_unusable_value_as_value_error(text):
+    # Крайние даты со смещением дают у datetime OverflowError — вызывающему достаточно ловить один ValueError.
+    with pytest.raises(ValueError):
+        parse_iso_utc(text)
 
 
 def test_utcnow_naive_is_naive_and_close_to_utc_now():
@@ -132,8 +145,8 @@ def test_generic_resource_has_same_format_on_create_read_list_and_update(client)
     )
     _assert_utc_iso(listed["created_at"], "list created_at")
 
-    updated = client.put(
-        f"{API}/resources/device-categories/{body['id']}", json={"name": "Категория А-06", "description": "после правки"}
+    updated = put_record(
+        client, f"{API}/resources/device-categories/{body['id']}", {"name": "Категория А-06", "description": "после правки"}
     ).json()
     _assert_utc_iso(updated["updated_at"], "PUT updated_at")
 

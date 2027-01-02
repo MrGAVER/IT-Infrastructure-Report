@@ -126,6 +126,7 @@ def change_my_password(payload: ChangePasswordRequest, request: Request, session
         user,
         current_password=payload.current_password,
         new_password=payload.new_password,
+        request=request,
         keep_token=_session_token(request),
     )
     return serialize_user(updated)

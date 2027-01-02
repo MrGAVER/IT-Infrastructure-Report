@@ -1,7 +1,7 @@
 """Вход: троттлинг по адресу и логину, ограничение параллельных проверок пароля и сам authenticate.
 
 Порядок защит в authenticate: троттлинг (429) → поиск пользователя → блокировка учётной записи (423, см. auth/lockout.py) →
-проверка пароля под ограничением параллелизма (503). Состояние троттлинга живёт в памяти процесса."""
+проверка пароля под ограничением параллелизма (429, 503). Состояние троттлинга живёт в памяти процесса."""
 
 from __future__ import annotations
 
@@ -78,17 +78,18 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     между защитой от перебора паролей и полной анонимностью логинов.
 
     Порядок защит: троттлинг по паре (адрес, логин) и по адресу (429) → поиск пользователя → блокировка учётной записи
-    (423) → проверка пароля под ограничением параллелизма (503, см. passwords.password_hash_slot)."""
+    (423) → проверка пароля под ограничением параллелизма (429 на адрес, 503 общий — см. passwords.password_hash_slot)."""
     client_ip = request_client_ip(request)
     throttle_key = (client_ip, username.strip().casefold())
     ip_key = (client_ip, None)
+    ip_is_reliable = client_ip_is_reliable(request)
     _reject_if_throttled(throttle_key, ip_key)
 
     user = find_user_by_username(session, username)
     if user is None or not user.is_active:
         # Тратим примерно то же время, что и на реальную проверку пароля — чтобы «нет такого
         # пользователя» не отвечал заметно быстрее «пароль неверный» (ещё один timing-сигнал).
-        with password_hash_slot():
+        with password_hash_slot(client_ip, reliable=ip_is_reliable):
             hash_password(password)
         _record_login_failure(throttle_key, ip_key)
         raise _invalid_credentials()
@@ -97,7 +98,7 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     if user.locked_until and user.locked_until > now and not _known_client_may_try(session, user, request, client_ip, now):
         raise account_locked(user.locked_until, now)
 
-    with password_hash_slot():
+    with password_hash_slot(client_ip, reliable=ip_is_reliable):
         verified = verify_password(password, user.password_hash)
         # Пересчёт устаревшего хеша — тоже PBKDF2, поэтому под тем же слотом.
         upgraded_hash = hash_password(password) if verified and needs_rehash(user.password_hash) else None

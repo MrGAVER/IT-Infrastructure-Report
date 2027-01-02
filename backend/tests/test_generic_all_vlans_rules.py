@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from app.models import PhysicalDeviceVLAN, VLAN
+from record_version import put_record
 
 API = "/api/v1"
 
@@ -47,7 +48,7 @@ class Lab:
         return {item["name"]: item["id"] for item in response.json()["items"]}
 
     def update(self, port_id: str, **fields):
-        return self.client.put(f"{API}/resources/interfaces/{port_id}", json=fields)
+        return put_record(self.client, f"{API}/resources/interfaces/{port_id}", fields)
 
     def create(self, **fields):
         return self.client.post(f"{API}/resources/interfaces", json={"physical_device_id": self.device, "name": "new", **fields})

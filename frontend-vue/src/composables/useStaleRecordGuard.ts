@@ -11,7 +11,7 @@
 // (порты, VLAN, ПО), и повторное нажатие «Сохранить» не должно считать конфликтом изменение, сделанное самой этой формой.
 // Вложенные шаги (порты, VLAN, ПО, IP, детали ИС) сами сдвигают версию записи-родителя, а ответ основной записи этого уже не отражает —
 // поэтому после сбоя такого шага форма вызывает `refresh` (см. ниже).
-import { ApiError, ErrorCode, getResource, updateResource } from '../api/client'
+import { ApiError, ErrorCode, getResource, patchResource, updateResource } from '../api/client'
 import { useCatalogsStore } from '../stores/catalogs'
 import { useConnectionsStore } from '../stores/connections'
 import { useContainersStore } from '../stores/containers'
@@ -78,7 +78,11 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
   }
 
   async function send<T extends Timestamped>(id: string, payload: Record<string, unknown>, expected: string | null): Promise<T> {
-    const saved = expected ? await updateResource<T>(options.resource, id, payload, expected) : await updateResource<T>(options.resource, id, payload)
+    return remembered(await updateResource<T>(options.resource, id, payload, expected))
+  }
+
+  /** Запоминает версию из ответа сервера: следующее сохранение формы сверяется уже с ней. */
+  function remembered<T extends Timestamped>(saved: T): T {
     token = saved.updated_at ?? null
     return saved
   }
@@ -98,30 +102,40 @@ export function useStaleRecordGuard(options: StaleRecordGuardOptions) {
     }
   }
 
+  /** «Загрузить свежие данные»: форма закрывается в любом случае — сбой перечитывания списка всплывает обычной ошибкой. */
+  async function reloadAndClose(): Promise<void> {
+    try {
+      await (options.reload === undefined ? RELOAD_LIST[options.resource] : options.reload)()
+    } finally {
+      options.close()
+    }
+  }
+
   return {
     refresh,
     /**
      * Обновляет запись с проверкой токена. Возвращает сохранённую запись либо null: пользователь отказался сохранять при конфликте
      * (остался в форме или закрыл её, загрузив свежие данные) — вызывающий код просто прекращает сохранение без сообщения об ошибке.
-     * Остальные ошибки (в том числе другие 409) пробрасываются как есть.
+     * Если запись изменили снова, пока шла перезапись, вопрос задаётся заново. Остальные ошибки (в том числе другие 409)
+     * пробрасываются как есть.
      */
     async update<T extends Timestamped>(id: string, payload: Record<string, unknown>): Promise<T | null> {
       rebindIfOtherRecord(id)
-      try {
-        return await send<T>(id, payload, token)
-      } catch (err) {
-        if (!(err instanceof ApiError) || err.code !== ErrorCode.STALE_RECORD) throw err
-        const choice = await conflict.ask(err.message)
-        if (choice === 'overwrite') return send<T>(id, payload, null)
-        if (choice === 'reload') {
-          // Форма закрывается в любом случае: сбой перечитывания списка всплывает обычной ошибкой, а не оставляет форму в неясном состоянии.
-          try {
-            await (options.reload === undefined ? RELOAD_LIST[options.resource] : options.reload)()
-          } finally {
-            options.close()
+      let write = () => send<T>(id, payload, token)
+      // Сам по себе цикл не крутится: каждый следующий повтор — только после ответа пользователя «Сохранить мои изменения».
+      for (;;) {
+        try {
+          return await write()
+        } catch (err) {
+          if (!(err instanceof ApiError) || err.code !== ErrorCode.STALE_RECORD) throw err
+          const choice = await conflict.ask(err.message)
+          if (choice !== 'overwrite') {
+            if (choice === 'reload') await reloadAndClose()
+            return null
           }
+          // Значения формы поверх чужой правки — с версией, прочитанной прямо перед записью.
+          write = async () => remembered(await patchResource<T>(options.resource, id, payload))
         }
-        return null
       }
     },
     /** Запомнить токен только что созданной записи: повторное сохранение формы после сбоя последующих шагов обновляет её, а не создаёт заново. */

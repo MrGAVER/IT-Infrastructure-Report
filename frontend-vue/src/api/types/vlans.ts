@@ -103,6 +103,8 @@ export interface VLANDefinition {
   description: string
   domain_id: string | null
   domain_name: string
+  /** Версия записи: форма VLAN возвращает её при сохранении (expected_updated_at). */
+  updated_at?: string
   devices: VLANDeviceAssignment[]
 }
 

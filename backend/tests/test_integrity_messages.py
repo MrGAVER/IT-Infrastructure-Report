@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from app.services import integrity as integrity_module
 from app.services.integrity import GENERIC_INTEGRITY_MESSAGE, integrity_error_response
 from app.services.integrity_explain import parse_violation
+from record_version import put_record
 
 API = "/api/v1"
 LEAKS = ("constraint", "uq_", "vlans", "domain_id", "unique", "sqlite", "psycopg")
@@ -95,7 +96,7 @@ def test_edit_into_a_duplicate_does_not_report_the_record_itself(client):
     _vlan(client, 30, "первый", domain["id"])
     other = _vlan(client, 31, "второй", domain["id"]).json()
 
-    text = _message(client.put(f"{API}/resources/vlans/{other['id']}", json={"vlan_id": 30}))
+    text = _message(put_record(client, f"{API}/resources/vlans/{other['id']}", {"vlan_id": 30}))
 
     assert "Наименование: «первый»" in text and "«второй»" not in text
 

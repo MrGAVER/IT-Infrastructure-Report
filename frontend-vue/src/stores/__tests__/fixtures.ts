@@ -233,8 +233,9 @@ export function auditServer(journal: import('../../api/types').AuditLogEntry[]) 
       total: matching.length,
       offset,
       limit,
-      summary: { total: journal.length, by_action },
-      entity_types: [...new Set(journal.map((e) => e.entity_type))].sort(),
+      ...(p.get('include_summary') === 'false'
+        ? {}
+        : { summary: { total: journal.length, by_action }, entity_types: [...new Set(journal.map((e) => e.entity_type))].sort() }),
     }
   }
 }

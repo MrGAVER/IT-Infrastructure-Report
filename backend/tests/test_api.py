@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from app import config as app_config
+from record_version import put_record
 
 
 def _create_device_type(client, name: str, **extra):
@@ -91,7 +92,7 @@ class TestInformationSystemNameUniqueness:
         a = client.post("/api/v1/resources/information-systems", json={"name": "ИС А"}).json()
         client.post("/api/v1/resources/information-systems", json={"name": "ИС Б"})
 
-        r = client.put(f"/api/v1/resources/information-systems/{a['id']}", json={"name": "ИС Б"})
+        r = put_record(client, f"/api/v1/resources/information-systems/{a['id']}", {"name": "ИС Б"})
         assert r.status_code == 409
 
 
@@ -107,7 +108,7 @@ class TestCrudBasics:
         assert r.status_code == 200
         assert r.json()["id"] == item_id
 
-        r = client.put(f"/api/v1/resources/manufacturers/{item_id}", json={"name": "Переименовано"})
+        r = put_record(client, f"/api/v1/resources/manufacturers/{item_id}", {"name": "Переименовано"})
         assert r.status_code == 200
         assert r.json()["name"] == "Переименовано"
 
@@ -183,10 +184,10 @@ class TestSchemaValidation:
             json={"device_type_id": dt["id"], "serial_number": "SCHEMA-3", "description": "Исходное"},
         ).json()
 
-        r = client.put(f"/api/v1/resources/devices/{dev['id']}", json={"rack_position": ["oops"]})
+        r = put_record(client, f"/api/v1/resources/devices/{dev['id']}", {"rack_position": ["oops"]})
         assert r.status_code == 422
 
-        r = client.put(f"/api/v1/resources/devices/{dev['id']}", json={"rack_position": "12U"})
+        r = put_record(client, f"/api/v1/resources/devices/{dev['id']}", {"rack_position": "12U"})
         assert r.status_code == 200, r.text
         assert r.json()["rack_position"] == "12U"
         # Поля, отсутствующие в payload частичного обновления, не затронуты схемой.
@@ -303,7 +304,7 @@ class TestDeviceTypeCategoryRequired:
 
     def test_update_device_type_cannot_null_out_category_id(self, client):
         dt = _create_device_type(client, "Тип для проверки обновления")
-        r = client.put(f"/api/v1/resources/device-types/{dt['id']}", json={"category_id": None})
+        r = put_record(client, f"/api/v1/resources/device-types/{dt['id']}", {"category_id": None})
         assert r.status_code == 422
 
 
@@ -890,7 +891,7 @@ class TestContainerHostExclusivity:
         dev = client.post("/api/v1/resources/devices", json={"device_type_id": dt["id"], "serial_number": "SRV-CONTAINER-2"}).json()
         vm = client.post("/api/v1/resources/vms", json={"name": "ВМ для контейнера 3"}).json()
         container = client.post("/api/v1/resources/containers", json={"name": "container-update", "virtual_machine_id": vm["id"]}).json()
-        r = client.put(f"/api/v1/resources/containers/{container['id']}", json={"physical_device_id": dev["id"]})
+        r = put_record(client, f"/api/v1/resources/containers/{container['id']}", {"physical_device_id": dev["id"]})
         assert r.status_code == 422
 
 
@@ -1421,7 +1422,7 @@ class TestOpenPortCatalogIsSourceOfTruth:
             json={"owner_type": "virtual_machine", "owner_id": "vm-1", "protocol_catalog_id": old_entry["id"]},
         ).json()
 
-        r = client.put(f"/api/v1/resources/open-ports/{created['id']}", json={"protocol_catalog_id": new_entry["id"]})
+        r = put_record(client, f"/api/v1/resources/open-ports/{created['id']}", {"protocol_catalog_id": new_entry["id"]})
         assert r.status_code == 200, r.text
         assert r.json()["port"] == 443
         assert r.json()["protocol"] == "HTTPS"
@@ -1666,7 +1667,7 @@ class TestNewDomainVlanAutoAssignedToSourceDevice:
         domain = client.post("/api/v1/resources/vlan-domains", json={"name": "Домен для PUT", "source_device_id": source["id"]}).json()
         vlan = client.post("/api/v1/resources/vlans", json={"vlan_id": 80, "name": "Позже в домене"}).json()
 
-        r = client.put(f"/api/v1/resources/vlans/{vlan['id']}", json={"domain_id": domain["id"]})
+        r = put_record(client, f"/api/v1/resources/vlans/{vlan['id']}", {"domain_id": domain["id"]})
         assert r.status_code == 200, r.text
 
         r = client.get(f"/api/v1/resources/device-vlans?physical_device_id={source['id']}")
@@ -1681,7 +1682,7 @@ class TestNewDomainVlanAutoAssignedToSourceDevice:
         domain = client.post("/api/v1/resources/vlan-domains", json={"name": "Домен без дублей", "source_device_id": source["id"]}).json()
         vlan = client.post("/api/v1/resources/vlans", json={"vlan_id": 81, "name": "Без дублей", "domain_id": domain["id"]}).json()
 
-        r = client.put(f"/api/v1/resources/vlans/{vlan['id']}", json={"description": "просто описание"})
+        r = put_record(client, f"/api/v1/resources/vlans/{vlan['id']}", {"description": "просто описание"})
         assert r.status_code == 200, r.text
 
         r = client.get(f"/api/v1/resources/device-vlans?physical_device_id={source['id']}")
@@ -1699,7 +1700,7 @@ class TestNewDomainVlanAutoAssignedToSourceDevice:
         vlan = client.post("/api/v1/resources/vlans", json={"vlan_id": 82, "name": "Уже назначен"}).json()
         client.post("/api/v1/resources/device-vlans", json={"physical_device_id": source["id"], "vlan_id": vlan["id"]})
 
-        r = client.put(f"/api/v1/resources/vlans/{vlan['id']}", json={"domain_id": domain["id"]})
+        r = put_record(client, f"/api/v1/resources/vlans/{vlan['id']}", {"domain_id": domain["id"]})
         assert r.status_code == 200, r.text
         r = client.get(f"/api/v1/resources/device-vlans?physical_device_id={source['id']}")
         assert len(r.json()["items"]) == 1
@@ -1761,7 +1762,7 @@ class TestNewDomainVlanAssignedToAllDomainDevices:
         self._join(client, domain, member2)
         vlan = client.post("/api/v1/resources/vlans", json={"vlan_id": 204, "name": "Позже в домене всем"}).json()
 
-        r = client.put(f"/api/v1/resources/vlans/{vlan['id']}", json={"domain_id": domain["id"]})
+        r = put_record(client, f"/api/v1/resources/vlans/{vlan['id']}", {"domain_id": domain["id"]})
 
         assert r.status_code == 200, r.text
         assert self._assigned(client, member1) == [vlan["id"]]
@@ -1776,7 +1777,7 @@ class TestNewDomainVlanAssignedToAllDomainDevices:
         vlan = client.post("/api/v1/resources/vlans", json={"vlan_id": 205, "name": "Уже у участника"}).json()
         client.post("/api/v1/resources/device-vlans", json={"physical_device_id": member["id"], "vlan_id": vlan["id"]})
 
-        r = client.put(f"/api/v1/resources/vlans/{vlan['id']}", json={"domain_id": domain["id"]})
+        r = put_record(client, f"/api/v1/resources/vlans/{vlan['id']}", {"domain_id": domain["id"]})
 
         assert r.status_code == 200, r.text  # не 409 на uq_physical_device_vlan
         assert self._assigned(client, member) == [vlan["id"]]
@@ -2044,7 +2045,7 @@ class TestAuditLog:
         assert created.status_code == 201, created.text
         item_id = created.json()["id"]
 
-        updated = client.put(f"/api/v1/resources/manufacturers/{item_id}", json={"name": "После правки"})
+        updated = put_record(client, f"/api/v1/resources/manufacturers/{item_id}", {"name": "После правки"})
         assert updated.status_code == 200, updated.text
 
         entry = client.get(
@@ -2060,9 +2061,10 @@ class TestAuditLog:
         (поле address не заполнено при создании) как '— → ...', а не 'None → ...'."""
         building = client.post("/api/v1/resources/buildings", json={"name": "Здание А"}).json()
 
-        updated = client.put(
+        updated = put_record(
+            client,
             f"/api/v1/resources/buildings/{building['id']}",
-            json={"name": "Здание Б", "address": "ул. Тестовая, 1"},
+            {"name": "Здание Б", "address": "ул. Тестовая, 1"},
         )
         assert updated.status_code == 200, updated.text
 
@@ -2080,7 +2082,7 @@ class TestAuditLog:
         diff вида 'name: Х → Х'."""
         created = client.post("/api/v1/resources/manufacturers", json={"name": "Без изменений"}).json()
 
-        updated = client.put(f"/api/v1/resources/manufacturers/{created['id']}", json={"name": "Без изменений"})
+        updated = put_record(client, f"/api/v1/resources/manufacturers/{created['id']}", {"name": "Без изменений"})
         assert updated.status_code == 200, updated.text
 
         entry = client.get(

@@ -39,16 +39,18 @@ def audit_log_page(
     entity_type: str | None = Query(None, max_length=100),
     offset: int = Query(0, ge=0, le=MAX_PAGE_OFFSET),
     limit: int = Query(24, ge=1, le=200),
+    include_summary: bool = Query(True),
     session: Session = Depends(get_db),
 ):
     """Страница журнала аудита (новые сверху): поиск по деталям и id записи, фильтры по действию и
     разделу считаются на сервере. `total` — под теми же условиями; `summary` (всего и по действиям)
-    и `entity_types` (разделы, встречающиеся в журнале) — по всему журналу.
+    и `entity_types` (разделы, встречающиеся в журнале) — по всему журналу; при `include_summary=false` их нет в ответе.
 
     Заодно — ленивый запуск очистки по сроку хранения (services/audit_retention.py): срок задан и прошли сутки с прошлой очистки. GET
     данные не удаляет: очистка ставится задачей после ответа и идёт в своей сессии, читателя журнала не задерживает и его страницу не
     ломает. Поэтому первая страница после смены срока ещё показывает не очищенные записи — очистка видна со следующего открытия."""
-    page = list_audit_log(session, AuditQuery(q=q, action=action, entity_type=entity_type), offset=offset, limit=limit)
+    query = AuditQuery(q=q, action=action, entity_type=entity_type)
+    page = list_audit_log(session, query, offset=offset, limit=limit, include_summary=include_summary)
     background.add_task(run_scheduled_cleanup_in_own_session)
     return page
 

@@ -6,6 +6,7 @@ import type { Component } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BuildingFormModal from '../components/BuildingFormModal.vue'
 import CatalogRecordFormModal from '../components/CatalogRecordFormModal.vue'
+import ContainerFormModal from '../components/ContainerFormModal.vue'
 import DeviceStackFormModal from '../components/DeviceStackFormModal.vue'
 import RackFormModal from '../components/RackFormModal.vue'
 import RoomFormModal from '../components/RoomFormModal.vue'
@@ -27,6 +28,7 @@ const FORMS: Array<[resource: string, component: Component, props: Record<string
   ['vlans', VLANFormModal, { definition: { ...record, vlan_id: 10 } }],
   ['vlan-domains', VLANDomainFormModal, { domain: record }],
   ['device-stacks', DeviceStackFormModal, { stack: record }],
+  ['containers', ContainerFormModal, { container: record }],
   ['manufacturers', CatalogRecordFormModal, { resource: 'manufacturers', item: record }],
 ]
 
@@ -83,8 +85,12 @@ describe.each(FORMS)('форма %s', (resource, component, props) => {
   })
 })
 
-// Частичные правки программой по явному действию пользователя — не сохранение формы целиком, версию им сверять не с чем.
-const DIRECT_UPDATES = ['api/client.ts', 'composables/useDeviceDomains.ts', 'composables/useNeighborSync.ts', 'composables/useStaleRecordGuard.ts']
+// updateResource с версией из снимка формы — только в guard; точечные записи по явному действию пользователя — patchResource, который
+// сам читает версию перед записью. Новая форма, вызвавшая одно из них напрямую, уронит этот тест.
+const DIRECT_CALLS = {
+  updateResource: ['api/client.ts', 'composables/useStaleRecordGuard.ts'],
+  patchResource: ['api/client.ts', 'composables/useDeviceDomains.ts', 'composables/useNeighborSync.ts', 'composables/useStaleRecordGuard.ts'],
+}
 
 const SRC = join(__dirname, '..')
 
@@ -97,11 +103,12 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('страж: формы обновляют записи только через useStaleRecordGuard', () => {
-  it('прямой вызов updateResource есть только в перечисленных файлах', () => {
+  it.each(Object.entries(DIRECT_CALLS))('прямой вызов %s есть только в перечисленных файлах', (name, allowed) => {
+    const call = new RegExp(`\\b${name}\\s*[<(]`)
     const direct = sourceFiles(SRC)
-      .filter((path) => /\bupdateResource\s*[<(]/.test(readFileSync(path, 'utf-8')))
+      .filter((path) => call.test(readFileSync(path, 'utf-8')))
       .map((path) => relative(SRC, path).split('\\').join('/'))
 
-    expect(direct.sort()).toEqual(DIRECT_UPDATES)
+    expect(direct.sort()).toEqual(allowed)
   })
 })

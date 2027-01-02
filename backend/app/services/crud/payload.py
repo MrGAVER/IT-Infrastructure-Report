@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date
 from functools import lru_cache
 from typing import Any
 from fastapi import HTTPException
@@ -14,6 +14,7 @@ from sqlalchemy.inspection import inspect
 from sqlalchemy.orm import DeclarativeBase
 from ...registry import READONLY_RESOURCES
 from ...schemas import RESOURCE_SCHEMAS
+from ..timeutil import parse_iso_utc
 from .columns import allowed_columns, model_for
 
 
@@ -114,7 +115,7 @@ _DEFAULT_INT_RANGE = (-(2**31), 2**31 - 1)  # Integer: INTEGER в PostgreSQL; в
 
 
 @lru_cache(maxsize=None)
-def _column_rules(model: type[DeclarativeBase]) -> dict[str, tuple[str, Any]]:
+def column_rules(model: type[DeclarativeBase]) -> dict[str, tuple[str, Any]]:
     """Правила проверки по колонкам модели: {имя: (вид, параметр)}. Колонки других типов (их сейчас нет) не проверяются.
     Text — это подкласс String без длины; Boolean не подкласс Integer, bool — подкласс int (проверяется отдельно)."""
     rules: dict[str, tuple[str, Any]] = {}
@@ -167,13 +168,13 @@ def _date_error(kind: str, parameter: Any, value: Any) -> str | None:
     if not isinstance(value, str):
         return "ожидается дата в формате ГГГГ-ММ-ДД" if kind == "date" else "ожидается дата и время в формате ISO 8601"
     try:
-        date.fromisoformat(value) if kind == "date" else datetime.fromisoformat(value)
+        date.fromisoformat(value) if kind == "date" else parse_iso_utc(value)
     except ValueError:
         return "некорректная дата, ожидается ГГГГ-ММ-ДД" if kind == "date" else "некорректные дата и время, ожидается ISO 8601"
     return None
 
 
-# Вид колонки (см. _column_rules) -> проверка значения: (вид, параметр правила, значение) -> текст ошибки или None.
+# Вид колонки (см. column_rules) -> проверка значения: (вид, параметр правила, значение) -> текст ошибки или None.
 _COLUMN_CHECKS: dict[str, Callable[[str, Any, Any], str | None]] = {
     "str": _string_error,
     "bool": _bool_error,
@@ -197,7 +198,7 @@ def validate_column_types(model: type[DeclarativeBase], data: dict[str, Any]) ->
     «эхо» id/created_at из прочитанной записи не мешает), а опечатки в ключах ловит `_reject_unknown_keys`. Все ошибки
     собираются в одно сообщение. Вызывать до бизнес-проверок: они делают запросы по значениям из payload (`session.get(...)`),
     и словарь вместо id упал бы там 500-й."""
-    rules = _column_rules(model)
+    rules = column_rules(model)
     errors = []
     for key, value in data.items():
         rule = rules.get(key)

@@ -8,8 +8,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import threading
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Optional
@@ -18,6 +20,7 @@ from fastapi import HTTPException
 
 from ... import config
 from ...constants import ErrorCode
+from ._common import too_many_attempts
 from .common_passwords import COMMON_PASSWORDS
 
 PBKDF2_ALGORITHM = "pbkdf2_sha256"
@@ -32,19 +35,72 @@ HASH_SLOT_COUNT = 4
 _HASH_SLOTS = threading.BoundedSemaphore(HASH_SLOT_COUNT)
 
 
+# Сколько проверок пароля сейчас идёт с каждого адреса; записи с нулём удаляются, поэтому память не растёт с числом адресов.
+_client_in_flight: Counter[str] = Counter()
+_client_guard = threading.Lock()
+_CLIENT_RETRY_SECONDS = 2
+
+
+def _quota_key(client_ip: str) -> tuple[str, bool]:
+    """Ключ квоты и признак «за ключом может быть много клиентов».
+
+    IPv6 считается по сети /64: внутри неё один клиент свободно меняет адреса. В локальной сети та же /64 — это весь сегмент,
+    поэтому для неё действует мягкий предел. ::ffff:a.b.c.d — это IPv4: без разворачивания все такие адреса лежали бы в одной ::/64."""
+    try:
+        address = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return client_ip, False
+    if address.version == 4:
+        return client_ip, False
+    if address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped), False
+    return f"{ipaddress.IPv6Address(int(address) >> 64 << 64)}/64", True
+
+
 @contextmanager
-def password_hash_slot() -> Iterator[None]:
-    """Занимает один из _HASH_SLOTS на время хеширования или проверки пароля; свободных нет — 503 с Retry-After.
-    Слот освобождается всегда, в том числе при исключении внутри блока. Отказ по занятым слотам не считается неудачной
-    попыткой ввода пароля: тот, кому отказали, пароль ещё не проверял. Внутрь блока — только само вычисление PBKDF2,
-    без обращений к БД: слот не должен удерживаться дольше хеширования."""
-    slots = _HASH_SLOTS  # тот же объект и на release, даже если модульное имя подменили посреди запроса
-    if not slots.acquire(blocking=False):
-        raise HTTPException(503, "Сервер занят проверкой паролей, повторите позже.", headers={"Retry-After": "2"})
+def _client_quota(client_ip: Optional[str], reliable: bool) -> Iterator[None]:
+    """Не больше config.settings.auth_hash_client_quota одновременных операций на ключ (см. _quota_key); сверх — 429 с Retry-After.
+
+    Если за ключом могут быть многие (сеть IPv6 или reliable=False — см. proxy_headers.client_ip_is_reliable), предел поднимается
+    до HASH_SLOT_COUNT - 1. Отключать квоту нельзя: заголовок прокси клиент может прислать сам. Без адреса и при квоте 0
+    ограничения нет."""
+    limit = config.settings.auth_hash_client_quota
+    if client_ip is None or limit <= 0:
+        yield
+        return
+    key, shared = _quota_key(client_ip)
+    if shared or not reliable:
+        limit = max(limit, HASH_SLOT_COUNT - 1)
+    with _client_guard:
+        if _client_in_flight[key] >= limit:
+            raise too_many_attempts(
+                "Слишком много одновременных проверок пароля с этого адреса. Повторите через {seconds} с.", _CLIENT_RETRY_SECONDS
+            )
+        _client_in_flight[key] += 1
     try:
         yield
     finally:
-        slots.release()
+        with _client_guard:
+            _client_in_flight[key] -= 1
+            if not _client_in_flight[key]:
+                del _client_in_flight[key]
+
+
+@contextmanager
+def password_hash_slot(client_ip: Optional[str] = None, *, reliable: bool = True) -> Iterator[None]:
+    """Занимает один из _HASH_SLOTS на время хеширования или проверки пароля; свободных нет — 503 с Retry-After.
+    Сначала проверяется квота адреса client_ip (429), чтобы один клиент не занял все общие слоты.
+    Слот и квота освобождаются всегда, в том числе при исключении внутри блока. Отказ не считается неудачной попыткой ввода
+    пароля: тот, кому отказали, пароль ещё не проверял. Внутрь блока — только само вычисление PBKDF2,
+    без обращений к БД: слот не должен удерживаться дольше хеширования."""
+    with _client_quota(client_ip, reliable):
+        slots = _HASH_SLOTS  # тот же объект и на release, даже если модульное имя подменили посреди запроса
+        if not slots.acquire(blocking=False):
+            raise HTTPException(503, "Сервер занят проверкой паролей, повторите позже.", headers={"Retry-After": "2"})
+        try:
+            yield
+        finally:
+            slots.release()
 
 
 def hash_password(password: str) -> str:
