@@ -18,15 +18,21 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.orm import DeclarativeBase
 
-from ..timeutil import to_naive_utc
+from ..timeutil import parse_iso_utc
 from .payload import column_rules
 
 _TRUE_TEXTS = frozenset({"1", "true", "yes"})
 _FALSE_TEXTS = frozenset({"0", "false", "no"})
+_SHOWN_VALUE_LIMIT = 80
+
+
+def shorten_for_message(value: str) -> str:
+    """Присланное значение для текста ошибки: длинное обрезается, чтобы ответ не повторял его целиком."""
+    return value if len(value) <= _SHOWN_VALUE_LIMIT else value[:_SHOWN_VALUE_LIMIT] + "…"
 
 
 def _reject(field: str, expected: str, value: str) -> HTTPException:
-    return HTTPException(422, f"Поле {field}: ожидается {expected}, получено {value!r}")
+    return HTTPException(422, f"Поле {field}: ожидается {expected}, получено {shorten_for_message(value)!r}")
 
 
 def _parse_bool(field: str, value: str, _: Any) -> bool:
@@ -58,10 +64,10 @@ def _parse_date(field: str, value: str, _: Any) -> date:
 
 def _parse_datetime(field: str, value: str, _: Any) -> datetime:
     """Время в БД — naive UTC, а API отдаёт его с «+00:00»: значение со смещением приводится к UTC, иначе драйвер SQLite
-    смещение молча отбросил бы. OverflowError — крайние даты, выходящие после приведения за пределы datetime."""
+    смещение молча отбросил бы."""
     try:
-        return to_naive_utc(datetime.fromisoformat(value.strip()))
-    except (ValueError, OverflowError):
+        return parse_iso_utc(value.strip())
+    except ValueError:
         raise _reject(field, "дата и время ISO 8601", value) from None
 
 

@@ -26,6 +26,25 @@ def _version(client, resource: str, item_id: str) -> str:
     return client.get(f"{API}/resources/{resource}/{item_id}").json()["updated_at"]
 
 
+def _room_fields(client) -> dict[str, str]:
+    return {"name": "101", "building_id": _created(client, "buildings", name="Корпус комнаты")}
+
+
+def _rack_fields(client) -> dict[str, str]:
+    return {"name": "Стойка-1", "room_id": _created(client, "rooms", **_room_fields(client))}
+
+
+def _connection_fields(client) -> dict[str, str]:
+    category = _created(client, "device-categories", name="Категория-связи")
+    device_type = _created(client, "device-types", name="Тип-связи", category_id=category)
+    ports = []
+    for serial in ("SN-A", "SN-B"):
+        device = _created(client, "devices", serial_number=serial, device_type_id=device_type)
+        ports.append(_created(client, "interfaces", physical_device_id=device, name="eth0"))
+    cable = client.get(f"{API}/resources/connection-types").json()["items"][0]["id"]
+    return {"source_interface_id": ports[0], "destination_interface_id": ports[1], "connection_type_id": cable}
+
+
 def _items(payload) -> list[dict]:
     return payload if isinstance(payload, list) else payload["items"]
 
@@ -46,6 +65,11 @@ def _vlan_definitions(payload) -> list[dict]:
         ("device-stacks", {"name": "Стек"}, "/resources/device-stacks", _items),
         ("buildings", {"name": "Корпус"}, "/resources/buildings", _items),
         ("manufacturers", {"name": "Вендор"}, "/resources/manufacturers", _items),
+        ("rooms", _room_fields, "/resources/rooms", _items),
+        ("racks", _rack_fields, "/resources/racks", _items),
+        ("structural-units", {"name": "Отдел"}, "/resources/structural-units", _items),
+        ("connections", _connection_fields, "/resources/connections", _items),
+        ("connections", _connection_fields, "/connections", _items),
     ],
 )
 def test_list_behind_the_form_carries_the_version(client, resource, fields, source, extract):

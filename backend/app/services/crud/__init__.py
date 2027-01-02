@@ -46,6 +46,7 @@ from .payload import (
 )
 from .filter_values import (
     parse_filter_value,
+    shorten_for_message,
 )
 from .audit_log import (
     audit,
@@ -184,6 +185,7 @@ __all__ = [
     "purge_subinterfaces_of_groups",
     "purge_subinterfaces_of_interfaces",
     "setting_values",
+    "shorten_for_message",
     "stack_settings",
     "subinterface_references",
     "subinterfaces_by_parent",

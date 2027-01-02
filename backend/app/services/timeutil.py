@@ -33,6 +33,15 @@ def to_naive_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+def parse_iso_utc(text: str) -> datetime:
+    """Строка ISO 8601 → naive UTC. ValueError для всего непригодного, в том числе для крайних дат, выходящих после приведения
+    к UTC за пределы datetime: там сам datetime бросает OverflowError, а он не подкласс ValueError."""
+    try:
+        return to_naive_utc(datetime.fromisoformat(text))
+    except OverflowError as exc:
+        raise ValueError("дата за пределами допустимого диапазона") from exc
+
+
 def iso_utc(value: Any) -> Any:
     """Значение для JSON-ответа. datetime → ISO 8601 с «+00:00»; date → `YYYY-MM-DD`; всё остальное (в том числе None)
     возвращается без изменений — функцию можно применять ко всем колонкам подряд (services/serialization.serialize)."""

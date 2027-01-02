@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date
 from functools import lru_cache
 from typing import Any
 from fastapi import HTTPException
@@ -14,6 +14,7 @@ from sqlalchemy.inspection import inspect
 from sqlalchemy.orm import DeclarativeBase
 from ...registry import READONLY_RESOURCES
 from ...schemas import RESOURCE_SCHEMAS
+from ..timeutil import parse_iso_utc
 from .columns import allowed_columns, model_for
 
 
@@ -167,7 +168,7 @@ def _date_error(kind: str, parameter: Any, value: Any) -> str | None:
     if not isinstance(value, str):
         return "ожидается дата в формате ГГГГ-ММ-ДД" if kind == "date" else "ожидается дата и время в формате ISO 8601"
     try:
-        date.fromisoformat(value) if kind == "date" else datetime.fromisoformat(value)
+        date.fromisoformat(value) if kind == "date" else parse_iso_utc(value)
     except ValueError:
         return "некорректная дата, ожидается ГГГГ-ММ-ДД" if kind == "date" else "некорректные дата и время, ожидается ISO 8601"
     return None

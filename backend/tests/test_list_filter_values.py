@@ -9,7 +9,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from app.models import Building
 from app.registry import MODEL_MAP
+from app.services.crud.payload import validate_column_types
+from fastapi import HTTPException
 from sqlalchemy.inspection import inspect
 
 GARBAGE = (
@@ -67,3 +70,23 @@ def test_filter_by_timestamp_finds_the_record(client, offset_hours):
 
     assert response.status_code == 200, response.text
     assert [item["id"] for item in response.json()["items"]] == [created["id"]]
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["racks?height_u={value}", "buildings?created_at={value}", "buildings?date_from={value}"],
+    ids=["число", "дата фильтра", "граница периода"],
+)
+def test_error_does_not_echo_a_huge_value(client, query):
+    response = client.get(f"/api/v1/resources/{query.format(value='9' * 5000)}")
+
+    assert response.status_code == 422, response.text
+    assert len(response.json()["detail"]) < 200
+    assert "9…" in response.json()["detail"]
+
+
+def test_write_check_rejects_a_datetime_the_read_filter_rejects():
+    with pytest.raises(HTTPException) as refused:
+        validate_column_types(Building, {"created_at": "9999-12-31T23:59:59-14:00"})
+
+    assert refused.value.status_code == 422

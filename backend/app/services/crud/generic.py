@@ -19,8 +19,8 @@ from ...constants import AuditAction, ErrorCode
 from ..integrity import integrity_error_response
 from .audit_log import _describe_update, audit, describe_record
 from .columns import allowed_columns, model_for
-from .filter_values import parse_filter_value
-from ..timeutil import to_naive_utc
+from .filter_values import parse_filter_value, shorten_for_message
+from ..timeutil import parse_iso_utc
 from .hooks import hooks_for
 from .payload import ensure_writable, validate_column_types, validate_payload_schema
 from .validators import _release_rack_slot, validate_resource
@@ -39,11 +39,9 @@ def _parse_range_datetime(value: str, *, end_of_day: bool) -> datetime:
         # В БД время хранится как naive UTC, а API отдаёт его с «+00:00» (services/timeutil.py): значение со смещением,
         # присланное клиентом обратно (например, created_at записи как граница периода), приводится к UTC без tzinfo —
         # иначе сравнение с колонкой шло бы по тексту со смещением. Чистая дата и время без смещения — как раньше.
-        return to_naive_utc(datetime.fromisoformat(text))
-    except (ValueError, OverflowError) as exc:
-        # OverflowError — не подкласс ValueError: приведение крайней даты со смещением к UTC («0001-01-01T00:00:00+14:00»,
-        # «9999-12-31T23:59:59-14:00») выходит за пределы datetime и раньше отвечало 500.
-        raise HTTPException(422, f"Некорректная дата: {value}") from exc
+        return parse_iso_utc(text)
+    except ValueError as exc:
+        raise HTTPException(422, f"Некорректная дата: {shorten_for_message(value)}") from exc
 
 
 def _apply_ordering(stmt: Select[Any], model: Any) -> Select[Any]:
