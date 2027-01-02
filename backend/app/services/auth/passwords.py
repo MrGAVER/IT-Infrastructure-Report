@@ -41,13 +41,18 @@ _CLIENT_RETRY_SECONDS = 2
 
 
 @contextmanager
-def _client_quota(client_ip: Optional[str]) -> Iterator[None]:
+def _client_quota(client_ip: Optional[str], reliable: bool) -> Iterator[None]:
     """Не больше config.settings.auth_hash_client_quota одновременных операций с одного адреса; сверх — 429 с Retry-After.
-    Без адреса (он неизвестен или это адрес прокси — proxy_headers.reliable_client_ip) и при квоте 0 ограничения нет."""
+
+    reliable=False (см. proxy_headers.client_ip_is_reliable) — за адресом может быть прокси со всеми клиентами, поэтому предел
+    поднимается до HASH_SLOT_COUNT - 1. Отключать квоту нельзя: заголовок прокси клиент может прислать сам. Без адреса и при
+    квоте 0 ограничения нет."""
     limit = config.settings.auth_hash_client_quota
     if client_ip is None or limit <= 0:
         yield
         return
+    if not reliable:
+        limit = max(limit, HASH_SLOT_COUNT - 1)
     with _client_guard:
         if _client_in_flight[client_ip] >= limit:
             raise too_many_attempts(
@@ -64,13 +69,13 @@ def _client_quota(client_ip: Optional[str]) -> Iterator[None]:
 
 
 @contextmanager
-def password_hash_slot(client_ip: Optional[str] = None) -> Iterator[None]:
+def password_hash_slot(client_ip: Optional[str] = None, *, reliable: bool = True) -> Iterator[None]:
     """Занимает один из _HASH_SLOTS на время хеширования или проверки пароля; свободных нет — 503 с Retry-After.
     Сначала проверяется квота адреса client_ip (429), чтобы один клиент не занял все общие слоты.
     Слот и квота освобождаются всегда, в том числе при исключении внутри блока. Отказ не считается неудачной попыткой ввода
     пароля: тот, кому отказали, пароль ещё не проверял. Внутрь блока — только само вычисление PBKDF2,
     без обращений к БД: слот не должен удерживаться дольше хеширования."""
-    with _client_quota(client_ip):
+    with _client_quota(client_ip, reliable):
         slots = _HASH_SLOTS  # тот же объект и на release, даже если модульное имя подменили посреди запроса
         if not slots.acquire(blocking=False):
             raise HTTPException(503, "Сервер занят проверкой паролей, повторите позже.", headers={"Retry-After": "2"})

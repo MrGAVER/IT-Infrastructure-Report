@@ -341,7 +341,7 @@ class Settings:
             auth_max_failed_attempts=_int_env("INFRA_REGISTRY_AUTH_MAX_ATTEMPTS", 10, minimum=1, env=variables),
             auth_lockout_minutes=_float_env("INFRA_REGISTRY_AUTH_LOCKOUT_MINUTES", 15.0, minimum=0, env=variables),
             auth_min_password_length=_int_env("INFRA_REGISTRY_AUTH_MIN_PASSWORD_LENGTH", 8, minimum=1, env=variables),
-            auth_hash_client_quota=_int_env("INFRA_REGISTRY_AUTH_HASH_CLIENT_QUOTA", 2, minimum=0, env=variables),
+            auth_hash_client_quota=_int_env("INFRA_REGISTRY_AUTH_HASH_CLIENT_QUOTA", 3, minimum=0, env=variables),
             auth_lockout_known_client_bypass=_bool_env("INFRA_REGISTRY_AUTH_LOCKOUT_KNOWN_CLIENT_BYPASS", True, env=variables),
             auth_known_client_days=_int_env("INFRA_REGISTRY_AUTH_KNOWN_CLIENT_DAYS", 30, minimum=0, env=variables),
             enable_docs=_flag_env("INFRA_REGISTRY_ENABLE_DOCS", env=variables),

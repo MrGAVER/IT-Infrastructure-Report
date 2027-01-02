@@ -20,7 +20,7 @@ from ..login_throttle import LoginThrottle
 from ._common import naive_utc_now, request_client_ip, too_many_attempts
 from .lockout import account_locked, is_known_client, register_failed_password
 from .passwords import hash_password, needs_rehash, password_hash_slot, verify_password
-from .proxy_headers import client_ip_is_reliable, reliable_client_ip
+from .proxy_headers import client_ip_is_reliable
 from .sessions import create_session
 from .users import find_user_by_username
 
@@ -82,14 +82,14 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     client_ip = request_client_ip(request)
     throttle_key = (client_ip, username.strip().casefold())
     ip_key = (client_ip, None)
-    quota_ip = reliable_client_ip(request)
+    ip_is_reliable = client_ip_is_reliable(request)
     _reject_if_throttled(throttle_key, ip_key)
 
     user = find_user_by_username(session, username)
     if user is None or not user.is_active:
         # Тратим примерно то же время, что и на реальную проверку пароля — чтобы «нет такого
         # пользователя» не отвечал заметно быстрее «пароль неверный» (ещё один timing-сигнал).
-        with password_hash_slot(quota_ip):
+        with password_hash_slot(client_ip, reliable=ip_is_reliable):
             hash_password(password)
         _record_login_failure(throttle_key, ip_key)
         raise _invalid_credentials()
@@ -98,7 +98,7 @@ def authenticate(session: Session, username: str, password: str, *, request: Opt
     if user.locked_until and user.locked_until > now and not _known_client_may_try(session, user, request, client_ip, now):
         raise account_locked(user.locked_until, now)
 
-    with password_hash_slot(quota_ip):
+    with password_hash_slot(client_ip, reliable=ip_is_reliable):
         verified = verify_password(password, user.password_hash)
         # Пересчёт устаревшего хеша — тоже PBKDF2, поэтому под тем же слотом.
         upgraded_hash = hash_password(password) if verified and needs_rehash(user.password_hash) else None
