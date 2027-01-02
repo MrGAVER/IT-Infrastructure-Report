@@ -134,3 +134,28 @@ def test_change_own_password_counts_against_the_same_quota(client, quota_two):
         )
 
     assert response.status_code == 429, response.text
+
+
+def test_rotating_addresses_inside_one_ipv6_network_does_not_take_all_slots():
+    """Внутри своей /64 клиент меняет адреса свободно — квота считает сеть, а не адрес."""
+    with password_hash_slot("2001:db8:1:2::1"), password_hash_slot("2001:db8:1:2::2"), password_hash_slot("2001:db8:1:2::3"):
+        assert _status_when_entering("2001:db8:1:2::4") == 429
+        assert _status_when_entering("2001:db8:1:3::1") is None
+        assert _status_when_entering("10.0.0.2") is None
+
+    assert dict(passwords_module._client_in_flight) == {}
+
+
+def test_ipv6_network_keeps_the_soft_limit_when_the_quota_is_tight(override_settings):
+    """Та же /64 в локальной сети — весь сегмент: квота в 1 слот оставила бы офису одну проверку за раз."""
+    override_settings(auth_hash_client_quota=1)
+
+    with password_hash_slot("2001:db8::1"), password_hash_slot("2001:db8::2"), password_hash_slot("2001:db8::3"):
+        assert _status_when_entering("2001:db8::4") == 429
+
+
+def test_ipv4_mapped_addresses_are_counted_as_ipv4():
+    """::ffff:a.b.c.d формально лежат в одной ::/64: без разворачивания все клиенты IPv4 стали бы одним."""
+    with password_hash_slot("::ffff:10.0.0.1"), password_hash_slot("10.0.0.1"), password_hash_slot("::ffff:10.0.0.1"):
+        assert _status_when_entering("10.0.0.1") == 429
+        assert _status_when_entering("::ffff:10.0.0.2") is None

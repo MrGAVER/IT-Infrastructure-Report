@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import threading
 from collections import Counter
@@ -40,32 +41,49 @@ _client_guard = threading.Lock()
 _CLIENT_RETRY_SECONDS = 2
 
 
+def _quota_key(client_ip: str) -> tuple[str, bool]:
+    """Ключ квоты и признак «за ключом может быть много клиентов».
+
+    IPv6 считается по сети /64: внутри неё один клиент свободно меняет адреса. В локальной сети та же /64 — это весь сегмент,
+    поэтому для неё действует мягкий предел. ::ffff:a.b.c.d — это IPv4: без разворачивания все такие адреса лежали бы в одной ::/64."""
+    try:
+        address = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return client_ip, False
+    if address.version == 4:
+        return client_ip, False
+    if address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped), False
+    return f"{ipaddress.IPv6Address(int(address) >> 64 << 64)}/64", True
+
+
 @contextmanager
 def _client_quota(client_ip: Optional[str], reliable: bool) -> Iterator[None]:
-    """Не больше config.settings.auth_hash_client_quota одновременных операций с одного адреса; сверх — 429 с Retry-After.
+    """Не больше config.settings.auth_hash_client_quota одновременных операций на ключ (см. _quota_key); сверх — 429 с Retry-After.
 
-    reliable=False (см. proxy_headers.client_ip_is_reliable) — за адресом может быть прокси со всеми клиентами, поэтому предел
-    поднимается до HASH_SLOT_COUNT - 1. Отключать квоту нельзя: заголовок прокси клиент может прислать сам. Без адреса и при
-    квоте 0 ограничения нет."""
+    Если за ключом могут быть многие (сеть IPv6 или reliable=False — см. proxy_headers.client_ip_is_reliable), предел поднимается
+    до HASH_SLOT_COUNT - 1. Отключать квоту нельзя: заголовок прокси клиент может прислать сам. Без адреса и при квоте 0
+    ограничения нет."""
     limit = config.settings.auth_hash_client_quota
     if client_ip is None or limit <= 0:
         yield
         return
-    if not reliable:
+    key, shared = _quota_key(client_ip)
+    if shared or not reliable:
         limit = max(limit, HASH_SLOT_COUNT - 1)
     with _client_guard:
-        if _client_in_flight[client_ip] >= limit:
+        if _client_in_flight[key] >= limit:
             raise too_many_attempts(
                 "Слишком много одновременных проверок пароля с этого адреса. Повторите через {seconds} с.", _CLIENT_RETRY_SECONDS
             )
-        _client_in_flight[client_ip] += 1
+        _client_in_flight[key] += 1
     try:
         yield
     finally:
         with _client_guard:
-            _client_in_flight[client_ip] -= 1
-            if not _client_in_flight[client_ip]:
-                del _client_in_flight[client_ip]
+            _client_in_flight[key] -= 1
+            if not _client_in_flight[key]:
+                del _client_in_flight[key]
 
 
 @contextmanager
